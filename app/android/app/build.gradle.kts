@@ -14,7 +14,8 @@ val keystoreProperties = Properties().apply {
 
 android {
     namespace = "net.balkay.ailemnerede"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications, permission_handler ve androidx.core 1.19 en az API 37 ister
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
