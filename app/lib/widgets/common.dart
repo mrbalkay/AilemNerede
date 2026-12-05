@@ -164,18 +164,60 @@ class _BusyButtonState extends State<BusyButton> {
   }
 }
 
+/// Sitedeki logo: koyu yeşil konum işareti, içinde beyaz ev ve sarı nokta
+/// (server/public/assets/logo.svg ile aynı çizim)
 class Brand extends StatelessWidget {
   const Brand({super.key, this.size = 56});
 
   final double size;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: Renk.deniz, borderRadius: BorderRadius.circular(size * 0.3)),
-      child: Icon(Icons.home_rounded, color: Renk.simit, size: size * 0.55),
-    );
+  Widget build(BuildContext context) =>
+      Semantics(label: 'Ailem Nerede?', image: true, child: CustomPaint(size: Size.square(size), painter: _LogoPainter()));
+}
+
+class _LogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Logo 48 birimlik kutuda, işaret 2-46 aralığını kaplar
+    final k = size.width / 44;
+    canvas.scale(k);
+    canvas.translate(-2, -2);
+    final pin = Path()
+      ..moveTo(24, 3)
+      ..cubicTo(13.5, 3, 6, 10.8, 6, 20.6)
+      ..cubicTo(6, 33.4, 24, 46, 24, 46)
+      ..cubicTo(24, 46, 42, 33.4, 42, 20.6)
+      ..cubicTo(42, 10.8, 34.5, 3, 24, 3)
+      ..close();
+    final ev = Path()
+      ..moveTo(24, 12.5)
+      ..lineTo(14.5, 21)
+      ..lineTo(17.2, 21)
+      ..lineTo(17.2, 30.5)
+      ..lineTo(30.8, 30.5)
+      ..lineTo(30.8, 21)
+      ..lineTo(33.5, 21)
+      ..close();
+    canvas.drawPath(pin, Paint()..color = Renk.deniz);
+    canvas.drawPath(ev, Paint()..color = Colors.white);
+    canvas.drawCircle(const Offset(24, 24.6), 2.6, Paint()..color = Renk.simit);
   }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Uygulama açılırken gösterilen ekran. Yerel açılış ekranıyla (Android, iOS, web)
+/// aynı görsel ve aynı boyutta olduğu için geçişte kayma olmaz.
+class SplashView extends StatelessWidget {
+  const SplashView({super.key});
+
+  @override
+  Widget build(BuildContext context) => const ColoredBox(
+        color: Renk.turkuaz,
+        child: Center(
+          child: Image(image: AssetImage('assets/marka/acilis.png'), width: 240, height: 176, semanticLabel: 'Ailem Nerede?'),
+        ),
+      );
 }

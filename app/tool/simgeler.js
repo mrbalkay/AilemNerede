@@ -1,4 +1,5 @@
-// Uygulama simgelerini sitedeki logodan (server/public/assets/logo.svg) üretir.
+// Uygulama simgelerini ve açılış ekranı görsellerini sitedeki logodan
+// (server/public/assets/logo.svg) ve sitenin başlık yazı tipinden (Bricolage) üretir.
 // Yalnızca geliştirici makinesinde çalıştırılır, çıktılar depoya eklenir:
 //   cd app && node tool/simgeler.js
 // Gerekenler: Node.js, Playwright (Chromium) ve Python Pillow (iOS simgelerinden saydamlığı kaldırmak için).
@@ -68,6 +69,7 @@ isler.push([tasarim.maskeli, 512, `${kok}/web/icons/Icon-maskable-512.png`]);
     fs.mkdirSync(path.dirname(hedef), { recursive: true });
     await sayfa.locator('svg').screenshot({ path: hedef, omitBackground: true });
   }
+  await acilisUret(tarayici);
   await tarayici.close();
   // App Store saydam simgeyi reddeder: iOS dosyalarını opak RGB'ye çevir
   execFileSync('python3', ['-c', `
@@ -76,5 +78,48 @@ from PIL import Image
 for f in sys.argv[1:]:
     im = Image.open(f).convert('RGBA'); bg = Image.new('RGB', im.size, '${RENK.turkuaz}'); bg.paste(im, mask=im.split()[3]); bg.save(f)
 `, ...iosDosyalar]);
-  console.log(`${isler.length} simge üretildi.`);
+  console.log(`${isler.length} simge ve açılış ekranı görselleri üretildi.`);
 })();
+
+// --- Açılış ekranı ---------------------------------------------------------
+// Turkuaz zemin üzerinde logo ve altında "Ailem Nerede?" yazısı. Aynı görsel
+// Android 11 ve öncesi, iOS, Flutter'ın ilk ekranı ve web'de kullanılır; böylece
+// yerel açılış ekranından uygulamaya geçişte görüntü kaymaz.
+const fontDosyasi = path.resolve(kok, '../server/public/assets/fonts/bricolage-grotesque-latin-standard-normal.woff2');
+const fontYuz = () => `@font-face{font-family:Marka;src:url(data:font/woff2;base64,${fs.readFileSync(fontDosyasi).toString('base64')}) format("woff2");font-weight:200 800}`;
+const yazi = (px) => `<div style="font:700 ${px}px/1 Marka;letter-spacing:-0.01em;color:#fff;white-space:nowrap">Ailem Nerede?</div>`;
+const logoSvg = (px) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 44 44" width="${px}" height="${px}">${logo}</svg>`;
+
+const ACILIS = { en: 240, boy: 176 }; // dp
+const acilisHtml = `<div style="width:${ACILIS.en}px;height:${ACILIS.boy}px;display:flex;flex-direction:column;align-items:center;justify-content:space-between">${logoSvg(116)}${yazi(34)}</div>`;
+const marka = { en: 200, boy: 80 }; // Android 12+ alt marka görseli üst sınırı
+const markaHtml = `<div style="width:${marka.en}px;height:${marka.boy}px;display:flex;align-items:center;justify-content:center">${yazi(30)}</div>`;
+// Android 12+ simgesi: 288dp tuval, içerik ortadaki 192dp dairenin içinde
+const simge12Html = `<div style="width:288px;height:288px">${svg(288, ortala(logo, 288, 3.26))}</div>`;
+
+async function acilisUret(tarayici) {
+  const isler = [];
+  for (const [ad, k] of Object.entries(yogunluk)) {
+    isler.push([acilisHtml, k, `${res}/drawable-${ad}/acilis.png`]);
+    isler.push([simge12Html, k, `${res}/drawable-${ad}/acilis_simge.png`]);
+    isler.push([markaHtml, k, `${res}/drawable-${ad}/acilis_marka.png`]);
+  }
+  const launch = path.join(kok, 'ios/Runner/Assets.xcassets/LaunchImage.imageset');
+  isler.push([acilisHtml, 1, `${launch}/LaunchImage.png`]);
+  isler.push([acilisHtml, 2, `${launch}/LaunchImage@2x.png`]);
+  isler.push([acilisHtml, 3, `${launch}/LaunchImage@3x.png`]);
+  isler.push([acilisHtml, 1, `${kok}/assets/marka/acilis.png`]);
+  isler.push([acilisHtml, 2, `${kok}/assets/marka/2.0x/acilis.png`]);
+  isler.push([acilisHtml, 3, `${kok}/assets/marka/3.0x/acilis.png`]);
+  isler.push([acilisHtml, 2, `${kok}/web/acilis.png`]);
+  for (const [html, olcek, hedef] of isler) {
+    const ctx = await tarayici.newContext({ deviceScaleFactor: olcek, viewport: { width: 400, height: 400 } });
+    const s = await ctx.newPage();
+    await s.setContent(`<style>${fontYuz()}html,body{margin:0;background:transparent}svg{display:block}</style><div id="k" style="display:inline-block">${html}</div>`);
+    const yuklendi = await s.evaluate(async () => (await document.fonts.load('700 34px Marka')).length > 0);
+    if (!yuklendi) throw new Error('Marka yazı tipi yüklenemedi: ' + fontDosyasi);
+    fs.mkdirSync(path.dirname(hedef), { recursive: true });
+    await s.locator('#k').screenshot({ path: hedef, omitBackground: true });
+    await ctx.close();
+  }
+}

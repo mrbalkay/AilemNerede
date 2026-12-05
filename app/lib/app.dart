@@ -39,7 +39,7 @@ class _Root extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     return switch (app.status) {
-      AppStatus.loading => const Scaffold(body: Center(child: Brand(size: 72))),
+      AppStatus.loading => const SplashView(),
       AppStatus.signedOut => const WelcomeScreen(),
       AppStatus.needsCircle => const CircleSetupScreen(),
       AppStatus.ready => (!app.permissionIntroDone && LocationService.supported) ? const PermissionIntroScreen() : const HomeScreen(),
