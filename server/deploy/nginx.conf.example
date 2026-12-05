@@ -1,0 +1,78 @@
+# Ailem Nerede? — nginx + PHP-FPM örnek yapılandırması
+# /etc/nginx/sites-available/ailemnerede.balkay.net
+# Sertifika: certbot --nginx -d ailemnerede.balkay.net
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ailemnerede.balkay.net;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name ailemnerede.balkay.net;
+
+    ssl_certificate     /etc/letsencrypt/live/ailemnerede.balkay.net/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/ailemnerede.balkay.net/privkey.pem;
+
+    root /var/www/ailemnerede/server/public;
+    index index.php index.html;
+    charset utf-8;
+    client_max_body_size 2m;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(self)" always;
+
+    # Gizli dosyalar (.git, .env, .htaccess) — .well-known hariç
+    location ~ /\.(?!well-known) { deny all; }
+
+    # API → tek giriş noktası
+    location /api/ {
+        try_files $uri /api.php$is_args$args;
+    }
+
+    # Uygulama bağlantısı dosyaları
+    location = /.well-known/assetlinks.json { rewrite ^ /well-known.php?f=assetlinks.json last; }
+    location = /.well-known/apple-app-site-association { rewrite ^ /well-known.php?f=apple-app-site-association last; }
+
+    # Davet bağlantısı
+    location ~ ^/davet/([A-Za-z0-9]{4,10})/?$ {
+        rewrite ^/davet/([A-Za-z0-9]+)/?$ /davet.php?kod=$1 last;
+    }
+
+    # Flutter web uygulaması
+    location /app/ {
+        try_files $uri $uri/ /app/index.html;
+    }
+    location ~* ^/app/.*\.(js|wasm|json|png|otf|ttf|woff2)$ {
+        expires 7d;
+        try_files $uri =404;
+    }
+
+    # Uzantısız sayfalar: /gizlilik → gizlilik.php
+    location / {
+        try_files $uri $uri/ @php_sayfa;
+    }
+    location @php_sayfa {
+        rewrite ^/([a-z\-]+)/?$ /$1.php last;
+        return 404;
+    }
+
+    location ~* \.(woff2|svg|css)$ {
+        expires 30d;
+        add_header Cache-Control "public";
+    }
+
+    location ~ \.php$ {
+        try_files $uri =404;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_param HTTP_AUTHORIZATION $http_authorization;
+        fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+        fastcgi_read_timeout 30s;
+    }
+}

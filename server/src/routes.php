@@ -1,0 +1,69 @@
+<?php
+declare(strict_types=1);
+
+use AilemNerede\Controllers\AuthController as A;
+use AilemNerede\Controllers\CircleController as C;
+use AilemNerede\Controllers\LocationController as L;
+use AilemNerede\Controllers\PlaceController as P;
+use AilemNerede\Controllers\PremiumController as X;
+use AilemNerede\Controllers\SafetyController as S;
+use AilemNerede\Core\Response;
+use AilemNerede\Core\Router;
+
+return static function (Router $r): void {
+    // Genel
+    $r->add('GET', '/health', static fn () => new Response(['ok' => true, 'time' => gmdate('c')]), false);
+
+    // Hesap
+    $r->add('POST', '/auth/register', [A::class, 'register'], false);
+    $r->add('POST', '/auth/login', [A::class, 'login'], false);
+    $r->add('POST', '/auth/password/forgot', [A::class, 'forgot'], false);
+    $r->add('POST', '/auth/password/reset', [A::class, 'reset'], false);
+    $r->add('POST', '/auth/logout', [A::class, 'logout']);
+    $r->add('GET', '/me', [A::class, 'me']);
+    $r->add('PATCH', '/me', [A::class, 'updateMe']);
+    $r->add('DELETE', '/me', [A::class, 'deleteMe']);
+    $r->add('GET', '/me/export', [A::class, 'export']);
+    $r->add('PUT', '/me/consents', [A::class, 'updateConsents']);
+    $r->add('POST', '/devices', [A::class, 'registerDevice']);
+
+    // Çemberler
+    $r->add('GET', '/circles', [C::class, 'index']);
+    $r->add('POST', '/circles', [C::class, 'create']);
+    $r->add('POST', '/circles/join', [C::class, 'join']);
+    $r->add('GET', '/circles/{id}', [C::class, 'show']);
+    $r->add('PATCH', '/circles/{id}', [C::class, 'update']);
+    $r->add('POST', '/circles/{id}/invite', [C::class, 'regenerateInvite']);
+    $r->add('PUT', '/circles/{id}/sharing', [C::class, 'setSharing']);
+    $r->add('PATCH', '/circles/{id}/members/{uid}', [C::class, 'updateMember']);
+    $r->add('DELETE', '/circles/{id}/members/{uid}', [C::class, 'removeMember']);
+    $r->add('POST', '/circles/{id}/members/{uid}/ping', [C::class, 'ping']);
+
+    // Konum
+    $r->add('POST', '/locations', [L::class, 'upload']);
+    $r->add('GET', '/circles/{id}/members/{uid}/history', [L::class, 'history']);
+
+    // Yerler
+    $r->add('GET', '/circles/{id}/places', [P::class, 'index']);
+    $r->add('POST', '/circles/{id}/places', [P::class, 'create']);
+    $r->add('PATCH', '/places/{pid}', [P::class, 'update']);
+    $r->add('DELETE', '/places/{pid}', [P::class, 'delete']);
+    $r->add('PUT', '/places/{pid}/alerts', [P::class, 'alerts']);
+
+    // Güvenlik ve akış
+    $r->add('POST', '/sos', [S::class, 'sos']);
+    $r->add('GET', '/sos/active', [S::class, 'active']);
+    $r->add('POST', '/sos/{sid}/resolve', [S::class, 'resolve']);
+    $r->add('GET', '/circles/{id}/events', [S::class, 'events']);
+
+    // Tam paket (özellik bayraklarıyla korunur)
+    $r->add('GET', '/features', [X::class, 'features']);
+    $r->add('POST', '/trips', [X::class, 'createTrip']);
+    $r->add('GET', '/circles/{id}/members/{uid}/trips', [X::class, 'trips']);
+    $r->add('POST', '/crash-events', [X::class, 'crash']);
+    $r->add('POST', '/crash-events/{cid}/status', [X::class, 'crashStatus']);
+    $r->add('GET', '/circles/{id}/messages', [X::class, 'messages']);
+    $r->add('POST', '/circles/{id}/messages', [X::class, 'sendMessage']);
+    $r->add('POST', '/subscriptions/verify', [X::class, 'verifySubscription']);
+    $r->add('GET', '/subscriptions/status', [X::class, 'subscriptionStatus']);
+};

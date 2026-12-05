@@ -1,0 +1,344 @@
+<?php
+declare(strict_types=1);
+
+namespace AilemNerede\Controllers;
+
+use AilemNerede\Core\Auth;
+use AilemNerede\Core\Db;
+use AilemNerede\Core\HttpException;
+use AilemNerede\Core\RateLimiter;
+use AilemNerede\Core\Request;
+use AilemNerede\Core\Response;
+use AilemNerede\Core\V;
+use AilemNerede\Services\Circles;
+use AilemNerede\Services\Mailer;
+
+final class AuthController
+{
+    /** Aydınlatma metni / rıza metni sürümü. Metin değişince artırın. */
+    public const CONSENT_VERSION = '2026-12-v1';
+
+    private const COLORS = ['#0E7C7B', '#F2724B', '#6C5CE7', '#E84393', '#00A8E8', '#F5A623', '#27AE60', '#8E44AD'];
+
+    public static function register(Request $req): Response
+    {
+        RateLimiter::hit('register:' . $req->ip, 10, 3600);
+        $b = $req->body;
+        $name = V::str($b, 'name', 1, 60);
+        $email = V::email($b);
+        $password = (string) V::str($b, 'password', 8, 128);
+        $ageGroup = V::oneOf($b, 'age_group', ['adult', 'minor'], 'adult');
+
+        $consents = is_array($b['consents'] ?? null) ? $b['consents'] : [];
+        if (($consents['kvkk_notice'] ?? false) !== true) {
+            throw HttpException::badRequest('KVKK aydınlatma metnini okuduğunuzu onaylamalısınız.', ['field' => 'consents.kvkk_notice']);
+        }
+        if (($consents['location'] ?? false) !== true) {
+            throw HttpException::badRequest('Konum verilerinizin çemberinizle paylaşılmasına açık rıza vermelisiniz.', ['field' => 'consents.location']);
+        }
+        if ($ageGroup === 'minor' && ($consents['guardian'] ?? false) !== true) {
+            throw HttpException::badRequest('18 yaşından küçükler için veli/vasi onayı gereklidir.', ['field' => 'consents.guardian']);
+        }
+
+        if (Db::value('SELECT 1 FROM users WHERE email = ?', [$email])) {
+            throw HttpException::conflict('email_taken', 'Bu e-posta adresiyle zaten bir hesap var.');
+        }
+
+        [$userId, $token] = Db::transaction(static function () use ($name, $email, $password, $ageGroup, $consents, $req, $b) {
+            $userId = Db::insert('users', [
+                'email' => $email,
+                'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                'name' => $name,
+                'avatar_color' => self::COLORS[random_int(0, count(self::COLORS) - 1)],
+                'age_group' => $ageGroup,
+            ]);
+            foreach (['kvkk_notice', 'location', 'guardian', 'push_abroad'] as $type) {
+                if (array_key_exists($type, $consents)) {
+                    Db::insert('consents', [
+                        'user_id' => $userId,
+                        'type' => $type,
+                        'version' => self::CONSENT_VERSION,
+                        'granted' => $consents[$type] === true ? 1 : 0,
+                        'ip' => $req->ip,
+                    ]);
+                }
+            }
+            $deviceId = self::upsertDevice($userId, is_array($b['device'] ?? null) ? $b['device'] : null);
+            return [$userId, Auth::issue($userId, $deviceId)];
+        });
+
+        return new Response(['token' => $token, 'user' => self::userOut(self::loadUser($userId))], 201);
+    }
+
+    public static function login(Request $req): Response
+    {
+        $b = $req->body;
+        $email = V::email($b);
+        $password = (string) V::str($b, 'password', 1, 128);
+        RateLimiter::hit('login:' . $req->ip, 30, 900);
+        RateLimiter::hit('login:' . $email, 10, 900);
+
+        $user = Db::one('SELECT * FROM users WHERE email = ?', [$email]);
+        if ($user === null || !password_verify($password, (string) $user['password_hash'])) {
+            throw new HttpException(401, 'invalid_credentials', 'E-posta veya şifre hatalı.');
+        }
+        if (password_needs_rehash((string) $user['password_hash'], PASSWORD_DEFAULT)) {
+            Db::run('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $user['id']]);
+        }
+        $deviceId = self::upsertDevice((int) $user['id'], is_array($b['device'] ?? null) ? $b['device'] : null);
+        $token = Auth::issue((int) $user['id'], $deviceId);
+        return new Response(['token' => $token, 'user' => self::userOut($user)]);
+    }
+
+    public static function logout(Request $req): Response
+    {
+        $sid = Auth::sessionId();
+        $did = Auth::deviceId();
+        if ($did !== null) {
+            // Bu cihaz artık bildirim almasın
+            Db::run('UPDATE devices SET push_token = NULL WHERE id = ?', [$did]);
+        }
+        Db::run('DELETE FROM sessions WHERE id = ?', [$sid]);
+        return new Response([], 204);
+    }
+
+    public static function forgot(Request $req): Response
+    {
+        $email = V::email($req->body);
+        RateLimiter::hit('forgot:' . $req->ip, 10, 3600);
+        RateLimiter::hit('forgot:' . $email, 3, 3600);
+        $user = Db::one('SELECT id, name FROM users WHERE email = ?', [$email]);
+        if ($user !== null) {
+            $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+            Db::run('UPDATE password_resets SET used_at = UTC_TIMESTAMP() WHERE user_id = ? AND used_at IS NULL', [$user['id']]);
+            Db::insert('password_resets', [
+                'user_id' => $user['id'],
+                'code_hash' => hash('sha256', $code),
+                'expires_at' => gmdate('Y-m-d H:i:s', time() + 1800),
+            ]);
+            Mailer::send(
+                $email,
+                'Ailem Nerede? şifre sıfırlama kodunuz',
+                "Merhaba {$user['name']},\n\nŞifre sıfırlama kodunuz: $code\n\nKod 30 dakika geçerlidir. Bu isteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz.\n\nAilem Nerede?"
+            );
+        }
+        // Hesabın var olup olmadığını açığa vurmamak için her durumda aynı yanıt
+        return new Response(['ok' => true]);
+    }
+
+    public static function reset(Request $req): Response
+    {
+        $b = $req->body;
+        $email = V::email($b);
+        $code = (string) V::str($b, 'code', 6, 6);
+        $password = (string) V::str($b, 'password', 8, 128);
+        RateLimiter::hit('reset:' . $req->ip, 20, 3600);
+
+        $row = Db::one(
+            'SELECT pr.* FROM password_resets pr JOIN users u ON u.id = pr.user_id
+              WHERE u.email = ? AND pr.used_at IS NULL AND pr.expires_at > UTC_TIMESTAMP()
+              ORDER BY pr.id DESC LIMIT 1',
+            [$email]
+        );
+        if ($row === null || (int) $row['attempts'] >= 5) {
+            throw HttpException::badRequest('Kod geçersiz veya süresi dolmuş.');
+        }
+        if (!hash_equals((string) $row['code_hash'], hash('sha256', $code))) {
+            Db::run('UPDATE password_resets SET attempts = attempts + 1 WHERE id = ?', [$row['id']]);
+            throw HttpException::badRequest('Kod geçersiz veya süresi dolmuş.');
+        }
+        Db::transaction(static function () use ($row, $password) {
+            Db::run('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $row['user_id']]);
+            Db::run('UPDATE password_resets SET used_at = UTC_TIMESTAMP() WHERE id = ?', [$row['id']]);
+            // Tüm oturumları kapat
+            Db::run('DELETE FROM sessions WHERE user_id = ?', [$row['user_id']]);
+        });
+        return new Response(['ok' => true]);
+    }
+
+    public static function me(Request $req): Response
+    {
+        $u = self::loadUser(Auth::id());
+        return new Response([
+            'user' => self::userOut($u),
+            'consents' => ['push_abroad' => self::hasConsent(Auth::id(), 'push_abroad')],
+            'circles' => array_map(static fn ($c) => [
+                'id' => (int) $c['id'],
+                'name' => $c['name'],
+                'role' => $c['role'],
+                'sharing_enabled' => (bool) $c['sharing_enabled'],
+            ], Circles::ofUser(Auth::id())),
+        ]);
+    }
+
+    public static function updateMe(Request $req): Response
+    {
+        $b = $req->body;
+        $fields = [];
+        if (array_key_exists('name', $b)) {
+            $fields['name'] = V::str($b, 'name', 1, 60);
+        }
+        if (array_key_exists('avatar_color', $b)) {
+            $fields['avatar_color'] = V::color($b['avatar_color']);
+        }
+        if (array_key_exists('password', $b)) {
+            $current = (string) V::str($b, 'current_password', 1, 128);
+            $hash = (string) Db::value('SELECT password_hash FROM users WHERE id = ?', [Auth::id()]);
+            if (!password_verify($current, $hash)) {
+                throw new HttpException(400, 'invalid_credentials', 'Mevcut şifre hatalı.');
+            }
+            $fields['password_hash'] = password_hash((string) V::str($b, 'password', 8, 128), PASSWORD_DEFAULT);
+        }
+        if ($fields !== []) {
+            $set = implode(', ', array_map(static fn ($k) => "$k = ?", array_keys($fields)));
+            Db::run("UPDATE users SET $set WHERE id = ?", [...array_values($fields), Auth::id()]);
+        }
+        return new Response(['user' => self::userOut(self::loadUser(Auth::id()))]);
+    }
+
+    /**
+     * Hesabı ve tüm kişisel verileri kalıcı olarak siler (KVKK m.7, App Store 5.1.1(v), Google Play).
+     * Şifre doğrulaması istenir.
+     */
+    public static function deleteMe(Request $req): Response
+    {
+        $password = (string) V::str($req->body, 'password', 1, 128);
+        $userId = Auth::id();
+        $hash = (string) Db::value('SELECT password_hash FROM users WHERE id = ?', [$userId]);
+        if (!password_verify($password, $hash)) {
+            throw new HttpException(400, 'invalid_credentials', 'Şifre hatalı.');
+        }
+        Db::transaction(static function () use ($userId) {
+            foreach (Circles::ofUser($userId) as $c) {
+                Circles::removeMember((int) $c['id'], $userId);
+            }
+            Db::run('DELETE FROM users WHERE id = ?', [$userId]); // diğer tüm tablolar CASCADE
+        });
+        return new Response([], 204);
+    }
+
+    /** KVKK m.11: kişisel verilere erişim hakkı — makine okunabilir dışa aktarım */
+    public static function export(Request $req): Response
+    {
+        $uid = Auth::id();
+        RateLimiter::hit('export:' . $uid, 5, 3600);
+        $u = self::loadUser($uid);
+        return new Response([
+            'generated_at' => gmdate('c'),
+            'user' => self::userOut($u),
+            'consents' => Db::all('SELECT type, version, granted, ip, created_at FROM consents WHERE user_id = ?', [$uid]),
+            'devices' => Db::all('SELECT platform, app_version, model, created_at, last_seen_at FROM devices WHERE user_id = ?', [$uid]),
+            'circles' => Circles::ofUser($uid),
+            'locations' => Db::all(
+                'SELECT lat, lng, accuracy, speed, battery, charging, recorded_at FROM locations WHERE user_id = ? ORDER BY recorded_at',
+                [$uid]
+            ),
+            'events' => Db::all('SELECT circle_id, type, data, created_at FROM events WHERE actor_id = ? ORDER BY id', [$uid]),
+            'sos_alerts' => Db::all('SELECT lat, lng, message, status, created_at, resolved_at FROM sos_alerts WHERE user_id = ?', [$uid]),
+        ]);
+    }
+
+    /**
+     * Rıza güncelleme. push_abroad: bildirimlerin Firebase (Google, ABD) üzerinden iletilmesi için
+     * yurt dışına aktarım rızası (KVKK m.9). Geri alınırsa tüm cihaz bildirim jetonları silinir.
+     */
+    public static function updateConsents(Request $req): Response
+    {
+        $uid = Auth::id();
+        $b = $req->body;
+        if (!array_key_exists('push_abroad', $b)) {
+            throw HttpException::badRequest("'push_abroad' alanı zorunludur.");
+        }
+        $granted = V::bool($b, 'push_abroad');
+        Db::insert('consents', [
+            'user_id' => $uid,
+            'type' => 'push_abroad',
+            'version' => self::CONSENT_VERSION,
+            'granted' => $granted ? 1 : 0,
+            'ip' => $req->ip,
+        ]);
+        if (!$granted) {
+            Db::run('UPDATE devices SET push_token = NULL WHERE user_id = ?', [$uid]);
+        }
+        return new Response(['consents' => ['push_abroad' => $granted]]);
+    }
+
+    public static function hasConsent(int $userId, string $type): bool
+    {
+        return (bool) Db::value(
+            'SELECT granted FROM consents WHERE user_id = ? AND type = ? ORDER BY id DESC LIMIT 1',
+            [$userId, $type]
+        );
+    }
+
+    public static function registerDevice(Request $req): Response
+    {
+        $b = $req->body;
+        $deviceId = self::upsertDevice(Auth::id(), $b);
+        if ($deviceId !== null && Auth::sessionId() !== null) {
+            Db::run('UPDATE sessions SET device_id = ? WHERE id = ?', [$deviceId, Auth::sessionId()]);
+        }
+        return new Response(['ok' => true, 'device_id' => $deviceId]);
+    }
+
+    /** @param array<string,mixed>|null $d */
+    private static function upsertDevice(int $userId, ?array $d): ?int
+    {
+        if ($d === null) {
+            return null;
+        }
+        $installId = V::str($d, 'install_id', 36, 36);
+        if (!preg_match('/^[0-9a-fA-F-]{36}$/', (string) $installId)) {
+            throw HttpException::badRequest('install_id UUID olmalıdır.');
+        }
+        $platform = V::oneOf($d, 'platform', ['android', 'ios', 'web']);
+        $pushToken = V::str($d, 'push_token', 10, 512, false);
+        if ($pushToken !== null && !preg_match('/^[\x21-\x7E]+$/', $pushToken)) {
+            throw HttpException::badRequest('push_token geçersiz.');
+        }
+        if ($pushToken !== null && !self::hasConsent($userId, 'push_abroad')) {
+            $pushToken = null; // yurt dışı aktarım rızası yoksa bildirim jetonu saklanmaz
+        }
+        $appVersion = V::str($d, 'app_version', 1, 20, false);
+        $model = V::str($d, 'model', 1, 80, false);
+
+        if ($pushToken !== null) {
+            // Aynı jeton başka bir hesapta kalmışsa (cihazda hesap değişimi) temizle
+            Db::run('UPDATE devices SET push_token = NULL WHERE push_token = ? AND NOT (user_id = ? AND install_id = ?)', [$pushToken, $userId, $installId]);
+        }
+        Db::run(
+            'INSERT INTO devices (user_id, install_id, platform, push_token, app_version, model)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE platform = VALUES(platform),
+                push_token = COALESCE(VALUES(push_token), push_token),
+                app_version = COALESCE(VALUES(app_version), app_version),
+                model = COALESCE(VALUES(model), model),
+                last_seen_at = UTC_TIMESTAMP()',
+            [$userId, $installId, $platform, $pushToken, $appVersion, $model]
+        );
+        return (int) Db::value('SELECT id FROM devices WHERE user_id = ? AND install_id = ?', [$userId, $installId]);
+    }
+
+    /** @return array<string,mixed> */
+    private static function loadUser(int $id): array
+    {
+        $u = Db::one('SELECT * FROM users WHERE id = ?', [$id]);
+        if ($u === null) {
+            throw HttpException::unauthorized();
+        }
+        return $u;
+    }
+
+    /** @param array<string,mixed> $u @return array<string,mixed> */
+    public static function userOut(array $u): array
+    {
+        return [
+            'id' => (int) $u['id'],
+            'name' => $u['name'],
+            'email' => $u['email'],
+            'avatar_color' => $u['avatar_color'],
+            'age_group' => $u['age_group'],
+            'created_at' => Circles::iso((string) $u['created_at']),
+        ];
+    }
+}

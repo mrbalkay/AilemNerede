@@ -1,0 +1,151 @@
+<?php
+declare(strict_types=1);
+
+namespace AilemNerede\Controllers;
+
+use AilemNerede\Core\Auth;
+use AilemNerede\Core\Db;
+use AilemNerede\Core\HttpException;
+use AilemNerede\Core\RateLimiter;
+use AilemNerede\Core\Request;
+use AilemNerede\Core\Response;
+use AilemNerede\Core\V;
+use AilemNerede\Services\Circles;
+use AilemNerede\Services\Events;
+
+/** SOS ve çember akışı */
+final class SafetyController
+{
+    /**
+     * SOS gönder: kullanıcının üye olduğu tüm çemberlere acil bildirim ve konum gider.
+     * Konum paylaşımı kapalı olsa bile SOS konumu iletilir (kullanıcının açık eylemi).
+     */
+    public static function sos(Request $req): Response
+    {
+        $uid = Auth::id();
+        RateLimiter::hit('sos:' . $uid, 10, 600);
+        $b = $req->body;
+        $lat = V::num($b, 'lat', -90, 90, false);
+        $lng = V::num($b, 'lng', -180, 180, false);
+        $acc = V::num($b, 'accuracy', 0, 100000, false);
+        $msg = V::str($b, 'message', 1, 200, false);
+
+        $circles = Circles::ofUser($uid);
+        if ($circles === []) {
+            throw HttpException::conflict('no_circle', 'SOS göndermek için önce bir çembere katılın.');
+        }
+
+        $id = Db::transaction(static function () use ($uid, $lat, $lng, $acc, $msg, $circles) {
+            // Önceki aktif SOS varsa onu güncelle (art arda basma)
+            $existing = Db::value("SELECT id FROM sos_alerts WHERE user_id = ? AND status = 'active' AND created_at > UTC_TIMESTAMP() - INTERVAL 30 MINUTE", [$uid]);
+            if ($existing) {
+                Db::run('UPDATE sos_alerts SET lat = COALESCE(?, lat), lng = COALESCE(?, lng), accuracy = COALESCE(?, accuracy) WHERE id = ?', [$lat, $lng, $acc, $existing]);
+            }
+            $id = $existing ? (int) $existing : Db::insert('sos_alerts', [
+                'user_id' => $uid, 'lat' => $lat, 'lng' => $lng, 'accuracy' => $acc, 'message' => $msg,
+            ]);
+            $name = (string) Auth::user()['name'];
+            foreach ($circles as $c) {
+                Events::emit((int) $c['id'], $uid, 'sos', [
+                    'name' => $name,
+                    'lat' => $lat,
+                    'lng' => $lng,
+                    'message' => $msg,
+                ], null, $id);
+            }
+            return $id;
+        });
+
+        return new Response(['sos' => self::load($id)], 201);
+    }
+
+    public static function active(Request $req): Response
+    {
+        $uid = Auth::id();
+        $rows = Db::all(
+            "SELECT DISTINCT s.*, u.name FROM sos_alerts s
+               JOIN users u ON u.id = s.user_id
+               JOIN circle_members them ON them.user_id = s.user_id
+               JOIN circle_members me ON me.circle_id = them.circle_id AND me.user_id = ?
+              WHERE s.status = 'active' ORDER BY s.id DESC",
+            [$uid]
+        );
+        return new Response(['alerts' => array_map([self::class, 'out'], $rows)]);
+    }
+
+    /** SOS'u sahibi iptal eder ya da çemberden biri "ilgilendim" diye kapatır */
+    public static function resolve(Request $req): Response
+    {
+        $id = $req->intParam('sid');
+        $uid = Auth::id();
+        $sos = Db::one('SELECT s.*, u.name FROM sos_alerts s JOIN users u ON u.id = s.user_id WHERE s.id = ?', [$id]);
+        if ($sos === null) {
+            throw HttpException::notFound();
+        }
+        $owner = (int) $sos['user_id'];
+        if ($owner !== $uid) {
+            $shared = Db::value(
+                'SELECT 1 FROM circle_members a JOIN circle_members b ON a.circle_id = b.circle_id WHERE a.user_id = ? AND b.user_id = ? LIMIT 1',
+                [$uid, $owner]
+            );
+            if (!$shared) {
+                throw HttpException::notFound();
+            }
+        }
+        if ($sos['status'] !== 'active') {
+            return new Response(['sos' => self::load($id)]);
+        }
+        $status = $owner === $uid ? 'cancelled' : 'resolved';
+        Db::run('UPDATE sos_alerts SET status = ?, resolved_at = UTC_TIMESTAMP(), resolved_by = ? WHERE id = ?', [$status, $uid, $id]);
+        foreach (Circles::ofUser($owner) as $c) {
+            Events::emit((int) $c['id'], $uid, $status === 'cancelled' ? 'sos_cancelled' : 'sos_resolved', [
+                'name' => $sos['name'],
+                'by' => Auth::user()['name'],
+            ], null, $id, Circles::memberIds((int) $c['id'], $uid));
+        }
+        return new Response(['sos' => self::load($id)]);
+    }
+
+    /** Çember akışı. ?after_id= ile yalnızca yeni olaylar (yoklama), yoksa en yeni 50. */
+    public static function events(Request $req): Response
+    {
+        $cid = $req->intParam('id');
+        Circles::requireMember($cid, Auth::id());
+        $limit = min(100, max(1, (int) ($req->query['limit'] ?? 50)));
+        $after = $req->query['after_id'] ?? null;
+        $before = $req->query['before_id'] ?? null;
+
+        if ($after !== null && ctype_digit($after)) {
+            $rows = Db::all("SELECT * FROM events WHERE circle_id = ? AND id > ? ORDER BY id ASC LIMIT $limit", [$cid, (int) $after]);
+        } elseif ($before !== null && ctype_digit($before)) {
+            $rows = Db::all("SELECT * FROM events WHERE circle_id = ? AND id < ? ORDER BY id DESC LIMIT $limit", [$cid, (int) $before]);
+        } else {
+            $rows = Db::all("SELECT * FROM events WHERE circle_id = ? ORDER BY id DESC LIMIT $limit", [$cid]);
+        }
+        return new Response(['events' => array_map([Events::class, 'format'], $rows)]);
+    }
+
+    /** @return array<string,mixed> */
+    private static function load(int $id): array
+    {
+        $row = Db::one('SELECT s.*, u.name FROM sos_alerts s JOIN users u ON u.id = s.user_id WHERE s.id = ?', [$id]);
+        return self::out($row ?? []);
+    }
+
+    /** @param array<string,mixed> $r @return array<string,mixed> */
+    private static function out(array $r): array
+    {
+        return [
+            'id' => (int) $r['id'],
+            'user_id' => (int) $r['user_id'],
+            'name' => $r['name'],
+            'lat' => $r['lat'] !== null ? (float) $r['lat'] : null,
+            'lng' => $r['lng'] !== null ? (float) $r['lng'] : null,
+            'accuracy' => $r['accuracy'] !== null ? (float) $r['accuracy'] : null,
+            'message' => $r['message'],
+            'status' => $r['status'],
+            'created_at' => Circles::iso((string) $r['created_at']),
+            'resolved_at' => Circles::iso($r['resolved_at'] !== null ? (string) $r['resolved_at'] : null),
+        ];
+    }
+}

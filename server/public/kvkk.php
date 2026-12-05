@@ -1,0 +1,71 @@
+<?php
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/src/bootstrap.php';
+
+use AilemNerede\Controllers\AuthController;
+use AilemNerede\Core\Config;
+use AilemNerede\Site\Layout;
+
+$days = (int) Config::get('retention.history_days', 30);
+$eventDays = (int) Config::get('retention.events_days', 90);
+Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunması kanunu kapsamında aydınlatma metni.');
+?>
+<article class="kap belge">
+  <h1>KVKK aydınlatma metni</h1>
+  <p class="tarih">Sürüm <?= AuthController::CONSENT_VERSION ?></p>
+
+  <p>Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu'nun ("KVKK") 10. maddesi uyarınca, Ailem Nerede? mobil uygulaması, web uygulaması ve <strong>ailemnerede.balkay.net</strong> sitesini kullanırken işlenen kişisel verileriniz hakkında sizi bilgilendirmek için hazırlanmıştır.</p>
+
+  <h2>1. Veri sorumlusu</h2>
+  <div class="kutu">
+    <p><strong><?= Layout::legal('controller_name') ?></strong><br>
+    <?= Layout::legal('controller_address') ?><br>
+    E-posta: <a href="mailto:<?= Layout::legal('contact_email') ?>"><?= Layout::legal('contact_email') ?></a></p>
+  </div>
+
+  <h2>2. İşlenen kişisel veriler</h2>
+  <table>
+    <tr><th>Kategori</th><th>Veriler</th></tr>
+    <tr><td>Kimlik ve iletişim</td><td>Ad (takma ad olabilir), e-posta adresi, 18 yaşından küçük olup olmadığınız bilgisi</td></tr>
+    <tr><td>Konum</td><td>Konum paylaşımı açıkken telefonunuzun GPS konumu, konumun doğruluğu, hız, yön, yükseklik ve kayıt zamanı; tanımladığınız yerler (ev, okul vb.) ve bu yerlere varış/ayrılış zamanları</td></tr>
+    <tr><td>Cihaz</td><td>Pil seviyesi ve şarj durumu, cihaz platformu ve modeli, uygulama sürümü, uygulama kurulum kimliği, bildirim jetonu</td></tr>
+    <tr><td>Güvenlik</td><td>SOS uyarıları ve isteğe bağlı SOS mesajı</td></tr>
+    <tr><td>İşlem güvenliği</td><td>Şifrenizin tek yönlü özeti (şifrenizin kendisi saklanmaz), oturum kayıtları, IP adresi, onay (rıza) kayıtları</td></tr>
+  </table>
+
+  <h2>3. İşleme amaçları ve hukuki sebepler</h2>
+  <ul>
+    <li><strong>Hesabınızı oluşturmak ve hizmeti sunmak:</strong> sözleşmenin kurulması ve ifası (KVKK m.5/2-c).</li>
+    <li><strong>Konumunuzu yalnızca kendi seçtiğiniz aile çemberi üyeleriyle paylaşmak, yer bildirimleri ve günlük geçmiş oluşturmak:</strong> açık rızanız (KVKK m.5/1). Paylaşımı uygulamadan dilediğiniz an kapatabilirsiniz.</li>
+    <li><strong>SOS uyarısını çemberinize iletmek:</strong> açık rızanız ve gerektiğinde fiili imkânsızlık hâlinde hayatın korunması (KVKK m.5/2-b).</li>
+    <li><strong>Hizmetin güvenliğini sağlamak, kötüye kullanımı önlemek:</strong> meşru menfaat (KVKK m.5/2-f).</li>
+    <li><strong>Yasal yükümlülükleri yerine getirmek ve yetkili makamların taleplerini karşılamak:</strong> kanunlarda açıkça öngörülmesi ve hukuki yükümlülük (KVKK m.5/2-a, ç).</li>
+  </ul>
+  <p>18 yaşından küçük kullanıcılar için kayıt sırasında veli veya vasinin onayı alınır.</p>
+
+  <h2>4. Verilerin kimlerle paylaşıldığı</h2>
+  <ul>
+    <li><strong>Çember üyeleri:</strong> Konumunuz, pil durumunuz, bulunduğunuz yer ve günlük geçmişiniz yalnızca üye olduğunuz ve paylaşımı açık tuttuğunuz çemberlerin üyeleriyle paylaşılır.</li>
+    <li><strong>Barındırma:</strong> Tüm veriler Türkiye'deki kendi sunucumuzda saklanır.</li>
+    <li><strong>Bildirim hizmeti (yurt dışı aktarım):</strong> Telefonunuza bildirim gönderebilmek için bildirim başlığı ve metni (ör. "📍 Okul, Can vardı.") ile cihazınızın bildirim jetonu Google LLC'nin Firebase Cloud Messaging hizmeti üzerinden (ABD) ve iPhone'larda Apple Push Notification hizmeti üzerinden iletilir. Bu aktarım yalnızca ayrıca verdiğiniz açık rızaya dayanır (KVKK m.9). Rıza vermezseniz bildirimleri yalnızca uygulama açıkken görürsünüz; rızanızı ayarlardan istediğiniz an geri alabilirsiniz.</li>
+    <li><strong>Harita görüntüleri:</strong> Harita parçaları <?= Layout::legal('map_provider') ?> sunucularından yüklenir. Bu sırada IP adresiniz ve görüntülenen harita bölgesi bu sağlayıcıya iletilir; konum geçmişiniz iletilmez.</li>
+    <li>Kişisel verileriniz reklam amacıyla kullanılmaz, satılmaz ve üçüncü kişilere pazarlama amacıyla aktarılmaz.</li>
+  </ul>
+
+  <h2>5. Toplama yöntemi</h2>
+  <p>Veriler, uygulamaya ve siteye girdiğiniz bilgiler ile telefonunuzun konum ve pil servislerinden, verdiğiniz izinler dahilinde otomatik yollarla toplanır. Konum, uygulama kapalıyken de toplanabilir; bu sırada telefonunuzda sürekli bir bildirim görünür.</p>
+
+  <h2>6. Saklama süreleri</h2>
+  <ul>
+    <li>Konum geçmişi: <?= $days ?> gün</li>
+    <li>Çember akışı (varış/ayrılış, SOS kayıtları): <?= $eventDays ?> gün</li>
+    <li>Hesap bilgileri: hesabınızı silene kadar</li>
+  </ul>
+  <p>Hesabınızı sildiğinizde tüm kişisel verileriniz derhal ve kalıcı olarak silinir.</p>
+
+  <h2>7. Haklarınız (KVKK m.11)</h2>
+  <p>Kişisel verilerinizin işlenip işlenmediğini öğrenme, işlenmişse bilgi talep etme, işleme amacını ve amacına uygun kullanılıp kullanılmadığını öğrenme, aktarıldığı üçüncü kişileri bilme, eksik veya yanlış işlenmişse düzeltilmesini, silinmesini veya yok edilmesini isteme, bu işlemlerin aktarıldığı üçüncü kişilere bildirilmesini isteme, münhasıran otomatik sistemlerle analiz edilmesi sonucu aleyhinize bir sonuç çıkmasına itiraz etme ve kanuna aykırı işleme sebebiyle zarara uğramanız hâlinde zararın giderilmesini talep etme haklarına sahipsiniz.</p>
+  <p>Uygulamada <strong>Ben &gt; Gizlilik</strong> bölümünden verilerinizi indirebilir, konum paylaşımını kapatabilir, rızalarınızı geri alabilir ve hesabınızı silebilirsiniz. Diğer talepleriniz için <a href="mailto:<?= Layout::legal('contact_email') ?>"><?= Layout::legal('contact_email') ?></a> adresine yazabilirsiniz. Başvurular en geç 30 gün içinde ücretsiz olarak yanıtlanır.</p>
+</article>
+<?php Layout::foot();

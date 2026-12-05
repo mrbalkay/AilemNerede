@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Ailem Nerede?">
+  <path fill="#0B4F4A" d="M24 3C13.5 3 6 10.8 6 20.6 6 33.4 24 46 24 46s18-12.6 18-25.4C42 10.8 34.5 3 24 3z"/>
+  <path fill="#fff" d="M24 12.5 14.5 21h2.7v9.5h13.6V21h2.7z"/>
+  <circle cx="24" cy="24.6" r="2.6" fill="#F6C445"/>
+</svg>

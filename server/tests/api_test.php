@@ -1,0 +1,214 @@
+<?php
+declare(strict_types=1);
+
+// Uçtan uca API testi. Çalışan bir sunucuya karşı koşar:
+//   AN_APP_ENV=test php -S 127.0.0.1:8080 -t public tests/dev-router.php &
+//   php tests/api_test.php http://127.0.0.1:8080
+
+$base = rtrim($argv[1] ?? 'http://127.0.0.1:8080', '/') . '/api/v1';
+$mailFile = sys_get_temp_dir() . '/ailemnerede-test-mail.jsonl';
+@unlink($mailFile);
+
+$failures = 0;
+$passed = 0;
+
+function call(string $method, string $path, ?array $body = null, ?string $token = null): array
+{
+    global $base;
+    $ch = curl_init($base . $path);
+    $headers = ['Accept: application/json'];
+    if ($body !== null) {
+        $headers[] = 'Content-Type: application/json';
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
+    }
+    if ($token !== null) {
+        $headers[] = 'Authorization: Bearer ' . $token;
+    }
+    curl_setopt_array($ch, [
+        CURLOPT_CUSTOMREQUEST => $method,
+        CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 20,
+    ]);
+    $raw = (string) curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    return [$status, $raw === '' ? [] : (json_decode($raw, true) ?? ['_raw' => $raw])];
+}
+
+function check(string $label, bool $ok, mixed $ctx = null): void
+{
+    global $failures, $passed;
+    if ($ok) {
+        $passed++;
+        echo "  ✓ $label\n";
+    } else {
+        $failures++;
+        echo "  ✗ $label\n";
+        if ($ctx !== null) {
+            echo '    ' . substr(json_encode($ctx, JSON_UNESCAPED_UNICODE), 0, 600) . "\n";
+        }
+    }
+}
+
+function iso(int $offsetSeconds = 0): string
+{
+    return gmdate('Y-m-d\TH:i:s', time() + $offsetSeconds) . '.000Z';
+}
+
+function device(): array
+{
+    return ['install_id' => sprintf('%08x-%04x-4%03x-a%03x-%012x', random_int(0, 0xffffffff), random_int(0, 0xffff), random_int(0, 0xfff), random_int(0, 0xfff), random_int(0, 0xffffffffffff)), 'platform' => 'android', 'app_version' => '1.0.0'];
+}
+
+$run = bin2hex(random_bytes(3));
+$parentEmail = "ebeveyn+$run@example.com";
+$childEmail = "cocuk+$run@example.com";
+
+echo "Sağlık\n";
+[$s, $r] = call('GET', '/health');
+check('GET /health 200', $s === 200 && ($r['ok'] ?? false) === true, $r);
+[$s, $r] = call('GET', '/me');
+check('Jetonsuz istek 401', $s === 401, $r);
+
+echo "Kayıt ve giriş\n";
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Ayşe', 'email' => $parentEmail, 'password' => 'gizli-sifre-1', 'consents' => ['kvkk_notice' => true]]);
+check('Konum rızası olmadan kayıt reddedilir', $s === 400, $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Ayşe', 'email' => $parentEmail, 'password' => 'gizli-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true], 'device' => device()]);
+check('Ebeveyn kaydı 201', $s === 201 && isset($r['token']), $r);
+$A = $r['token'] ?? '';
+$aId = $r['user']['id'] ?? 0;
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Ayşe', 'email' => $parentEmail, 'password' => 'gizli-sifre-1', 'consents' => ['kvkk_notice' => true, 'location' => true]]);
+check('Aynı e-posta 409', $s === 409, $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true]]);
+check('Veli onayı olmadan çocuk kaydı reddedilir', $s === 400, $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true, 'guardian' => true], 'device' => device()]);
+check('Çocuk kaydı (veli onaylı) 201', $s === 201, $r);
+$B = $r['token'] ?? '';
+$bId = $r['user']['id'] ?? 0;
+[$s, $r] = call('POST', '/auth/login', ['email' => $parentEmail, 'password' => 'yanlis']);
+check('Hatalı şifre 401', $s === 401, $r);
+[$s, $r] = call('POST', '/auth/login', ['email' => strtoupper($parentEmail), 'password' => 'gizli-sifre-1', 'device' => device()]);
+check('Giriş (büyük harfli e-posta) 200', $s === 200 && isset($r['token']), $r);
+$A2 = $r['token'] ?? '';
+
+echo "Çember ve davet\n";
+[$s, $r] = call('POST', '/circles', ['name' => 'Ailem'], $A);
+check('Çember oluşturma 201', $s === 201 && ($r['circle']['my_role'] ?? '') === 'admin', $r);
+$cid = $r['circle']['id'] ?? 0;
+$code = $r['circle']['invite']['code'] ?? '';
+check('Davet kodu 6 karakter', strlen($code) === 6, $r);
+[$s, $r] = call('POST', '/circles/join', ['code' => 'ZZZZZZ'], $B);
+check('Yanlış kod 404', $s === 404, $r);
+[$s, $r] = call('POST', '/circles/join', ['code' => strtolower(substr($code, 0, 3) . '-' . substr($code, 3))], $B);
+check('Kodla katılım 201', $s === 201 && count($r['members'] ?? []) === 2, $r);
+[$s, $r] = call('GET', "/circles/$cid", null, $A);
+$child = array_values(array_filter($r['members'] ?? [], fn ($m) => $m['id'] === $bId))[0] ?? null;
+check('Çember detayı: çocuk görünüyor, henüz konum yok', $s === 200 && $child !== null && $child['location'] === null, $r);
+[$s, $r] = call('POST', "/circles/$cid/invite", null, $B);
+check('Üye davet kodunu yenileyemez (403)', $s === 403, $r);
+
+echo "Yerler ve konum\n";
+[$s, $r] = call('POST', "/circles/$cid/places", ['name' => 'Okul', 'icon' => 'school', 'lat' => 41.0, 'lng' => 29.0, 'radius_m' => 150], $A);
+check('Yer ekleme 201', $s === 201 && ($r['place']['name'] ?? '') === 'Okul', $r);
+$pid = $r['place']['id'] ?? 0;
+[$s, $r] = call('POST', '/locations', ['points' => [['lat' => 41.02, 'lng' => 29.0, 'accuracy' => 20, 'recorded_at' => iso(-120)]], 'battery' => ['level' => 80, 'charging' => false]], $B);
+check('Konum yükleme (uzakta)', $s === 200 && $r['accepted'] === 1, $r);
+[$s, $r] = call('POST', '/locations', ['points' => [
+    ['lat' => 41.005, 'lng' => 29.0, 'accuracy' => 15, 'speed' => 8.2, 'recorded_at' => iso(-60)],
+    ['lat' => 41.0003, 'lng' => 29.0002, 'accuracy' => 12, 'recorded_at' => iso(-30)],
+], 'battery' => ['level' => 79, 'charging' => false]], $B);
+check('Toplu konum yükleme (okula varış)', $s === 200 && $r['accepted'] === 2, $r);
+[$s, $r] = call('GET', "/circles/$cid", null, $A);
+$child = array_values(array_filter($r['members'] ?? [], fn ($m) => $m['id'] === $bId))[0] ?? null;
+check('Canlı harita: konum, pil ve "Okul" görünür', ($child['location']['lat'] ?? 0) > 41.0 && ($child['battery']['level'] ?? 0) === 79 && ($child['place']['name'] ?? '') === 'Okul', $child);
+[$s, $r] = call('POST', '/locations', ['points' => [['lat' => 41.03, 'lng' => 29.01, 'accuracy' => 10, 'recorded_at' => iso(-5)]], 'battery' => ['level' => 12, 'charging' => false]], $B);
+check('Okuldan ayrılış + düşük pil', $s === 200, $r);
+[$s, $r] = call('POST', '/locations', ['points' => [['lat' => 41.031, 'lng' => 29.01, 'accuracy' => 10, 'recorded_at' => iso(-4)]], 'battery' => ['level' => 11, 'charging' => false]], $B);
+[$s, $r] = call('GET', "/circles/$cid/events", null, $A);
+$types = array_column($r['events'] ?? [], 'type');
+check('Akış: katıldı, vardı, ayrıldı, düşük pil', in_array('member_joined', $types) && in_array('arrive', $types) && in_array('leave', $types) && in_array('battery_low', $types), $types);
+check('Düşük pil uyarısı yalnızca bir kez', count(array_keys($types, 'battery_low')) === 1, $types);
+$arrive = array_values(array_filter($r['events'], fn ($e) => $e['type'] === 'arrive'))[0] ?? [];
+check('Varış bildirimi metni', ($arrive['title'] ?? '') === '📍 Okul' && ($arrive['body'] ?? '') === 'Can vardı.', $arrive);
+$lastId = $r['events'][0]['id'] ?? 0;
+[$s, $r] = call('GET', "/circles/$cid/events?after_id=$lastId", null, $A);
+check('Yoklama: after_id sonrası boş', $s === 200 && ($r['events'] ?? null) === [], $r);
+[$s, $r] = call('GET', "/circles/$cid/members/$bId/history", null, $A);
+check('Günlük geçmiş: 5 nokta', $s === 200 && count($r['points'] ?? []) === 5, $r);
+[$s, $r] = call('PUT', "/places/$pid/alerts", ['notify_arrive' => false, 'notify_leave' => true], $A);
+check('Yer bildirim tercihi', $s === 200 && $r['place']['notify_arrive'] === false, $r);
+[$s, $r] = call('POST', '/locations', ['points' => [['lat' => 95, 'lng' => 29, 'recorded_at' => iso()]]], $B);
+check('Geçersiz enlem 400', $s === 400, $r);
+
+echo "Paylaşım kontrolü\n";
+[$s, $r] = call('PUT', "/circles/$cid/sharing", ['enabled' => false], $B);
+check('Paylaşımı kapatma', $s === 200 && $r['sharing_enabled'] === false, $r);
+[$s, $r] = call('GET', "/circles/$cid", null, $A);
+$child = array_values(array_filter($r['members'] ?? [], fn ($m) => $m['id'] === $bId))[0] ?? null;
+check('Paylaşım kapalıyken konum ve pil gizli', $child !== null && $child['location'] === null && $child['battery'] === null && $child['sharing_enabled'] === false, $child);
+[$s, $r] = call('GET', "/circles/$cid/members/$bId/history", null, $A);
+check('Paylaşım kapalıyken geçmiş 403', $s === 403, $r);
+[$s, $r] = call('POST', "/circles/$cid/members/$bId/ping", null, $A);
+check('Paylaşım kapalıyken konum isteği 403', $s === 403, $r);
+[$s, $r] = call('GET', "/circles/$cid/events?limit=1", null, $A);
+check('Akışta "paylaşımı durdurdu" olayı', ($r['events'][0]['type'] ?? '') === 'sharing_paused', $r);
+call('PUT', "/circles/$cid/sharing", ['enabled' => true], $B);
+[$s, $r] = call('POST', "/circles/$cid/members/$bId/ping", null, $A);
+check('Konum isteği (ping) 200', $s === 200, $r);
+
+echo "SOS\n";
+[$s, $r] = call('POST', '/sos', ['lat' => 41.03, 'lng' => 29.01, 'accuracy' => 8], $B);
+check('SOS gönderme 201', $s === 201 && ($r['sos']['status'] ?? '') === 'active', $r);
+$sosId = $r['sos']['id'] ?? 0;
+[$s, $r] = call('GET', '/sos/active', null, $A);
+check('Ebeveyn aktif SOS görüyor', count($r['alerts'] ?? []) === 1, $r);
+[$s, $r] = call('POST', "/sos/$sosId/resolve", null, $A);
+check('Ebeveyn SOS kapatıyor', $s === 200 && $r['sos']['status'] === 'resolved', $r);
+
+echo "Tam paket altyapısı\n";
+[$s, $r] = call('GET', '/features', null, $A);
+check('Özellik bayrakları kapalı', $s === 200 && ($r['flags']['chat'] ?? null) === false && ($r['premium']['active'] ?? null) === false, $r);
+[$s, $r] = call('POST', "/circles/$cid/messages", ['body' => 'Merhaba'], $A);
+check('Sohbet kapalıyken 403 feature_disabled', $s === 403 && ($r['error']['code'] ?? '') === 'feature_disabled', $r);
+[$s, $r] = call('POST', '/trips', ['started_at' => iso(-600), 'ended_at' => iso(), 'distance_m' => 1000], $A);
+check('Sürüş kapalıyken 403', $s === 403, $r);
+
+echo "Şifre sıfırlama\n";
+[$s, $r] = call('POST', '/auth/password/forgot', ['email' => $childEmail]);
+check('Sıfırlama kodu isteği', $s === 200, $r);
+[$s, $r] = call('POST', '/auth/password/forgot', ['email' => "yok+$run@example.com"]);
+check('Olmayan e-posta da aynı yanıt', $s === 200, $r);
+$mails = array_values(array_filter(array_map('json_decode', file($mailFile) ?: [], array_fill(0, 10, true)), fn ($m) => is_array($m) && $m['to'] === $childEmail));
+preg_match('/kodunuz: (\d{6})/', $mails[0]['text'] ?? '', $m);
+[$s, $r] = call('POST', '/auth/password/reset', ['email' => $childEmail, 'code' => '000000', 'password' => 'yeni-sifre-12']);
+check('Yanlış kod reddedilir', $s === 400 || ($m[1] ?? '') === '000000', $r);
+[$s, $r] = call('POST', '/auth/password/reset', ['email' => $childEmail, 'code' => $m[1] ?? '', 'password' => 'yeni-sifre-12']);
+check('Doğru kodla şifre değişir', $s === 200, $r);
+[$s, $r] = call('GET', '/me', null, $B);
+check('Eski oturumlar kapanır', $s === 401, $r);
+[$s, $r] = call('POST', '/auth/login', ['email' => $childEmail, 'password' => 'yeni-sifre-12']);
+check('Yeni şifreyle giriş', $s === 200, $r);
+$B = $r['token'] ?? '';
+
+echo "KVKK hakları\n";
+[$s, $r] = call('GET', '/me/export', null, $B);
+check('Verilerimi indir', $s === 200 && count($r['locations'] ?? []) === 5 && count($r['consents'] ?? []) === 3, ['status' => $s, 'loc' => count($r['locations'] ?? [])]);
+[$s, $r] = call('POST', '/auth/logout', null, $A2);
+check('Çıkış 204', $s === 204, $r);
+[$s, $r] = call('GET', '/me', null, $A2);
+check('Çıkıştan sonra jeton geçersiz', $s === 401, $r);
+[$s, $r] = call('DELETE', '/me', ['password' => 'yanlis'], $A);
+check('Hesap silme şifre ister', $s === 400, $r);
+[$s, $r] = call('DELETE', '/me', ['password' => 'gizli-sifre-1'], $A);
+check('Hesap silme 204', $s === 204, $r);
+[$s, $r] = call('GET', "/circles/$cid", null, $B);
+$meRow = array_values(array_filter($r['members'] ?? [], fn ($x) => $x['is_me']))[0] ?? [];
+check('Yönetici silinince kalan üye yönetici olur', $s === 200 && count($r['members']) === 1 && ($meRow['role'] ?? '') === 'admin', $r);
+[$s, $r] = call('POST', '/auth/login', ['email' => $parentEmail, 'password' => 'gizli-sifre-1']);
+check('Silinen hesapla giriş yapılamaz', $s === 401, $r);
+[$s, $r] = call('DELETE', '/me', ['password' => 'yeni-sifre-12'], $B);
+check('Son üye silinince çember de silinir', $s === 204, $r);
+
+echo "\n$passed başarılı, $failures başarısız\n";
+exit($failures === 0 ? 0 : 1);

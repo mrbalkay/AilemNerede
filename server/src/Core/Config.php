@@ -1,0 +1,64 @@
+<?php
+declare(strict_types=1);
+
+namespace AilemNerede\Core;
+
+final class Config
+{
+    /** @var array<string,mixed> */
+    private static array $data = [];
+
+    /** Ortam değişkeni eşlemeleri: AN_DB_HOST → db.host */
+    private const ENV_MAP = [
+        'AN_DB_HOST' => 'db.host',
+        'AN_DB_PORT' => 'db.port',
+        'AN_DB_NAME' => 'db.name',
+        'AN_DB_USER' => 'db.user',
+        'AN_DB_PASS' => 'db.pass',
+        'AN_APP_ENV' => 'app.env',
+        'AN_APP_DEBUG' => 'app.debug',
+        'AN_BASE_URL' => 'app.base_url',
+        'AN_FCM_ENABLED' => 'fcm.enabled',
+    ];
+
+    public static function load(string $dir): void
+    {
+        $example = require $dir . '/config.example.php';
+        $local = is_file($dir . '/config.php') ? require $dir . '/config.php' : [];
+        self::$data = array_replace_recursive($example, is_array($local) ? $local : []);
+
+        foreach (self::ENV_MAP as $env => $key) {
+            $value = getenv($env);
+            if ($value !== false && $value !== '') {
+                if (in_array(strtolower($value), ['true', 'false'], true)) {
+                    $value = strtolower($value) === 'true';
+                }
+                self::set($key, $value);
+            }
+        }
+    }
+
+    public static function get(string $key, mixed $default = null): mixed
+    {
+        $node = self::$data;
+        foreach (explode('.', $key) as $part) {
+            if (!is_array($node) || !array_key_exists($part, $node)) {
+                return $default;
+            }
+            $node = $node[$part];
+        }
+        return $node;
+    }
+
+    public static function set(string $key, mixed $value): void
+    {
+        $node = &self::$data;
+        foreach (explode('.', $key) as $part) {
+            if (!isset($node[$part]) || !is_array($node[$part])) {
+                $node[$part] = $node[$part] ?? [];
+            }
+            $node = &$node[$part];
+        }
+        $node = $value;
+    }
+}
