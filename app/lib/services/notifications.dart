@@ -1,3 +1,5 @@
+import 'dart:ui' show Color;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
@@ -31,7 +33,7 @@ class LocalNotifications {
     if (_ready || kIsWeb) return;
     await _plugin.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('@drawable/ic_notification'),
         iOS: DarwinInitializationSettings(
           requestAlertPermission: false,
           requestBadgePermission: false,
@@ -62,6 +64,7 @@ class LocalNotifications {
           importance: ch.importance,
           priority: channel == 'sos' ? Priority.max : Priority.high,
           category: channel == 'sos' ? AndroidNotificationCategory.alarm : null,
+          color: const Color(0xFF17A398),
         ),
         iOS: DarwinNotificationDetails(
           interruptionLevel: channel == 'sos' ? InterruptionLevel.timeSensitive : InterruptionLevel.active,

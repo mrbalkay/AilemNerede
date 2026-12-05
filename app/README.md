@@ -9,3 +9,13 @@ flutter analyze && flutter test
 ```
 
 Kurulum ve imzalama: [../docs/KURULUM.md](../docs/KURULUM.md)
+
+## Simgeler
+
+Uygulama simgeleri sitedeki logodan (`server/public/assets/logo.svg`) üretilir. Logo veya renk değişirse:
+
+```bash
+node tool/simgeler.js
+```
+
+Node.js, Playwright ve Python Pillow gerekir. Android (uyarlanabilir, temalı ve bildirim simgesi), iOS ve web simgelerinin tümünü yeniden yazar.

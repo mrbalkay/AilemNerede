@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
@@ -74,6 +75,10 @@ class LocationService {
         notificationTitle: 'Konumun çemberinle paylaşılıyor',
         notificationText: 'Ailem Nerede? açık. Paylaşımı uygulamadaki Ben sekmesinden durdurabilirsin.',
         notificationInitialRoute: '/',
+        notificationIcon: const NotificationIcon(
+          metaDataName: 'net.balkay.ailemnerede.NOTIFICATION_ICON',
+          backgroundColor: Color(0xFF17A398),
+        ),
         callback: locationTaskCallback,
       );
     } else {
