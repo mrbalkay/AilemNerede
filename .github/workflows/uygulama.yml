@@ -43,7 +43,8 @@ jobs:
       - run: flutter test
       - id: surum
         name: Sürüm
-        run: echo "surum=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "surum=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')" >> "$GITHUB_OUTPUT"
 
   android:
     name: Android (APK + AAB)
