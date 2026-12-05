@@ -1,0 +1,160 @@
+name: Uygulama (Android, iOS, Web)
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths: ['app/**', '.github/workflows/uygulama.yml', '.github/scripts/**']
+  pull_request:
+    paths: ['app/**', '.github/workflows/uygulama.yml', '.github/scripts/**']
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: '3.50.2'
+  # Herkese açık ayarlar: Settings > Secrets and variables > Actions > Variables
+  API_BASE: ${{ vars.API_BASE }}
+  SITE_BASE: ${{ vars.SITE_BASE }}
+  TILE_URL: ${{ vars.TILE_URL }}
+  TILE_ATTRIBUTION: ${{ vars.TILE_ATTRIBUTION }}
+  # Firebase (bildirimler). Boşsa uygulama bildirimleri yalnızca açıkken yoklama ile alır.
+  FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+  FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+  FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
+  FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+  FIREBASE_IOS_APP_ID: ${{ secrets.FIREBASE_IOS_APP_ID }}
+
+concurrency:
+  group: uygulama-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  denetim:
+    name: Analiz ve test
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    outputs:
+      surum: ${{ steps.surum.outputs.surum }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - id: surum
+        name: Sürüm
+        run: echo "surum=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')" >> "$GITHUB_OUTPUT"
+
+  android:
+    name: Android (APK + AAB)
+    needs: denetim
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    env:
+      APP_VERSION: ${{ needs.denetim.outputs.surum }} (${{ github.run_number }})
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - name: İmza anahtarı
+        if: env.ANDROID_KEYSTORE_BASE64 != ''
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          {
+            echo "storeFile=upload-keystore.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > android/key.properties
+      - name: İmza uyarısı
+        if: env.ANDROID_KEYSTORE_BASE64 == ''
+        run: echo "::warning::ANDROID_KEYSTORE_BASE64 tanımlı değil, sürüm debug anahtarıyla imzalanıyor (mağazaya yüklenemez)."
+      - run: ../.github/scripts/dart-defines.sh dart-defines.json
+      - run: flutter build apk --release --build-number ${{ github.run_number }} --dart-define-from-file=dart-defines.json
+      - run: flutter build appbundle --release --build-number ${{ github.run_number }} --dart-define-from-file=dart-defines.json
+      - name: SHA-256 parmak izi (assetlinks.json için)
+        if: env.ANDROID_KEYSTORE_BASE64 != ''
+        run: keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep -i 'SHA256' || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: |
+            app/build/app/outputs/flutter-apk/app-release.apk
+            app/build/app/outputs/bundle/release/app-release.aab
+
+  ios:
+    name: iOS
+    needs: denetim
+    runs-on: macos-latest
+    env:
+      APP_VERSION: ${{ needs.denetim.outputs.surum }} (${{ github.run_number }})
+      IOS_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - run: .github/scripts/dart-defines.sh app/dart-defines.json
+      - name: İmzasız derleme
+        if: env.IOS_CERTIFICATE_P12_BASE64 == ''
+        working-directory: app
+        run: flutter build ios --release --no-codesign --build-number ${{ github.run_number }} --dart-define-from-file=dart-defines.json
+      - name: İmza kurulumu
+        if: env.IOS_CERTIFICATE_P12_BASE64 != ''
+        env:
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_PROVISION_PROFILE_BASE64: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+        run: .github/scripts/ios-imza.sh
+      - name: İmzalı IPA
+        if: env.IOS_CERTIFICATE_P12_BASE64 != ''
+        working-directory: app
+        run: flutter build ipa --release --build-number ${{ github.run_number }} --dart-define-from-file=dart-defines.json --export-options-plist="$EXPORT_OPTIONS"
+      - uses: actions/upload-artifact@v4
+        if: env.IOS_CERTIFICATE_P12_BASE64 != ''
+        with:
+          name: ios
+          path: app/build/ios/ipa/*.ipa
+
+  web:
+    name: Web (/app/)
+    needs: denetim
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    env:
+      APP_VERSION: ${{ needs.denetim.outputs.surum }} (${{ github.run_number }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - run: ../.github/scripts/dart-defines.sh dart-defines.json
+      - run: flutter build web --release --base-href /app/ --dart-define-from-file=dart-defines.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: app/build/web
+
+  surum:
+    name: GitHub sürümü
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, ios, web]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist }
+      - run: cd dist && zip -qr web.zip web && ls -R
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/android/**/*.apk
+            dist/android/**/*.aab
+            dist/ios/*.ipa
+            dist/web.zip
+          fail_on_unmatched_files: false

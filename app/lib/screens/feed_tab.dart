@@ -1,0 +1,101 @@
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../api/models.dart';
+import '../state/app_state.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import 'member_screen.dart';
+
+/// Çember akışı: kim nereye vardı, kim ayrıldı, SOS, düşük pil...
+class FeedTab extends StatefulWidget {
+  const FeedTab({super.key});
+
+  @override
+  State<FeedTab> createState() => _FeedTabState();
+}
+
+class _FeedTabState extends State<FeedTab> {
+  List<FeedEvent> _events = [];
+  bool _loading = true;
+  bool _hasMore = true;
+  int? _circleId;
+  int _version = -1;
+
+  Future<void> _load({bool more = false}) async {
+    final app = context.read<AppState>();
+    final id = app.selectedCircleId;
+    if (id == null) return;
+    final before = more && _events.isNotEmpty ? '&before_id=${_events.last.id}' : '';
+    try {
+      final r = await app.api.get('/circles/$id/events?limit=50$before');
+      final list = (r['events'] as List).map((e) => FeedEvent.fromJson(e as Map<String, dynamic>)).toList();
+      if (!mounted) return;
+      setState(() {
+        _events = more ? [..._events, ...list] : list;
+        _hasMore = list.length == 50;
+        _loading = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() => _loading = false);
+        showError(context, e);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    if (_circleId != app.selectedCircleId || _version != app.feedVersion) {
+      _circleId = app.selectedCircleId;
+      _version = app.feedVersion;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('Akış')),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _events.isEmpty
+                ? ListView(padding: const EdgeInsets.all(32), children: const [
+                    SizedBox(height: 40),
+                    Icon(Icons.notifications_none_rounded, size: 64, color: Renk.turkuaz),
+                    SizedBox(height: 12),
+                    Text('Henüz bir şey olmadı', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.deniz)),
+                    SizedBox(height: 6),
+                    Text('Yer ekleyince varış ve ayrılışlar burada görünür.', textAlign: TextAlign.center, style: TextStyle(color: Renk.gri)),
+                  ])
+                : ListView.separated(
+                    itemCount: _events.length + (_hasMore ? 1 : 0),
+                    separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
+                    itemBuilder: (context, i) {
+                      if (i == _events.length) {
+                        return TextButton(onPressed: () => _load(more: true), child: const Text('Daha eski olaylar'));
+                      }
+                      final e = _events[i];
+                      final sos = e.type == 'sos' || e.type == 'crash_detected';
+                      return ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: sos ? Renk.sos : Renk.turkuazAcik,
+                          child: Icon(eventIcon(e.type), color: sos ? Colors.white : Renk.deniz),
+                        ),
+                        title: Text(e.display, style: TextStyle(fontWeight: sos ? FontWeight.w800 : FontWeight.w600)),
+                        subtitle: Text(_when(e.createdAt)),
+                      );
+                    },
+                  ),
+      ),
+    );
+  }
+
+  String _when(DateTime? t) {
+    if (t == null) return '';
+    final now = DateTime.now();
+    if (DateUtils.isSameDay(t, now)) return 'Bugün ${DateFormat.Hm('tr').format(t)} · ${timeAgo(t)}';
+    if (DateUtils.isSameDay(t, now.subtract(const Duration(days: 1)))) return 'Dün ${DateFormat.Hm('tr').format(t)}';
+    return DateFormat('d MMMM EEEE HH:mm', 'tr').format(t);
+  }
+}

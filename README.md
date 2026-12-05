@@ -1,0 +1,65 @@
+# Ailem Nerede?
+
+Aileler için konum paylaşım uygulaması. Çemberdeki herkes uygulamayı **kendi telefonuna kurar**, davet koduyla katılır ve paylaştığını her zaman görür. Gizli takip yoktur.
+
+- **Tanıtım sitesi, web uygulaması ve API:** https://ailemnerede.balkay.net
+- **Sunucu:** saf PHP 8.1+ ve MySQL 8, kendi VPS'inizde. Composer veya üçüncü taraf bulut veritabanı gerekmez.
+- **Mobil:** Flutter (Android, iOS). Web sürümü yalnızca görüntüler, konum paylaşmaz.
+- **Derleme:** tüm derlemeler GitHub Actions'ta yapılır.
+
+## Özellikler
+
+| Temel (hazır) | Tam paket (altyapı hazır, bayrakla kapalı) |
+|---|---|
+| Davet kodlu aile çemberleri, roller | Sürüş raporları (`driving`) |
+| Canlı harita, pil durumu | Kaza algılama (`crash_detection`) |
+| Yer bildirimleri: "Okula vardı", "Evden çıktı" | Çember sohbeti (`chat`) |
+| SOS düğmesi (basılı tut + geri sayım) | Premium abonelik (`premium`) |
+| Günlük konum geçmişi (30 gün) | |
+| "Konumunu güncelle" isteği, akış | |
+| KVKK: rızalar, veri indirme, hesap silme | |
+
+Tam paket özellikleri `feature_flags` tablosundan açılır, ayrıntılar [docs/TAM-PAKET.md](docs/TAM-PAKET.md).
+
+## Klasörler
+
+```
+server/   PHP API, tanıtım sitesi, yasal sayfalar, MySQL migration'ları, cron
+app/      Flutter uygulaması (Android, iOS, web)
+docs/     Kurulum, API, mağaza başvurusu, tam paket yol haritası
+.github/  CI ve yayın iş akışları
+```
+
+## GitHub Actions
+
+| İş akışı | Ne yapar |
+|---|---|
+| `Sunucu (PHP + MySQL)` | PHP sözdizimi denetimi, MySQL 8 üzerinde migration ve uçtan uca API testi |
+| `Uygulama (Android, iOS, Web)` | `flutter analyze` ve `flutter test`, APK + AAB, iOS (imzasız veya imzalı IPA), web. `v*` etiketinde GitHub sürümü oluşturur |
+| `VPS'e yayın` | `main` dalına gönderimde web uygulamasını derler, sunucuya rsync ile yükler, migration uygular |
+
+Derlenen dosyalar her çalıştırmanın **Artifacts** bölümündedir. Gerekli secrets ve ayarlar için [docs/KURULUM.md](docs/KURULUM.md).
+
+## Belgeler
+
+- [Kurulum: VPS, MySQL, nginx/Apache, Firebase, imzalama, GitHub secrets](docs/KURULUM.md)
+- [API başvurusu](docs/API.md)
+- [Mağaza başvurusu: arka plan konum gerekçeleri, veri güvenliği formları](docs/MAGAZA.md)
+- [Tam paket yol haritası](docs/TAM-PAKET.md)
+- [Tasarım belgesi](docs/superpowers/specs/2026-12-05-ailem-nerede-design.md)
+
+## Yerelde çalıştırma
+
+```bash
+cd server
+export AN_APP_ENV=development AN_APP_DEBUG=true AN_DB_HOST=127.0.0.1 AN_DB_NAME=ailemnerede AN_DB_USER=an AN_DB_PASS=an
+php database/migrate.php
+php -S 127.0.0.1:8080 -t public tests/dev-router.php
+```
+
+```bash
+cd app
+flutter run --dart-define=API_BASE=http://10.0.2.2:8080/api/v1
+```
+
+> Yasal metinler (KVKK aydınlatma, gizlilik politikası, kullanım koşulları) taslaktır. Yayından önce bir hukukçuya inceletin ve `server/config/config.php` içindeki veri sorumlusu bilgilerini doldurun.

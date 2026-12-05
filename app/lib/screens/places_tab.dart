@@ -1,0 +1,197 @@
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../api/models.dart';
+import '../state/app_state.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import 'map_tab.dart';
+
+class PlacesTab extends StatelessWidget {
+  const PlacesTab({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Yerler')),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: Renk.deniz,
+        foregroundColor: Colors.white,
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlaceEditScreen())),
+        icon: const Icon(Icons.add_location_alt_rounded),
+        label: const Text('Yer ekle'),
+      ),
+      body: RefreshIndicator(
+        onRefresh: app.refreshPlaces,
+        child: app.places.isEmpty
+            ? ListView(padding: const EdgeInsets.all(28), children: const [
+                SizedBox(height: 40),
+                Icon(Icons.location_city_rounded, size: 64, color: Renk.turkuaz),
+                SizedBox(height: 16),
+                Text('Ev, okul, kurs gibi yerleri ekle', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.deniz)),
+                SizedBox(height: 8),
+                Text('Çemberindeki biri bu yerlere vardığında veya ayrıldığında bildirim alırsın.', textAlign: TextAlign.center, style: TextStyle(color: Renk.gri, fontSize: 16)),
+              ])
+            : ListView(padding: const EdgeInsets.only(bottom: 100), children: [
+                for (final p in app.places)
+                  ListTile(
+                    leading: CircleAvatar(backgroundColor: Renk.turkuazAcik, child: Icon(placeIcon(p.icon), color: Renk.deniz)),
+                    title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(_alertText(p)),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaceEditScreen(place: p))),
+                  ),
+              ]),
+      ),
+    );
+  }
+
+  String _alertText(Place p) {
+    if (p.notifyArrive && p.notifyLeave) return 'Varış ve ayrılış bildirimi açık · ${p.radiusM} m';
+    if (p.notifyArrive) return 'Yalnızca varış bildirimi · ${p.radiusM} m';
+    if (p.notifyLeave) return 'Yalnızca ayrılış bildirimi · ${p.radiusM} m';
+    return 'Bildirimler kapalı · ${p.radiusM} m';
+  }
+}
+
+/// Yer ekle/düzenle: haritayı kaydır, merkezdeki iğne yerin konumu olur.
+class PlaceEditScreen extends StatefulWidget {
+  const PlaceEditScreen({super.key, this.place});
+
+  final Place? place;
+
+  @override
+  State<PlaceEditScreen> createState() => _PlaceEditScreenState();
+}
+
+class _PlaceEditScreenState extends State<PlaceEditScreen> {
+  final _map = MapController();
+  late final _name = TextEditingController(text: widget.place?.name ?? '');
+  late String _icon = widget.place?.icon ?? 'home';
+  late double _radius = (widget.place?.radiusM ?? 150).toDouble();
+  late bool _arrive = widget.place?.notifyArrive ?? true;
+  late bool _leave = widget.place?.notifyLeave ?? true;
+  late LatLng _center;
+
+  @override
+  void initState() {
+    super.initState();
+    final p = widget.place;
+    final me = context.read<AppState>().detail?.me?.location;
+    _center = p != null ? LatLng(p.lat, p.lng) : (me != null ? LatLng(me.lat, me.lng) : const LatLng(41.0082, 28.9784));
+  }
+
+  Future<void> _save() async {
+    final app = context.read<AppState>();
+    final name = _name.text.trim().isEmpty ? (placeIconLabels[_icon] ?? 'Yer') : _name.text.trim();
+    final body = {'name': name, 'icon': _icon, 'lat': _center.latitude, 'lng': _center.longitude, 'radius_m': _radius.round()};
+    int id;
+    if (widget.place == null) {
+      final r = await app.api.post('/circles/${app.selectedCircleId}/places', body);
+      id = (r['place'] as Map<String, dynamic>)['id'] as int;
+    } else {
+      id = widget.place!.id;
+      await app.api.patch('/places/$id', body);
+    }
+    await app.api.put('/places/$id/alerts', {'notify_arrive': _arrive, 'notify_leave': _leave});
+    await app.refreshPlaces();
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _delete() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Yer silinsin mi?'),
+        content: Text('"${widget.place!.name}" çemberdeki herkes için silinir.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: Renk.sos, minimumSize: const Size(100, 44)), onPressed: () => Navigator.pop(c, true), child: const Text('Sil')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final app = context.read<AppState>();
+    try {
+      await app.api.delete('/places/${widget.place!.id}');
+      await app.refreshPlaces();
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.place == null ? 'Yer ekle' : 'Yeri düzenle'),
+        actions: [if (widget.place != null) IconButton(onPressed: _delete, icon: const Icon(Icons.delete_outline_rounded), tooltip: 'Sil')],
+      ),
+      body: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
+        SizedBox(
+          height: 320,
+          child: Stack(alignment: Alignment.center, children: [
+            FlutterMap(
+              mapController: _map,
+              options: MapOptions(
+                initialCenter: _center,
+                initialZoom: 16,
+                onPositionChanged: (camera, _) => setState(() => _center = camera.center),
+              ),
+              children: [
+                ...baseLayers(),
+                CircleLayer(circles: [
+                  CircleMarker(
+                    point: _center,
+                    radius: _radius,
+                    useRadiusInMeter: true,
+                    color: Renk.turkuaz.withValues(alpha: 0.18),
+                    borderColor: Renk.turkuaz,
+                    borderStrokeWidth: 2,
+                  ),
+                ]),
+                attribution(),
+              ],
+            ),
+            const IgnorePointer(child: Padding(padding: EdgeInsets.only(bottom: 36), child: Icon(Icons.location_on, size: 44, color: Renk.deniz))),
+          ]),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Text('Haritayı kaydırarak iğneyi yerin üstüne getir.', style: TextStyle(color: Renk.gri)),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: TextField(controller: _name, maxLength: 60, decoration: const InputDecoration(labelText: 'Yerin adı', hintText: 'Ör. Ev, Okul, Anneannem', counterText: '')),
+        ),
+        SizedBox(
+          height: 48,
+          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+            for (final e in placeIconLabels.entries)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: ChoiceChip(
+                  avatar: Icon(placeIcon(e.key), size: 18),
+                  label: Text(e.value),
+                  selected: _icon == e.key,
+                  onSelected: (_) => setState(() => _icon = e.key),
+                ),
+              ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: Text('Çap: ${_radius.round()} m', style: const TextStyle(fontWeight: FontWeight.w700)),
+        ),
+        Slider(value: _radius, min: 50, max: 1000, divisions: 19, label: '${_radius.round()} m', onChanged: (v) => setState(() => _radius = v)),
+        SwitchListTile(title: const Text('Biri vardığında bana bildir'), value: _arrive, onChanged: (v) => setState(() => _arrive = v)),
+        SwitchListTile(title: const Text('Biri ayrıldığında bana bildir'), value: _leave, onChanged: (v) => setState(() => _leave = v)),
+        Padding(padding: const EdgeInsets.all(16), child: BusyButton(label: 'Kaydet', onPressed: _save)),
+      ]),
+    );
+  }
+}

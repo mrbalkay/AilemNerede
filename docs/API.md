@@ -1,0 +1,107 @@
+# API
+
+Temel adres: `https://ailemnerede.balkay.net/api/v1`
+
+- İstek ve yanıt gövdeleri JSON'dur (`Content-Type: application/json`).
+- Kimlik doğrulama: `Authorization: Bearer <token>`. Jeton `register` veya `login` yanıtında gelir; sunucuda SHA-256 özeti saklanır, kullanıldıkça süresi uzar (varsayılan 180 gün hareketsizlik).
+- Zamanlar ISO 8601, UTC.
+- Hata biçimi:
+
+```json
+{ "error": { "code": "invalid_request", "message": "Türkçe açıklama", "details": { "field": "name" } } }
+```
+
+Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (403), `feature_disabled` (403), `premium_required` (402), `not_found` (404), `conflict`/`email_taken` (409), `rate_limited` (429).
+
+## Hesap
+
+| Yöntem | Yol | Gövde | Not |
+|---|---|---|---|
+| GET | `/health` | | Kimlik gerekmez |
+| POST | `/auth/register` | `name`, `email`, `password` (8-128), `age_group` (`adult`/`minor`), `consents: {kvkk_notice, location, guardian?, push_abroad?}`, `device?` | `kvkk_notice` ve `location` zorunlu `true`. `minor` için `guardian` zorunlu. 201 `{token, user}` |
+| POST | `/auth/login` | `email`, `password`, `device?` | `{token, user}` |
+| POST | `/auth/password/forgot` | `email` | 6 haneli kod e-postayla gider. Hesap olmasa da `{ok:true}` |
+| POST | `/auth/password/reset` | `email`, `code`, `password` | Tüm oturumlar kapanır |
+| POST | `/auth/logout` | | Bu cihazın push jetonu da silinir |
+| GET | `/me` | | Kullanıcı, rızalar |
+| PATCH | `/me` | `name?`, `avatar_color?` (`#RRGGBB`), `password?` + `current_password` | |
+| DELETE | `/me` | `password` | Hesap ve tüm veriler kalıcı silinir. Yöneticisi kalmayan çemberde en eski üye yönetici olur |
+| GET | `/me/export` | | KVKK veri taşınabilirliği: hesap, rızalar, çemberler, 30 günlük konumlar (JSON) |
+| PUT | `/me/consents` | `push_abroad` (bool) | Yurt dışı aktarım rızası. `false` ise push jetonları silinir |
+| POST | `/devices` | `install_id`, `platform` (`android`/`ios`/`web`), `push_token?`, `app_version?`, `model?` | Push jetonu yalnızca `push_abroad` rızası varsa saklanır |
+
+`device` nesnesi `/devices` gövdesiyle aynıdır.
+
+## Çemberler
+
+| Yöntem | Yol | Gövde | Not |
+|---|---|---|---|
+| GET | `/circles` | | Üye olunan çemberler |
+| POST | `/circles` | `name` (1-60) | Kuran kişi yönetici olur, davet kodu üretilir |
+| POST | `/circles/join` | `code` | 6 karakter, büyük/küçük harf ve tire önemsiz. Kod 7 gün geçerli |
+| GET | `/circles/{id}` | | Üyeler, son konumlar, pil, bulunduğu yer, davet kodu |
+| PATCH | `/circles/{id}` | `name` | Yönetici |
+| POST | `/circles/{id}/invite` | | Yeni kod, eskisi geçersiz. Yönetici |
+| PUT | `/circles/{id}/sharing` | `enabled` (bool) | Konum paylaşımını bu çember için aç/kapat. Kapalıyken üyeler konumu göremez, akışa "paylaşımı durdurdu" düşer |
+| PATCH | `/circles/{id}/members/{uid}` | `role` (`admin`/`member`) | Yönetici |
+| DELETE | `/circles/{id}/members/{uid}` | | Yönetici başkasını çıkarır; herkes kendini (`uid` = kendi id) çıkarabilir |
+| POST | `/circles/{id}/members/{uid}/ping` | | "Konumunu güncelle" isteği (push veri mesajı). Dakikada 2 |
+
+## Konum
+
+| Yöntem | Yol | Gövde / sorgu | Not |
+|---|---|---|---|
+| POST | `/locations` | `points: [{lat, lng, accuracy, speed?, heading?, altitude?, recorded_at}]` (1-200), `battery?: {level, charging}` | 7 günden eski veya geleceğe ait noktalar yok sayılır. Yer giriş/çıkışı ve düşük pil sunucuda hesaplanır |
+| GET | `/circles/{id}/members/{uid}/history` | `?date=YYYY-MM-DD` | O günün noktaları (Europe/Istanbul günü). Paylaşımı kapalı üyenin geçmişi görünmez |
+
+**Yer algılama:** Nokta, yer yarıçapı içindeyse "içeride", yarıçap + max(50, min(doğruluk, 150)) m dışındaysa "dışarıda" sayılır (titreşim önleme). Doğruluğu 200 m'den kötü ve 30 dakikadan eski noktalar algılamada kullanılmaz. İlk tespit bildirim üretmez.
+
+**Düşük pil:** %15 ve altında bir kez bildirilir; %25'e çıkınca veya şarja takılınca sıfırlanır.
+
+## Yerler
+
+| Yöntem | Yol | Gövde | Not |
+|---|---|---|---|
+| GET | `/circles/{id}/places` | | Her yer için kendi bildirim ayarların |
+| POST | `/circles/{id}/places` | `name`, `lat`, `lng`, `radius_m?` (50-2000, varsayılan 150), `icon?` | `icon`: `home`, `school`, `work`, `gym`, `shop`, `family`, `park`, `hospital`, `pin` |
+| PATCH | `/places/{pid}` | aynı alanlar, isteğe bağlı | |
+| DELETE | `/places/{pid}` | | |
+| PUT | `/places/{pid}/alerts` | `notify_arrive`, `notify_leave` (bool) | Kişisel bildirim tercihi |
+
+## Güvenlik ve akış
+
+| Yöntem | Yol | Gövde / sorgu | Not |
+|---|---|---|---|
+| POST | `/sos` | `lat?`, `lng?`, `accuracy?`, `message?` | Kullanıcının tüm çemberlerine yüksek öncelikli bildirim. 10 dakikada 10 |
+| GET | `/sos/active` | | Görülebilen aktif SOS'lar |
+| POST | `/sos/{sid}/resolve` | | Gönderen veya çember üyesi kapatır. 48 saat sonra kendiliğinden kapanır |
+| GET | `/circles/{id}/events` | `?after_id=` veya `?before_id=`, `limit` (1-100) | Akış. `after_id` yoklama için, `before_id` sayfalama için |
+
+Olay türleri: `arrive`, `leave`, `sos`, `sos_resolved`, `battery_low`, `member_joined`, `member_left`, `sharing_paused`, `sharing_resumed`, `place_created`, `sos_cancelled`, `crash_detected`.
+
+## Tam paket
+
+Özellik kapalıysa `403 feature_disabled`, premium gerekiyorsa `402 premium_required` döner. Ayrıntılar [TAM-PAKET.md](TAM-PAKET.md).
+
+| Yöntem | Yol | Gövde | Bayrak |
+|---|---|---|---|
+| GET | `/features` | | Bayraklar ve premium durumu |
+| POST | `/trips` | `started_at`, `ended_at`, `start_lat/lng`, `end_lat/lng`, `distance_m`, `max_speed_kmh`, `avg_speed_kmh`, `hard_brakes`, `rapid_accels`, `speeding_events`, `phone_usage_s`, `score`, `events: [{type, lat, lng, value}]` | `driving` |
+| GET | `/circles/{id}/members/{uid}/trips` | | `driving` |
+| POST | `/crash-events` | `lat`, `lng`, `g_force`, `speed_kmh`, `detected_at` | `crash_detection` |
+| POST | `/crash-events/{cid}/status` | `status` (`false_alarm`/`responded`) | `crash_detection` |
+| GET / POST | `/circles/{id}/messages` | POST: `body` (1-2000) | `chat` |
+| POST | `/subscriptions/verify` | `circle_id`, `platform` (`apple`/`google`), `product_id`, `transaction_id?`, `receipt` | `premium` |
+| GET | `/subscriptions/status` | | `premium` |
+
+## Hız sınırları
+
+| İşlem | Sınır |
+|---|---|
+| Kayıt | IP başına saatte 10 |
+| Giriş | IP başına 15 dakikada 30, e-posta başına 15 dakikada 10 |
+| Şifre sıfırlama kodu | e-posta başına saatte 3 |
+| Çembere katılma | kullanıcı başına saatte 10 |
+| Konum gönderimi | kullanıcı başına saatte 240 istek |
+| Veri indirme | saatte 5 |
+| Sohbet | dakikada 60 mesaj |

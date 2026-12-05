@@ -1,0 +1,316 @@
+// Sunucu yanıtlarının modelleri. Alan adları API ile birebir aynıdır (docs/API.md).
+
+DateTime? _date(dynamic v) => v is String ? DateTime.tryParse(v)?.toLocal() : null;
+double? _dbl(dynamic v) => v is num ? v.toDouble() : null;
+
+class User {
+  final int id;
+  final String name;
+  final String email;
+  final String avatarColor;
+  final String ageGroup;
+
+  User({required this.id, required this.name, required this.email, required this.avatarColor, required this.ageGroup});
+
+  factory User.fromJson(Map<String, dynamic> j) => User(
+        id: j['id'] as int,
+        name: j['name'] as String,
+        email: j['email'] as String? ?? '',
+        avatarColor: j['avatar_color'] as String? ?? '#17A398',
+        ageGroup: j['age_group'] as String? ?? 'adult',
+      );
+}
+
+class CircleSummary {
+  final int id;
+  final String name;
+  final String role;
+  final bool sharingEnabled;
+  final int memberCount;
+
+  CircleSummary({required this.id, required this.name, required this.role, required this.sharingEnabled, this.memberCount = 0});
+
+  bool get isAdmin => role == 'admin';
+
+  factory CircleSummary.fromJson(Map<String, dynamic> j) => CircleSummary(
+        id: j['id'] as int,
+        name: j['name'] as String,
+        role: j['role'] as String? ?? 'member',
+        sharingEnabled: j['sharing_enabled'] as bool? ?? true,
+        memberCount: j['member_count'] as int? ?? 0,
+      );
+}
+
+class Invite {
+  final String code;
+  final DateTime? expiresAt;
+  final String url;
+
+  Invite({required this.code, required this.expiresAt, required this.url});
+
+  factory Invite.fromJson(Map<String, dynamic> j) =>
+      Invite(code: j['code'] as String, expiresAt: _date(j['expires_at']), url: j['url'] as String? ?? '');
+}
+
+class MemberLocation {
+  final double lat;
+  final double lng;
+  final double? accuracy;
+  final double? speed;
+  final DateTime? recordedAt;
+
+  MemberLocation({required this.lat, required this.lng, this.accuracy, this.speed, this.recordedAt});
+
+  factory MemberLocation.fromJson(Map<String, dynamic> j) => MemberLocation(
+        lat: _dbl(j['lat'])!,
+        lng: _dbl(j['lng'])!,
+        accuracy: _dbl(j['accuracy']),
+        speed: _dbl(j['speed']),
+        recordedAt: _date(j['recorded_at']),
+      );
+
+  /// 1 m/s üstü ~ yürüyüş/araç
+  bool get moving => (speed ?? 0) > 1.5;
+}
+
+class PlaceRef {
+  final int id;
+  final String name;
+  final String icon;
+
+  PlaceRef({required this.id, required this.name, required this.icon});
+
+  factory PlaceRef.fromJson(Map<String, dynamic> j) =>
+      PlaceRef(id: j['id'] as int, name: j['name'] as String, icon: j['icon'] as String? ?? 'pin');
+}
+
+class Member {
+  final int id;
+  final String name;
+  final String avatarColor;
+  final String role;
+  final bool isMe;
+  final bool sharingEnabled;
+  final MemberLocation? location;
+  final int? batteryLevel;
+  final bool batteryCharging;
+  final PlaceRef? place;
+  final int? sosId;
+
+  Member({
+    required this.id,
+    required this.name,
+    required this.avatarColor,
+    required this.role,
+    required this.isMe,
+    required this.sharingEnabled,
+    this.location,
+    this.batteryLevel,
+    this.batteryCharging = false,
+    this.place,
+    this.sosId,
+  });
+
+  String get initial => initialOf(name);
+
+  factory Member.fromJson(Map<String, dynamic> j) {
+    final b = j['battery'] as Map<String, dynamic>?;
+    return Member(
+      id: j['id'] as int,
+      name: j['name'] as String,
+      avatarColor: j['avatar_color'] as String? ?? '#17A398',
+      role: j['role'] as String? ?? 'member',
+      isMe: j['is_me'] as bool? ?? false,
+      sharingEnabled: j['sharing_enabled'] as bool? ?? true,
+      location: j['location'] is Map<String, dynamic> ? MemberLocation.fromJson(j['location'] as Map<String, dynamic>) : null,
+      batteryLevel: b?['level'] as int?,
+      batteryCharging: b?['charging'] as bool? ?? false,
+      place: j['place'] is Map<String, dynamic> ? PlaceRef.fromJson(j['place'] as Map<String, dynamic>) : null,
+      sosId: j['sos_id'] as int?,
+    );
+  }
+}
+
+/// Türkçe büyük harf kuralıyla baş harf (i → İ, ı → I)
+String initialOf(String name) {
+  final t = name.trim();
+  if (t.isEmpty) return '?';
+  final c = String.fromCharCode(t.runes.first);
+  if (c == 'i') return 'İ';
+  if (c == 'ı') return 'I';
+  return c.toUpperCase();
+}
+
+class CircleDetail {
+  final int id;
+  final String name;
+  final String myRole;
+  final bool mySharingEnabled;
+  final Invite? invite;
+  final List<Member> members;
+
+  CircleDetail({
+    required this.id,
+    required this.name,
+    required this.myRole,
+    required this.mySharingEnabled,
+    required this.invite,
+    required this.members,
+  });
+
+  bool get isAdmin => myRole == 'admin';
+  Member? get me => members.where((m) => m.isMe).firstOrNull;
+
+  factory CircleDetail.fromJson(Map<String, dynamic> j) {
+    final c = j['circle'] as Map<String, dynamic>;
+    return CircleDetail(
+      id: c['id'] as int,
+      name: c['name'] as String,
+      myRole: c['my_role'] as String? ?? 'member',
+      mySharingEnabled: c['my_sharing_enabled'] as bool? ?? true,
+      invite: c['invite'] is Map<String, dynamic> ? Invite.fromJson(c['invite'] as Map<String, dynamic>) : null,
+      members: (j['members'] as List).map((m) => Member.fromJson(m as Map<String, dynamic>)).toList(),
+    );
+  }
+}
+
+class Place {
+  final int id;
+  final int circleId;
+  final String name;
+  final String icon;
+  final double lat;
+  final double lng;
+  final int radiusM;
+  final bool notifyArrive;
+  final bool notifyLeave;
+
+  Place({
+    required this.id,
+    required this.circleId,
+    required this.name,
+    required this.icon,
+    required this.lat,
+    required this.lng,
+    required this.radiusM,
+    required this.notifyArrive,
+    required this.notifyLeave,
+  });
+
+  factory Place.fromJson(Map<String, dynamic> j) => Place(
+        id: j['id'] as int,
+        circleId: j['circle_id'] as int,
+        name: j['name'] as String,
+        icon: j['icon'] as String? ?? 'pin',
+        lat: _dbl(j['lat'])!,
+        lng: _dbl(j['lng'])!,
+        radiusM: j['radius_m'] as int? ?? 150,
+        notifyArrive: j['notify_arrive'] as bool? ?? true,
+        notifyLeave: j['notify_leave'] as bool? ?? true,
+      );
+}
+
+class FeedEvent {
+  final int id;
+  final int circleId;
+  final String type;
+  final int? actorId;
+  final int? refId;
+  final String? title;
+  final String body;
+  final Map<String, dynamic> data;
+  final DateTime? createdAt;
+
+  FeedEvent({
+    required this.id,
+    required this.circleId,
+    required this.type,
+    required this.actorId,
+    required this.refId,
+    required this.title,
+    required this.body,
+    required this.data,
+    required this.createdAt,
+  });
+
+  factory FeedEvent.fromJson(Map<String, dynamic> j) => FeedEvent(
+        id: j['id'] as int,
+        circleId: j['circle_id'] as int,
+        type: j['type'] as String,
+        actorId: j['actor_id'] as int?,
+        refId: j['ref_id'] as int?,
+        title: j['title'] as String?,
+        body: j['body'] as String? ?? '',
+        data: j['data'] is Map<String, dynamic> ? j['data'] as Map<String, dynamic> : const {},
+        createdAt: _date(j['created_at']),
+      );
+
+  /// Akışta gösterilecek metin (başlığı olmayan olaylar için)
+  String get display {
+    final name = data['name'] ?? '';
+    final place = data['place_name'] ?? '';
+    switch (type) {
+      case 'place_created':
+        return '$name yeni bir yer ekledi: $place';
+      case 'arrive':
+        return '$name vardı: $place';
+      case 'leave':
+        return '$name ayrıldı: $place';
+      default:
+        return [title, body].where((s) => s != null && s.isNotEmpty).join(' · ');
+    }
+  }
+}
+
+class HistoryPoint {
+  final double lat;
+  final double lng;
+  final double? accuracy;
+  final double? speed;
+  final int? battery;
+  final DateTime? recordedAt;
+
+  HistoryPoint({required this.lat, required this.lng, this.accuracy, this.speed, this.battery, this.recordedAt});
+
+  factory HistoryPoint.fromJson(Map<String, dynamic> j) => HistoryPoint(
+        lat: _dbl(j['lat'])!,
+        lng: _dbl(j['lng'])!,
+        accuracy: _dbl(j['accuracy']),
+        speed: _dbl(j['speed']),
+        battery: j['battery'] as int?,
+        recordedAt: _date(j['recorded_at']),
+      );
+}
+
+class SosAlert {
+  final int id;
+  final int userId;
+  final String name;
+  final double? lat;
+  final double? lng;
+  final String? message;
+  final String status;
+  final DateTime? createdAt;
+
+  SosAlert({
+    required this.id,
+    required this.userId,
+    required this.name,
+    this.lat,
+    this.lng,
+    this.message,
+    required this.status,
+    this.createdAt,
+  });
+
+  factory SosAlert.fromJson(Map<String, dynamic> j) => SosAlert(
+        id: j['id'] as int,
+        userId: j['user_id'] as int,
+        name: j['name'] as String? ?? '',
+        lat: _dbl(j['lat']),
+        lng: _dbl(j['lng']),
+        message: j['message'] as String?,
+        status: j['status'] as String? ?? 'active',
+        createdAt: _date(j['created_at']),
+      );
+}

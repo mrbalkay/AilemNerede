@@ -1,0 +1,56 @@
+name: Sunucu (PHP + MySQL)
+
+on:
+  push:
+    paths: ['server/**', '.github/workflows/sunucu.yml']
+  pull_request:
+    paths: ['server/**', '.github/workflows/sunucu.yml']
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: ailemnerede_test
+          MYSQL_USER: an
+          MYSQL_PASSWORD: an
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      AN_APP_ENV: test
+      AN_APP_DEBUG: 'true'
+      AN_DB_HOST: 127.0.0.1
+      AN_DB_PORT: '3306'
+      AN_DB_NAME: ailemnerede_test
+      AN_DB_USER: an
+      AN_DB_PASS: an
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, curl, openssl, mbstring
+          coverage: none
+      - name: Sözdizimi denetimi
+        run: find . -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+      - name: Veritabanı şeması
+        run: php database/migrate.php
+      - name: Uçtan uca API testi
+        run: |
+          php -S 127.0.0.1:8080 -t public tests/dev-router.php > /tmp/php-server.log 2>&1 &
+          for i in $(seq 1 20); do curl -sf http://127.0.0.1:8080/api/v1/health > /dev/null && break; sleep 0.5; done
+          php tests/api_test.php http://127.0.0.1:8080
+      - name: Saklama süresi temizliği
+        run: php cron/temizlik.php
+      - name: Sunucu günlüğü
+        if: failure()
+        run: cat /tmp/php-server.log
