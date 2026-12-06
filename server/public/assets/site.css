@@ -203,3 +203,10 @@ a:hover { color: var(--turkuaz); }
   .ozellikler, .sozler, .adimlar { grid-template-columns: 1fr; }
   .kahraman p.giris { font-size: 1.1rem; }
 }
+
+/* Konum sözü: yasal sayfalarda ve ana sayfada aynı metin */
+.konum-sozu {
+  border-left: 4px solid var(--turkuaz); background: #fff; border-radius: 0 10px 10px 0;
+  padding: .9rem 1.1rem; margin: 1.25rem 0; line-height: 1.55; max-width: 46rem;
+}
+.seffaf .konum-sozu { background: rgba(255, 255, 255, .08); border-left-color: var(--simit); color: #fff; font-size: 1.08rem; margin: 2rem 0 1.5rem; }

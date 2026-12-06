@@ -38,7 +38,7 @@ final class View
     {
         return '<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<meta name="robots" content="noindex, nofollow"><title>' . self::e($title) . ' · Yönetim · Ailem Nerede?</title>'
-            . '<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=1"><link rel="stylesheet" href="/assets/yonetim.css?v=2"></head>'
+            . '<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=2"><link rel="stylesheet" href="/assets/yonetim.css?v=2"></head>'
             . '<body class="' . $bodyClass . '">';
     }
 

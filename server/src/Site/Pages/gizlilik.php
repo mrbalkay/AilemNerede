@@ -25,6 +25,7 @@ Layout::head('Gizlilik politikası', 'Ailem Nerede? hangi verileri neden toplad�
     <li>Verileriniz Türkiye'deki sunucumuzda tutulur. Konum geçmişi <?= $days ?> gün sonra otomatik silinir.</li>
     <li>Reklam göstermeyiz, verilerinizi satmayız.</li>
   </ul>
+  <p class="konum-sozu">Konumun ve konum geçmişin yalnızca senin ve çemberindekilerin içindir. Yönetim panelimizde konum görüntüleme yoktur; ekibimiz konumuna bakmaz, konum verini işlemez, satmaz, reklam için kullanmaz. Konum geçmişin <?= $days ?> gün sonra kendiliğinden silinir.</p>
 
   <h2>Arka planda konum</h2>
   <p>"Okula vardı", "Evden çıktı" bildirimleri ve canlı haritanın çalışabilmesi için uygulama, kapalıyken veya kullanılmıyorken de konumunuzu toplar ve çemberinize iletir. Bu sırada:</p>
@@ -43,6 +44,16 @@ Layout::head('Gizlilik politikası', 'Ailem Nerede? hangi verileri neden toplad�
 
   <h2>Bildirimler</h2>
   <p>Telefona bildirim göndermek için Google Firebase Cloud Messaging ve Apple Push Notification hizmetleri kullanılır. Bu hizmetlere yalnızca bildirim metni ve cihaz bildirim jetonu iletilir, konum geçmişiniz iletilmez. Bu aktarım için ayrıca onayınız istenir ve onayı geri alabilirsiniz.</p>
+
+  <h2>Site ziyaret istatistiği</h2>
+  <p>Bu sitenin kaç kişi tarafından ziyaret edildiğini ve hangi sayfaların okunduğunu, sizi tanımadan sayarız:</p>
+  <ul>
+    <li>Çerez kullanmayız; bu yüzden çerez onay penceresi de göstermeyiz.</li>
+    <li>IP adresini saklamayız. Aynı gün içindeki ziyaretleri ayırt etmek için IP adresi ve tarayıcı bilgisinden, her gün değişen bir anahtarla geri çevrilemez bir özet alırız. Anahtar gün bitince silinir; sonrasında özet hiçbir kişiye veya adrese bağlanamaz.</li>
+    <li>Kaydettiğimiz yalnızca şunlardır: ziyaret günü ve saati, açılan sayfa, geldiğiniz sitenin alan adı, cihaz türü, tarayıcı ve işletim sistemi adı, ziyaretin bir arama motoru botu olup olmadığı.</li>
+    <li>Tarayıcınız "Do Not Track" veya "Global Privacy Control" gönderiyorsa ziyaretiniz hiç kaydedilmez.</li>
+    <li>Bu kayıtlar 400 gün tutulur, sonra otomatik silinir.</li>
+  </ul>
 
   <h2>Verilerinizi yönetin</h2>
   <ul>

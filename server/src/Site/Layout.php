@@ -43,7 +43,7 @@ final class Layout
 <meta property="og:url" content="<?= self::e($base . strtok($_SERVER['REQUEST_URI'] ?? '/', '?')) ?>">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/bricolage-grotesque-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/site.css?v=1">
+<link rel="stylesheet" href="/assets/site.css?v=2">
 </head>
 <body class="<?= self::e($bodyClass) ?>">
 <header class="kap ust">

@@ -680,7 +680,7 @@ final class Wizard
         }
         echo '<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<meta name="robots" content="noindex, nofollow"><title>' . self::e($title) . ' · Kurulum · Ailem Nerede?</title>'
-            . '<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=1"><link rel="stylesheet" href="/assets/yonetim.css?v=1"></head>'
+            . '<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=2"><link rel="stylesheet" href="/assets/yonetim.css?v=1"></head>'
             . '<body class="kurulum"><header class="kurulum-ust"><span class="marka"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#0B4F4A" d="M24 3C13.5 3 6 10.8 6 20.6 6 33.4 24 46 24 46s18-12.6 18-25.4C42 10.8 34.5 3 24 3z"/><path fill="#fff" d="M24 12.5 14.5 21h2.7v9.5h13.6V21h2.7z"/><circle cx="24" cy="24.6" r="2.6" fill="#F6C445"/></svg><span>Ailem Nerede?</span></span><span class="etiket">Kurulum</span></header>'
             . $bar . '<main class="kart">' . $body . '</main></body></html>';
     }

@@ -726,6 +726,15 @@ $tests['yonetici_ekle'] = static function (): void {
     }
 };
 
+$tests['konum_sozu_yayinda'] = static function (): void {
+    foreach (['/', '/kvkk', '/gizlilik'] as $p) {
+        [$s, $b] = http('GET', $p, null, ['DNT' => '1']);
+        check("$p konum sözünü içerir", $s === 200 && str_contains($b, 'Yönetim panelimizde konum görüntüleme yoktur'), $s);
+    }
+    [, $b] = http('GET', '/gizlilik', null, ['DNT' => '1']);
+    check('/gizlilik ziyaret istatistiğini açıklar ("IP adresini saklamayız")', str_contains($b, 'IP adresini saklamayız') && str_contains($b, '400 gün'), '');
+};
+
 $tests['sayfalar_calisir'] = static function (): void {
     foreach (['/', '/kvkk', '/gizlilik', '/kosullar', '/hesap-silme', '/davet/ABC123'] as $p) {
         [$s, $b] = http('GET', $p);
