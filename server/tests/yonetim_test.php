@@ -164,7 +164,28 @@ $tests['ozel_klasorler_cikti_vermez'] = static function (): void {
     }
 };
 
-$tests['sayfalar_calisir'] = static function (): void {
+$tests['migrator_idempotent'] = static function (): void {
+    global $PKG;
+    $pdo = db();
+    $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+    foreach ($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $t) {
+        $pdo->exec("DROP TABLE `$t`");
+    }
+    $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+    $cmd = PHP_BINARY . ' ' . escapeshellarg("$PKG/public_html/database/migrate.php") . ' 2>&1';
+    $first = (string) shell_exec($cmd);
+    check('İlk çalıştırma migration uygular', str_contains($first, 'uygulandı'), $first);
+    $second = (string) shell_exec($cmd);
+    check('İkinci çalıştırma "Veritabanı güncel."', trim($second) === 'Veritabanı güncel.', $second);
+    $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+    foreach (['admin_users', 'admin_sessions', 'admin_audit', 'user_activity_days', 'visits', 'visit_salts'] as $t) {
+        check("$t tablosu var", in_array($t, $tables, true));
+    }
+    $col = $pdo->query("SHOW COLUMNS FROM users LIKE 'suspended_at'")->fetch();
+    check('users.suspended_at sütunu var', $col !== false);
+};
+
+$tests['sayfalar_calisir'] =static function (): void {
     foreach (['/', '/kvkk', '/gizlilik', '/kosullar', '/hesap-silme', '/davet/ABC123'] as $p) {
         [$s, $b] = http('GET', $p);
         check("$p 200 ve HTML", $s === 200 && str_contains($b, '<html'), [$s, substr($b, 0, 200)]);
