@@ -138,7 +138,8 @@ if ($code !== 0 || !is_file("$PKG/public_html/index.php")) {
     exit(1);
 }
 $server = proc_open(
-    [PHP_BINARY, '-S', "127.0.0.1:$PORT", '-t', "$PKG/public_html", "$PKG/public_html/index.php"],
+    // opcache kapalı: test, config.php'yi ayrı bir CLI sürecinden yazar (üretimde yazan istek önbelleği kendisi temizler)
+    [PHP_BINARY, '-d', 'opcache.enable=0', '-S', "127.0.0.1:$PORT", '-t', "$PKG/public_html", "$PKG/public_html/index.php"],
     [0 => ['pipe', 'r'], 1 => ['file', "$TMP/an-paket-sunucu.log", 'w'], 2 => ['file', "$TMP/an-paket-sunucu.log", 'a']],
     $pipes,
     null,
@@ -459,6 +460,117 @@ $tests['kurulum_kilitli'] = static function (): void {
     check('Kilitliyken setup.php 403 ve "Kurulum tamamlandı"', $s === 403 && str_contains($b, 'Kurulum tamamlandı'), [$s, substr(strip_tags($b), 0, 200)]);
     [, $code, $text] = kurulum_anahtar_uret();
     check('Kilitliyken CLI anahtar çıkış kodu 1', $code === 1 && str_contains($text, 'Kurulum tamamlanmış'), [$code, $text]);
+};
+
+// --- Yönetici yardımcıları ----------------------------------------------------------------
+
+function yonetici_olustur(string $username, string $password, ?string $totp = null): void
+{
+    $pdo = db();
+    $pdo->prepare('DELETE FROM admin_users WHERE username = ?')->execute([$username]);
+    $pdo->prepare('INSERT INTO admin_users (username, password_hash, totp_secret) VALUES (?, ?, ?)')
+        ->execute([$username, password_hash($password, PASSWORD_DEFAULT), $totp]);
+}
+
+function hiz_sinirini_sifirla(): void
+{
+    db()->exec('DELETE FROM rate_limits');
+}
+
+/** Giriş formunu açar, gönderir. @return array{0:int,1:string,2:array} */
+function yonetici_giris_yap(string $username, string $password, array &$jar, string $kod = ''): array
+{
+    [, $html] = http('GET', '/yonetim/giris', null, [], $jar);
+    return http('POST', '/yonetim/giris', ['csrf' => csrf_of($html), 'username' => $username, 'password' => $password, 'kod' => $kod], ['Content-Type' => 'application/x-www-form-urlencoded'], $jar);
+}
+
+/** Oturum açmış yönetici çerez kavanozu */
+function yonetici_oturumu(): array
+{
+    hiz_sinirini_sifirla();
+    yonetici_olustur('test_panel', 'panel-sifresi-uzun-1');
+    $jar = [];
+    [$s] = yonetici_giris_yap('test_panel', 'panel-sifresi-uzun-1', $jar);
+    if ($s !== 302) {
+        echo "    (yönetici girişi başarısız: $s)\n";
+    }
+    return $jar;
+}
+
+function config_ayarla(string $php): void
+{
+    php_in_pkg('$c = \AilemNerede\Setup\ConfigWriter::current(); ' . $php . ' \AilemNerede\Setup\ConfigWriter::write($c);');
+}
+
+$tests['yonetici_giris'] = static function (): void {
+    hiz_sinirini_sifirla();
+    yonetici_olustur('giris_deneme', 'dogru-sifre-12345');
+    $jar = [];
+    [$s] = http('GET', '/yonetim', null, [], $jar);
+    check('Oturumsuz /yonetim 302 girişe', $s === 302, $s);
+    [$s, $b] = yonetici_giris_yap('giris_deneme', 'yanlis-sifre-12345', $jar);
+    check('Yanlış şifre: "Kullanıcı adı veya şifre hatalı"', $s === 401 && str_contains($b, 'Kullanıcı adı veya şifre hatalı'), [$s, substr(strip_tags($b), 0, 200)]);
+    [$s, $b, $h] = yonetici_giris_yap('giris_deneme', 'dogru-sifre-12345', $jar);
+    $cookie = implode(' ', $h['set-cookie'] ?? []);
+    check('Doğru şifre 302 /yonetim', $s === 302 && ($h['location'] ?? '') === '/yonetim', [$s, $h['location'] ?? '']);
+    check('Çerez __Host-an_yonetim HttpOnly, Secure, SameSite=Strict', str_contains($cookie, '__Host-an_yonetim=') && stripos($cookie, 'HttpOnly') !== false && stripos($cookie, 'Secure') !== false && stripos($cookie, 'SameSite=Strict') !== false, $cookie);
+    [$s, $b, $h] = http('GET', '/yonetim', null, [], $jar);
+    check('Oturumla /yonetim 200, noindex ve no-store', $s === 200 && str_contains($h['cache-control'] ?? '', 'no-store') && str_contains($h['x-robots-tag'] ?? '', 'noindex'), [$s, $h]);
+    check('Yönetim sayfası sıkı CSP gönderir', str_contains($h['content-security-policy'] ?? '', "default-src 'self'") && str_contains($h['content-security-policy'] ?? '', "frame-ancestors 'none'"), $h['content-security-policy'] ?? '');
+    http('POST', '/yonetim/cikis', ['csrf' => csrf_of($b)], ['Content-Type' => 'application/x-www-form-urlencoded'], $jar);
+    [$s, , $h] = http('GET', '/yonetim', null, [], $jar);
+    check('Çıkış sonrası /yonetim 302 girişe', $s === 302 && str_contains($h['location'] ?? '', '/yonetim/giris'), [$s, $h['location'] ?? '']);
+    $n = (int) db()->query("SELECT COUNT(*) FROM admin_audit WHERE action = 'giris' AND target = 'giris_deneme'")->fetchColumn();
+    check('Başarılı giriş işlem günlüğüne yazılır', $n >= 1, $n);
+};
+
+$tests['giris_hiz_siniri'] = static function (): void {
+    hiz_sinirini_sifirla();
+    yonetici_olustur('hiz_deneme', 'dogru-sifre-12345');
+    $statuses = [];
+    for ($i = 0; $i < 6; $i++) {
+        $jar = [];
+        [$statuses[]] = yonetici_giris_yap('hiz_deneme', 'yanlis-' . $i . '-sifre', $jar);
+    }
+    check('Aynı kullanıcı adıyla 6. deneme 429', $statuses[5] === 429 && $statuses[4] === 401, $statuses);
+    hiz_sinirini_sifirla();
+};
+
+$tests['csrf_red'] = static function (): void {
+    $jar = yonetici_oturumu();
+    [$s] = http('POST', '/yonetim/cikis', [], ['Content-Type' => 'application/x-www-form-urlencoded'], $jar);
+    check('Oturumlu ama jetonsuz POST 400', $s === 400, $s);
+    [$s] = http('GET', '/yonetim', null, [], $jar);
+    check('Jetonsuz POST oturumu kapatmaz', $s === 200, $s);
+    $bos = [];
+    [$s] = http('POST', '/yonetim/giris', ['username' => 'test_panel', 'password' => 'panel-sifresi-uzun-1'], ['Content-Type' => 'application/x-www-form-urlencoded'], $bos);
+    check('Jetonsuz giriş POST 400', $s === 400, $s);
+};
+
+$tests['totp_zorunlu'] = static function (): void {
+    hiz_sinirini_sifirla();
+    $secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+    yonetici_olustur('totp_deneme', 'dogru-sifre-12345', $secret);
+    $jar = [];
+    [$s, $b] = yonetici_giris_yap('totp_deneme', 'dogru-sifre-12345', $jar);
+    check('TOTP açıkken kodsuz giriş reddedilir', $s === 401 && !isset($jar['__Host-an_yonetim']), [$s, substr(strip_tags($b), 0, 200)]);
+    [$s] = yonetici_giris_yap('totp_deneme', 'dogru-sifre-12345', $jar, '000000');
+    check('Yanlış kod reddedilir', $s === 401, $s);
+    $kod = trim(php_in_pkg("echo \\AilemNerede\\Admin\\Totp::code('$secret');"));
+    [$s] = yonetici_giris_yap('totp_deneme', 'dogru-sifre-12345', $jar, $kod);
+    check('Doğru kodla giriş kabul', $s === 302 && isset($jar['__Host-an_yonetim']), [$s, $kod]);
+};
+
+$tests['ip_kisiti'] = static function (): void {
+    $jar = yonetici_oturumu();
+    config_ayarla("\$c['admin']['allowed_ips'] = ['10.0.0.0/8'];");
+    [$s1] = http('GET', '/yonetim', null, [], $jar);
+    [$s2] = http('GET', '/yonetim/giris');
+    config_ayarla("\$c['admin']['allowed_ips'] = [];");
+    check('İzinli IP dışından /yonetim 404', $s1 === 404, $s1);
+    check('İzinli IP dışından giriş sayfası da 404', $s2 === 404, $s2);
+    [$s] = http('GET', '/yonetim', null, [], $jar);
+    check('Kısıt kalkınca 200', $s === 200, $s);
 };
 
 $tests['sayfalar_calisir'] = static function (): void {

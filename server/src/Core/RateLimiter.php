@@ -6,9 +6,10 @@ namespace AilemNerede\Core;
 /** Sabit pencereli basit hız sınırlayıcı (MySQL tablosu üzerinde). */
 final class RateLimiter
 {
-    public static function hit(string $bucket, int $max, int $windowSeconds): void
+    /** @param bool $always test ortamında da uygula (ör. yönetici girişi) */
+    public static function hit(string $bucket, int $max, int $windowSeconds, bool $always = false): void
     {
-        if (Config::get('app.env') === 'test' && !str_starts_with($bucket, 'test:')) {
+        if (!$always && Config::get('app.env') === 'test' && !str_starts_with($bucket, 'test:')) {
             return;
         }
         $now = time();

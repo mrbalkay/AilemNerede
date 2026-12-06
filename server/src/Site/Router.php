@@ -19,6 +19,10 @@ final class Router
             App::run();
             return;
         }
+        if ($path === '/yonetim' || str_starts_with($path, '/yonetim/')) {
+            \AilemNerede\Admin\Panel::dispatch($method, $path);
+            return;
+        }
         if ($path === '/z') {
             if ($method === 'POST') {
                 Visits::beacon();
