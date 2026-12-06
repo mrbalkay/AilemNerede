@@ -48,17 +48,48 @@ LatLngBounds? sinirlar(List<LatLng> noktalar) {
   return LatLngBounds(southwest: LatLng(g, b), northeast: LatLng(k, d));
 }
 
-/// Noktaları kapsayan alanın köşegeni (metre). Küçükse sınırlara sığdırmak yerine
-/// merkeze sabit yakınlıkta bakılır: birbirine yakın iki üye haritayı aşırı büyütmez.
-double yayilimMetre(List<LatLng> noktalar) {
-  final s = sinirlar(noktalar);
-  if (s == null) return 0;
-  const r = 6371008.8;
-  final f1 = s.southwest.latitude * pi / 180, f2 = s.northeast.latitude * pi / 180;
-  final df = f2 - f1, dl = (s.northeast.longitude - s.southwest.longitude) * pi / 180;
-  final h = sin(df / 2) * sin(df / 2) + cos(f1) * cos(f2) * sin(dl / 2) * sin(dl / 2);
-  return 2 * r * asin(sqrt(h));
+/// Kutuyu haritanın kullanılabilir alanına sığdıran kamera: merkez ve yakınlık (512 piksellik
+/// döşeme düzeyi). Boşluklar piksel; alttaki boşluk büyükse kamera merkezi kutunun güneyine
+/// kayar ki kutu üstteki açık alanda görünsün. Yön (derece) boşluk kaydırmasını döndürür.
+/// Eğim hesaba katılmaz: eğik görünümde ekranın üstü daha geniş alan gösterir, kutu yine sığar.
+/// Yakınlık [enFazlaYakinlik] ile sınırlanır (yakın noktalar sokak düzeyini aşmasın); kutunun
+/// genişliği ve yüksekliği sıfırsa ve sınır verilmemişse yakınlık sonsuzdur.
+({LatLng merkez, double yakinlik}) sigdirma(
+  LatLngBounds kutu, {
+  required double genislik,
+  required double yukseklik,
+  double sol = 0,
+  double ust = 0,
+  double sag = 0,
+  double alt = 0,
+  double yon = 0,
+  double enFazlaYakinlik = double.infinity,
+}) {
+  double x(double boylam) => (boylam + 180) / 360;
+  double y(double enlem) {
+    final s = sin(enlem.clamp(-85.05, 85.05) * pi / 180);
+    return 0.5 - log((1 + s) / (1 - s)) / (4 * pi);
+  }
+
+  final x1 = x(kutu.southwest.longitude), x2 = x(kutu.northeast.longitude);
+  final y1 = y(kutu.northeast.latitude), y2 = y(kutu.southwest.latitude);
+  final g = max(1.0, genislik - sol - sag), h = max(1.0, yukseklik - ust - alt);
+  final dx = x2 - x1, dy = y2 - y1;
+  final sigan = dx <= 0 && dy <= 0 ? double.infinity : log(min(dx > 0 ? g / (dx * 512) : double.infinity, dy > 0 ? h / (dy * 512) : double.infinity)) / ln2;
+  final yakinlik = min(sigan, enFazlaYakinlik);
+
+  // Kullanılabilir alanın ortası ekran ortasından ((sag - sol) / 2, (alt - ust) / 2) piksel uzakta
+  final ox = (sag - sol) / 2, oy = (alt - ust) / 2;
+  final b = yon * pi / 180;
+  // Sonsuz yakınlıkta (tek nokta, sınırsız) kaydırma sıfıra iner
+  final dunya = 512 * pow(2, yakinlik).toDouble();
+  final mx = (x1 + x2) / 2 + (ox * cos(b) - oy * sin(b)) / dunya;
+  final my = (y1 + y2) / 2 + (ox * sin(b) + oy * cos(b)) / dunya;
+  final enlem = atan(_sinh(pi * (1 - 2 * my))) * 180 / pi;
+  return (merkez: LatLng(enlem, mx * 360 - 180), yakinlik: yakinlik);
 }
+
+double _sinh(double v) => (exp(v) - exp(-v)) / 2;
 
 /// Üye işaretinin resim adı: aynı görünen üyeler aynı resmi paylaşır.
 String uyeIkonAdi(Member m) {

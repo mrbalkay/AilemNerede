@@ -46,16 +46,58 @@ void main() {
     });
   });
 
-  group('yayilimMetre', () {
-    test('boş ya da tek noktada sıfır', () {
-      expect(yayilimMetre(const []), 0);
-      expect(yayilimMetre(const [LatLng(41, 29)]), 0);
+  group('sigdirma', () {
+    LatLngBounds s(double g, double b, double k, double d) => LatLngBounds(southwest: LatLng(g, b), northeast: LatLng(k, d));
+
+    test('yakınlık, kutu kullanılabilir alana tam sığacak düzey (512 piksellik döşeme)', () {
+      // Ekvatorda 1 derece boylam: dünya 360 kutu eder; 512 piksel genişlikte log2(360)
+      final r = sigdirma(s(0, 0, 0.0001, 1), genislik: 512, yukseklik: 4000);
+      expect(r.yakinlik, closeTo(log(360) / ln2, 0.01));
+      // Dar kenar belirler: yükseklik yarıya inerse ve enlem boyu baskınsa bir düzey düşer
+      final dikey = sigdirma(s(0, 0, 1, 0.0001), genislik: 4000, yukseklik: 512);
+      final dikeyYarim = sigdirma(s(0, 0, 1, 0.0001), genislik: 4000, yukseklik: 256);
+      expect(dikey.yakinlik - dikeyYarim.yakinlik, closeTo(1, 0.001));
     });
-    test('kapsayan alanın köşegeni (metre)', () {
-      // 0.001 derece enlem yaklaşık 111 m
-      expect(yayilimMetre(const [LatLng(41.0, 29.0), LatLng(41.001, 29.0)]), closeTo(111.2, 1));
-      final a = const LatLng(41.0, 29.0), b = const LatLng(41.01, 29.02);
-      expect(yayilimMetre([a, const LatLng(41.005, 29.01), b]), closeTo(_metre([29.0, 41.0], [29.02, 41.01]), 5));
+
+    test('boşluk verilmezse merkez kutunun ortası (Mercator)', () {
+      final r = sigdirma(s(40.9, 28.9, 41.1, 29.1), genislik: 400, yukseklik: 400);
+      expect(r.merkez.longitude, closeTo(29.0, 1e-9));
+      expect(r.merkez.latitude, closeTo(41.0, 0.002));
+    });
+
+    test('alttaki boşluk büyükse kamera merkezi güneye kayar, kutu üstteki alana oturur', () {
+      final bos = sigdirma(s(40.99, 28.99, 41.01, 29.01), genislik: 400, yukseklik: 800);
+      final r = sigdirma(s(40.99, 28.99, 41.01, 29.01), genislik: 400, yukseklik: 800, ust: 100, alt: 300);
+      expect(r.merkez.latitude, lessThan(bos.merkez.latitude));
+      // Kaydırma (alt - üst) / 2 = 100 piksel: o yakınlıktaki piksel boyuyla
+      final mPiksel = 40075016.7 * cos(41 * pi / 180) / (512 * pow(2, r.yakinlik));
+      expect(_metre([29, bos.merkez.latitude], [29, r.merkez.latitude]), closeTo(100 * mPiksel, 100 * mPiksel * 0.02));
+    });
+
+    test('harita ters döndüyse (yön 180) alt boşluk kamerayı kuzeye kaydırır; 90 derecede doğuya', () {
+      final kutu = s(40.99, 28.99, 41.01, 29.01);
+      final duz = sigdirma(kutu, genislik: 400, yukseklik: 800);
+      final ters = sigdirma(kutu, genislik: 400, yukseklik: 800, ust: 100, alt: 300, yon: 180);
+      expect(ters.merkez.latitude, greaterThan(duz.merkez.latitude));
+      expect(ters.merkez.longitude, closeTo(duz.merkez.longitude, 1e-9));
+      final dogu = sigdirma(kutu, genislik: 400, yukseklik: 800, ust: 100, alt: 300, yon: 90);
+      // Yön 90: ekranın üstü doğu; alt boşluk kamerayı batıya, kutuyu ekranın üstüne (doğusuna) iter
+      expect(dogu.merkez.longitude, lessThan(duz.merkez.longitude));
+      expect(dogu.merkez.latitude, closeTo(duz.merkez.latitude, 1e-6));
+    });
+
+    test('tek nokta ya da sıfır genişlikte yakınlık sonsuz', () {
+      expect(sigdirma(s(41, 29, 41, 29), genislik: 400, yukseklik: 400).yakinlik, double.infinity);
+    });
+
+    test('üst sınır yakınlığı keser; boşluk kaydırması sınırlanmış düzeyde hesaplanır', () {
+      final r = sigdirma(s(41, 29, 41.0005, 29.0005), genislik: 400, yukseklik: 800, ust: 100, alt: 300, enFazlaYakinlik: 15.5);
+      expect(r.yakinlik, 15.5);
+      final mPiksel = 40075016.7 * cos(41 * pi / 180) / (512 * pow(2, 15.5));
+      expect(_metre([29, 41.00025], [29, r.merkez.latitude]), closeTo(100 * mPiksel, 100 * mPiksel * 0.03));
+      final tek = sigdirma(s(41, 29, 41, 29), genislik: 400, yukseklik: 800, ust: 100, alt: 300, enFazlaYakinlik: 15.5);
+      expect(tek.yakinlik, 15.5);
+      expect(_metre([29, 41], [29, tek.merkez.latitude]), closeTo(100 * mPiksel, 100 * mPiksel * 0.03));
     });
   });
 

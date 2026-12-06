@@ -1,23 +1,25 @@
 /// Bir haritaya eklenmiş resimlerin kaydı. Resim yalnızca eklenince kayda girer;
 /// aynı anda istenen resim bir kez eklenir. Stil yeniden yüklenince resimler
-/// haritadan düştüğü için kayıt da sıfırlanır.
+/// haritadan düştüğü için kayıt da sıfırlanır; o an süren eklemeler eski stile
+/// gittiğinden yeni kayda dokunmaz.
 class ResimKaydi {
-  final _eklenen = <String>{};
-  final _suruyor = <String, Future<void>>{};
+  var _eklenen = <String>{};
+  var _suruyor = <String, Future<void>>{};
 
   void sifirla() {
-    _eklenen.clear();
-    _suruyor.clear();
+    _eklenen = {};
+    _suruyor = {};
   }
 
   Future<void> ekle(String ad, Future<void> Function() ekle) {
     if (_eklenen.contains(ad)) return Future.value();
-    return _suruyor[ad] ??= () async {
+    final eklenen = _eklenen, suruyor = _suruyor;
+    return suruyor[ad] ??= () async {
       try {
         await ekle();
-        _eklenen.add(ad);
+        eklenen.add(ad);
       } finally {
-        _suruyor.remove(ad);
+        suruyor.remove(ad);
       }
     }();
   }

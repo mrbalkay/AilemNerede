@@ -45,4 +45,44 @@ void main() {
     await k.ekle('a', () async => n++);
     expect(n, 2);
   });
+
+  test('sıfırlamadan önce başlayan ekleme yeni stilin kaydına girmez', () async {
+    final k = ResimKaydi();
+    final eski = Completer<void>();
+    var n = 0;
+    final a = k.ekle('a', () {
+      n++;
+      return eski.future;
+    });
+    k.sifirla(); // stil yeniden yüklendi; eski ekleme önceki stile gidiyordu
+    eski.complete();
+    await a;
+    await k.ekle('a', () async => n++);
+    expect(n, 2, reason: 'yeni stile resim yeniden eklenmeli');
+  });
+
+  test('sıfırlamadan önce başlayan ekleme, sonradan başlayanın süren kaydını silmez', () async {
+    final k = ResimKaydi();
+    final eski = Completer<void>(), yeni = Completer<void>();
+    var n = 0;
+    final a = k.ekle('a', () {
+      n++;
+      return eski.future;
+    });
+    k.sifirla();
+    final b = k.ekle('a', () {
+      n++;
+      return yeni.future;
+    });
+    eski.complete();
+    await a;
+    var cBitti = false;
+    final c = k.ekle('a', () async => n++).then((_) => cBitti = true); // yeni ekleme sürüyor: ona katılmalı
+    await Future<void>.delayed(Duration.zero);
+    expect(cBitti, isFalse, reason: 'resim yeni stile henüz eklenmedi');
+    yeni.complete();
+    await Future.wait([b, c]);
+    expect(n, 2);
+  });
 }
+

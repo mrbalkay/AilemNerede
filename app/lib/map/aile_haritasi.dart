@@ -55,9 +55,22 @@ class TemelHarita extends StatefulWidget {
   State<TemelHarita> createState() => _TemelHaritaState();
 }
 
+/// Denetleyiciden haritanın ekrandaki boyutuna ulaşmak için (kamerayı sığdırırken gerekir)
+final _haritalar = Expando<_TemelHaritaState>();
+
+Size? _haritaBoyutu(MapLibreMapController c) {
+  final h = _haritalar[c];
+  return h != null && h.mounted ? h.context.size : null;
+}
+
 class _TemelHaritaState extends State<TemelHarita> {
   // Stil bir kez alınır: yeniden çizimde stil değişirse harita baştan yüklenir, katmanlar ve resimler düşer
   late final Future<String> _stil = haritaStiliYukleyici();
+
+  void _olustu(MapLibreMapController c) {
+    _haritalar[c] = this;
+    widget.onMapCreated(c);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,7 +83,7 @@ class _TemelHaritaState extends State<TemelHarita> {
           MapLibreMap(
             styleString: stil.data!,
             initialCameraPosition: widget.baslangic,
-            onMapCreated: widget.onMapCreated,
+            onMapCreated: _olustu,
             onStyleLoadedCallback: widget.onStyleLoaded,
             trackCameraPosition: true,
             onCameraMove: widget.onCameraMove,
@@ -272,11 +285,8 @@ abstract final class HaritaKatmani {
   static String _hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 }
 
-/// Bu yayılımın altındaki noktalar tek nokta gibi gösterilir (sınırlara sığdırmak sokak düzeyini aşardı)
-const _yakinNoktalarMetre = 300.0;
-
-/// Kamerayı noktalara sığdırır; tek noktaya ya da birbirine çok yakın noktalara sabit yakınlıkla bakar.
-/// Eğim ve yön korunur.
+/// Kamerayı noktalara, boşluklar dışında kalan alana sığdırır. Tek noktada ya da birbirine çok yakın
+/// noktalarda yakınlık [tekNoktaYakinlik] ile sınırlıdır (sokak düzeyini aşmaz). Eğim ve yön korunur.
 Future<void> noktalaraSigdir(
   MapLibreMapController c,
   List<LatLng> noktalar, {
@@ -285,12 +295,24 @@ Future<void> noktalaraSigdir(
 }) async {
   if (noktalar.isEmpty) return;
   final s = sinirlar(noktalar);
-  if (s == null || yayilimMetre(noktalar) < _yakinNoktalarMetre) {
-    final merkez = s == null
-        ? noktalar.first
-        : LatLng((s.southwest.latitude + s.northeast.latitude) / 2, (s.southwest.longitude + s.northeast.longitude) / 2);
-    await c.animateCamera(CameraUpdate.newLatLngZoom(merkez, tekNoktaYakinlik));
-  } else {
-    await c.animateCamera(CameraUpdate.newLatLngBounds(s, left: bosluk.left, top: bosluk.top, right: bosluk.right, bottom: bosluk.bottom));
+  final boyut = _haritaBoyutu(c);
+  if (boyut == null || boyut.isEmpty) {
+    // Harita henüz yerleşmedi: sınır koymadan sağlayıcının sığdırması
+    await c.animateCamera(s == null
+        ? CameraUpdate.newLatLngZoom(noktalar.first, tekNoktaYakinlik)
+        : CameraUpdate.newLatLngBounds(s, left: bosluk.left, top: bosluk.top, right: bosluk.right, bottom: bosluk.bottom));
+    return;
   }
+  final k = sigdirma(
+    s ?? LatLngBounds(southwest: noktalar.first, northeast: noktalar.first),
+    genislik: boyut.width,
+    yukseklik: boyut.height,
+    sol: bosluk.left,
+    ust: bosluk.top,
+    sag: bosluk.right,
+    alt: bosluk.bottom,
+    yon: c.cameraPosition?.bearing ?? 0,
+    enFazlaYakinlik: tekNoktaYakinlik,
+  );
+  await c.animateCamera(CameraUpdate.newLatLngZoom(k.merkez, k.yakinlik));
 }
