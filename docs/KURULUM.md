@@ -1,107 +1,111 @@
 # Kurulum
 
-Bu belge sunucuyu VPS'e kurmayı, uygulamanın GitHub Actions'ta derlenmesini ve mağazalara hazırlanmasını anlatır.
+Bu belge sunucuyu Hestia panelli VPS'e kurmayı, uygulamanın GitHub Actions'ta derlenmesini ve mağazalara hazırlanmasını anlatır.
 
-## 1. VPS
+## 1. Sunucu (Hestia panel)
+
+Her şey alan adının `public_html` klasörüne kurulur; üst klasöre yazma yetkisi gerekmez. Kod, ayar ve migration klasörleri de `public_html` altında durur ama web'den açılamaz: içlerindeki PHP dosyaları doğrudan istekte hiçbir şey yapmaz, `.htaccess` erişimi kapatır, aşağıdaki nginx dosyası da bu yolları 404 yapar.
 
 Gerekenler:
 
-- PHP 8.1 veya üstü, eklentiler: `pdo_mysql`, `curl`, `openssl`, `mbstring`, PHP-FPM (önerilen) veya Apache mod_php
-- MySQL 8 (veya MariaDB 10.6+)
-- nginx (veya `mod_rewrite` açık Apache)
-- HTTPS sertifikası (Let's Encrypt)
+- PHP 8.1 veya üstü (Hestia > Web > alan adı > PHP sürümü), eklentiler: `pdo_mysql`, `curl`, `openssl`, `mbstring`
+- MySQL 8 veya MariaDB 10.6+
+- Let's Encrypt sertifikası (Hestia > Web > alan adı > SSL'i etkinleştir)
+- SSH erişimi
 
-Ubuntu örneği:
+### 1.1 Veritabanı
+
+Hestia > **DB** > Veritabanı ekle. Hestia ad ve kullanıcının başına hesap adını ekler (ör. `admin_ailemnerede`). Veritabanı adını, kullanıcıyı ve şifreyi bir kenara yazın; kurulum sihirbazı bunları soracak.
+
+### 1.2 Paketi yükleme
+
+1. GitHub > **Actions** > `Sunucu (PHP + MySQL)` > en son yeşil çalıştırma > **Artifacts** > `sunucu-paketi` dosyasını indirin.
+2. Zip'i açın. İçinde `public_html/` klasörü vardır: sunucu, tanıtım sitesi ve web uygulaması (`/app/`).
+3. Hestia'nın `public_html` içine koyduğu örnek `index.html` dosyasını silin, paketin `public_html/` içeriğini oraya yükleyin (SFTP veya Hestia dosya yöneticisi). Gizli dosyalar da (`.htaccess`) gitmeli.
+4. Dosyaları **Hestia kullanıcısı** olarak yükleyin, root olarak değil. PHP o kullanıcıyla çalışır ve `config/` klasörüne yazabilmelidir. Root ile yüklediyseniz: `chown -R KULLANICI:KULLANICI /home/KULLANICI/web/ailemnerede.balkay.net/public_html`
+
+```
+/home/KULLANICI/web/ailemnerede.balkay.net/public_html/
+├── index.php  setup.php  .htaccess  assets/  app/   (web'den açılır)
+├── src/  config/  database/  cron/  deploy/          (web'den açılmaz)
+```
+
+Sonraki güncellemeleri `VPS'e yayın` iş akışı kendisi yükler (bölüm 4). Yayın, sunucudaki `config/config.php`, `config/kurulum-*.php` ve `config/firebase*` dosyalarına dokunmaz.
+
+### 1.3 nginx ek dosyası
+
+Özel klasörleri nginx düzeyinde de kapatın. Hestia `conf/` klasörüne yalnızca root yazabildiği için bu komutları root olarak (veya `sudo` ile) çalıştırın:
 
 ```bash
-sudo apt install nginx mysql-server php8.3-fpm php8.3-mysql php8.3-curl php8.3-mbstring certbot python3-certbot-nginx rsync
+cp /home/KULLANICI/web/ailemnerede.balkay.net/public_html/deploy/hestia-nginx.conf /home/KULLANICI/conf/web/ailemnerede.balkay.net/nginx.ssl.conf_ailemnerede
 ```
-
-### Dizin yapısı
-
-Sunucu kodu `/var/www/ailemnerede/server` altına konur. Web kökü `public` klasörüdür:
-
-```
-/var/www/ailemnerede/server/
-├── config/config.php        (sizin oluşturacağınız, git'te yok)
-├── config/firebase-service-account.json  (isteğe bağlı, git'te yok)
-├── public/                  (web kökü)
-│   └── app/                 (Flutter web, yayın iş akışı koyar)
-├── src/  database/  cron/
-```
-
-İlk kurulumda dosyaları GitHub Actions'taki `VPS'e yayın` iş akışı gönderir (bölüm 4). Elle kurmak isterseniz depoyu klonlayıp `server/` klasörünü bu konuma kopyalayın.
-
-### MySQL
-
-```sql
-CREATE DATABASE ailemnerede CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER 'ailemnerede'@'localhost' IDENTIFIED BY 'guclu-bir-sifre';
-GRANT ALL PRIVILEGES ON ailemnerede.* TO 'ailemnerede'@'localhost';
-```
-
-### config.php
 
 ```bash
-cd /var/www/ailemnerede/server
-cp config/config.example.php config/config.php
-nano config/config.php
+cp /home/KULLANICI/web/ailemnerede.balkay.net/public_html/deploy/hestia-nginx.conf /home/KULLANICI/conf/web/ailemnerede.balkay.net/nginx.conf_ailemnerede
 ```
-
-Doldurulması gerekenler:
-
-| Anahtar | Açıklama |
-|---|---|
-| `db.*` | Veritabanı bağlantısı |
-| `mail.*` | Şifre sıfırlama e-postaları için SMTP. Boş bırakılırsa PHP `mail()` kullanılır |
-| `legal.controller_name`, `controller_address`, `contact_email` | KVKK aydınlatma metninde görünen veri sorumlusu bilgileri |
-| `legal.map_provider` | Harita görüntülerini aldığınız sağlayıcı (bölüm 6) |
-| `mobile.android_sha256_fingerprints` | Play Console > Uygulama bütünlüğü > Uygulama imzalama anahtarı sertifikası SHA-256 |
-| `mobile.ios_team_id` | Apple Developer Team ID |
-| `mobile.play_store_url`, `app_store_url` | Mağaza bağlantıları yayınlandıktan sonra |
-| `fcm.enabled` | Firebase kurulduktan sonra `true` (bölüm 3) |
-
-Sonra şemayı kurun:
 
 ```bash
-php database/migrate.php
+v-restart-web KULLANICI
 ```
 
-Her yayında bu komut yeni migration'ları uygular; yayın iş akışı bunu kendisi çalıştırır.
+Hestia bu dosyaları alan adının nginx yapılandırmasına kendisi ekler ve panelden yapılan değişikliklerde korur. Alan adının web şablonu PHP-FPM'li `default` olmalı: bütün istekler `index.php` üzerinden yönlenir.
 
-### nginx
+### 1.4 Kurulum sihirbazı
 
-`server/deploy/nginx.conf.example` dosyasını `/etc/nginx/sites-available/ailemnerede.balkay.net` olarak kopyalayın, PHP-FPM soket yolunu kontrol edin:
+Kurulum bir anahtar ister; anahtarı yalnızca SSH erişimi olan siz üretebilirsiniz. Böylece siteyi sizden önce bulan biri kurulumu ele geçiremez.
 
 ```bash
-sudo ln -s /etc/nginx/sites-available/ailemnerede.balkay.net /etc/nginx/sites-enabled/
-sudo certbot --nginx -d ailemnerede.balkay.net
-sudo nginx -t && sudo systemctl reload nginx
+cd /home/KULLANICI/web/ailemnerede.balkay.net/public_html
+php setup.php anahtar
 ```
 
-Apache kullanıyorsanız `DocumentRoot` değerini `server/public` yapın ve `AllowOverride All` verin; `public/.htaccess` gerekli kuralları içerir.
+Komutu Hestia kullanıcısıyla çalıştırın; root iseniz `sudo -u KULLANICI php setup.php anahtar`. Root'un yazdığı anahtar dosyasını PHP okuyamaz.
+
+Komut 24 karakterlik bir anahtar yazar, 2 saat geçerlidir. Sonra tarayıcıda `https://ailemnerede.balkay.net/setup.php` adresini açın:
+
+1. **Anahtar:** az önceki anahtar.
+2. **Denetim:** PHP sürümü, eklentiler ve `config/` klasörüne yazma izni denetlenir.
+3. **MySQL:** 1.1'deki bilgiler. Bağlantı denenir, sonra `config/config.php` yazılır.
+4. **Tablolar:** migration'lar uygulanır.
+5. **Site:** adres, veri sorumlusu (KVKK metinlerinde görünür), iletişim e-postası, e-posta gönderimi.
+6. **Yönetici:** yönetim paneline girecek ilk hesap ve şifresi. İki aşamalı doğrulama (önerilir) seçilirse bir otpauth adresi gösterilir; doğrulama uygulamanıza ekleyip ürettiği kodu girersiniz. Aynı ekranda panele erişebilecek IP adreslerini de verebilirsiniz (boş bırakılırsa her yerden, ör. `85.105.0.0/16, 1.2.3.4`). Listedeki adresler dışından `/yonetim` 404 verir.
+7. **Güvenlik:** sunucu kendi adresine `src/`, `config/`, `database/`, `cron/` altındaki dosyalar için istek atar ve hepsinin kapalı olduğunu doğrular. Biri açıksa 1.3'teki nginx dosyasını gösterir.
+
+Bitirme ekranı cron satırını ve nginx komutunu sizin yollarınızla yazar.
+
+Bitince sihirbaz kilitlenir (`config/kurulum-kilidi.php`) ve anahtar silinir. Kilitli `setup.php` yalnızca "Kurulum tamamlanmış" der; isterseniz silebilirsiniz (otomatik yayın yeniden koyar, yine kilitli kalır). Yeniden kurmak için kilit dosyasını SSH ile silmeniz gerekir.
 
 Kontrol: `https://ailemnerede.balkay.net/api/v1/health` adresi `{"ok":true,...}` döndürmeli.
 
-### Cron
+### 1.5 Yönetim paneli
 
-KVKK gereği eski konum geçmişi (30 gün) ve akış kayıtları (90 gün) her gece silinir:
+`https://ailemnerede.balkay.net/yonetim` adresinden girilir. Panelde kullanıcılar, Pro'ya geçenler, site ziyaretçileri (tekil/toplam, insan/bot ayrımı), özellik bayrakları ve yönetici hesapları bulunur.
+
+Panelde **konum görüntüleme yoktur**. Kullanıcıların konumu ve konum geçmişi yalnızca kendilerinin ve çemberlerinindir; panel bu tablolara hiç sorgu atmaz. Panelden yapılan her işlem (giriş, askıya alma, silme, ayar değişikliği) kayıt altındadır: **Yöneticiler** > İşlem günlüğü.
+
+Yeni yönetici eklemek, şifre değiştirmek ve iki adımlı doğrulamayı açmak için: panel > **Yöneticiler**. IP listesini sonradan değiştirmek için `config/config.php` > `admin.allowed_ips`.
+
+### 1.6 Cron
+
+KVKK gereği eski konum geçmişi (30 gün), akış kayıtları (90 gün) ve ziyaret istatistikleri (400 gün) her gece silinir; ziyaretçi sayımında kullanılan günlük anahtar da gün bitince silinir. Hestia > **Cron** > İş ekle:
+
+| Dakika | Saat | Gün | Ay | Haftanın günü | Komut |
+|---|---|---|---|---|---|
+| 15 | 3 | * | * | * | `php /home/KULLANICI/web/ailemnerede.balkay.net/public_html/cron/temizlik.php` |
+
+Kurulum sihirbazının son ekranı bu satırı sizin yollarınızla yazar. Süreler `config.php` içindeki `retention` bölümünden değiştirilebilir.
+
+### 1.7 Dosya izinleri
 
 ```bash
-sudo crontab -u www-data -e
-15 3 * * * php /var/www/ailemnerede/server/cron/temizlik.php >> /var/log/ailemnerede-temizlik.log 2>&1
+chmod 640 /home/KULLANICI/web/ailemnerede.balkay.net/public_html/config/config.php
 ```
 
-Süreler `config.php` içindeki `retention` bölümünden değiştirilebilir.
+Sihirbaz `config.php` dosyasını zaten `640` izniyle yazar.
 
-### Dosya izinleri
+### Hestia dışında (nginx/Apache)
 
-```bash
-sudo chown -R deploy:www-data /var/www/ailemnerede
-sudo chmod 640 /var/www/ailemnerede/server/config/config.php
-```
-
-`deploy`, GitHub Actions'ın SSH ile bağlandığı kullanıcıdır.
+Aynı paket her sunucuda çalışır: paketi web köküne açın, `deploy/nginx.conf.example` dosyasını örnek alın (veya Apache'de `AllowOverride All`), sonra 1.4'ten devam edin.
 
 ## 2. GitHub Actions ayarları
 
@@ -120,7 +124,7 @@ Depo > Settings > Secrets and variables > Actions.
 
 | Ad | Ne için |
 |---|---|
-| `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PATH` | Yayın. `VPS_PATH` = `/var/www/ailemnerede/server`. `VPS_SSH_KEY` bu kullanıcıya eklenmiş özel anahtar |
+| `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PATH` | Yayın. `VPS_USER` = Hestia kullanıcısı, `VPS_PATH` = `/home/KULLANICI/web/ailemnerede.balkay.net/public_html`. `VPS_SSH_KEY` bu kullanıcıya eklenmiş özel anahtar |
 | `VPS_PORT`, `VPS_KNOWN_HOSTS` | İsteğe bağlı. `VPS_KNOWN_HOSTS` için: `ssh-keyscan alanadi` çıktısı |
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | Android sürüm imzası |
 | `IOS_CERTIFICATE_P12_BASE64`, `IOS_CERTIFICATE_PASSWORD`, `IOS_PROVISION_PROFILE_BASE64`, `IOS_TEAM_ID` | iOS imzalı IPA |
@@ -141,18 +145,26 @@ Uygulama kapalıyken "Okula vardı", SOS gibi bildirimlerin gelmesi için Fireba
    - `FIREBASE_ANDROID_APP_ID` = `client[0].client_info.mobilesdk_app_id`
 3. iOS uygulaması ekleyin: paket kimliği `net.balkay.ailemnerede`. `GoogleService-Info.plist` içindeki `GOOGLE_APP_ID` değerini `FIREBASE_IOS_APP_ID` secret'ına girin.
 4. iOS için Firebase > Proje ayarları > Cloud Messaging > APNs kimlik doğrulama anahtarı yükleyin (Apple Developer > Keys > APNs).
-5. Proje ayarları > Hizmet hesapları > Yeni özel anahtar oluştur. İnen JSON dosyasını VPS'te `server/config/firebase-service-account.json` olarak kaydedin (`chmod 640`), `config.php` içinde `fcm.enabled` değerini `true` yapın.
+5. Proje ayarları > Hizmet hesapları > Yeni özel anahtar oluştur. İnen JSON dosyasını sunucuya yükleyip PHP dosyasına çevirin (JSON olarak `public_html` altında indirilebilir olurdu), sonra JSON'u silin:
+   ```bash
+   cd /home/KULLANICI/web/ailemnerede.balkay.net/public_html
+   php -r 'echo "<?php return ".var_export(file_get_contents("indirilen.json"),true).";\n";' > config/firebase-hizmet-hesabi.php
+   chmod 640 config/firebase-hizmet-hesabi.php && rm indirilen.json
+   ```
+   `config.php` içinde `fcm.enabled` değerini `true` yapın.
 
 **KVKK notu:** Bildirim metinleri Google ve Apple sunucularından (yurt dışı) geçer. Bu yüzden uygulama push bildirimini yalnızca kullanıcı "Uygulama kapalıyken de bildirim al" seçeneğine açık rıza verdiğinde etkinleştirir (`push_abroad` rızası). Konum verisi bildirimlerle gönderilmez.
 
-## 4. İlk yayın
+## 4. Otomatik yayın
 
-1. VPS'te `deploy` kullanıcısı oluşturun, GitHub Actions için bir SSH anahtar çifti üretin, açık anahtarı `~deploy/.ssh/authorized_keys` dosyasına ekleyin.
-2. `/var/www/ailemnerede/server` klasörünü oluşturup `config/config.php` dosyasını yerleştirin.
-3. `VPS_*` secrets'ını girin.
+İlk kurulumu bölüm 1'deki gibi elle yapın. Sonraki güncellemeleri GitHub Actions yükleyebilir:
+
+1. Hestia > Kullanıcı > düzenle: **SSH erişimi** `bash` olsun.
+2. Bilgisayarınızda yalnızca yayın için bir anahtar çifti üretin, açık anahtarı Hestia kullanıcısının `~/.ssh/authorized_keys` dosyasına ekleyin (Hestia > Kullanıcı > SSH anahtarları).
+3. `VPS_*` secrets'ını girin (bölüm 2), özel anahtar `VPS_SSH_KEY` olur.
 4. Actions > `VPS'e yayın` > Run workflow. Ya da `main` dalına gönderin.
 
-Yayın iş akışı `config/config.php` ve `config/*.json` dosyalarına dokunmaz.
+Yayın; web uygulamasını derler, `public_html` paketini üretir, `rsync` ile yükler ve yeni migration'ları uygular. `config/config.php`, kurulum kilidi ve Firebase anahtarı sunucuda kalır. Kurulum sihirbazı henüz çalıştırılmadıysa migration adımı atlanır.
 
 ## 5. Uygulama imzalama
 

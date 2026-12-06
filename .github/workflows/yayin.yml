@@ -1,7 +1,8 @@
 name: VPS'e yayın
 
 # Sunucu kodunu ve web uygulamasını VPS'e gönderir, veritabanı migration'larını uygular.
-# Gerekli secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY, VPS_PATH (ör. /var/www/ailemnerede)
+# Gerekli secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY,
+#   VPS_PATH = Hestia'daki public_html (ör. /home/KULLANICI/web/ailemnerede.balkay.net/public_html)
 # İsteğe bağlı: VPS_PORT (varsayılan 22), VPS_KNOWN_HOSTS (ssh-keyscan çıktısı)
 on:
   push:
@@ -42,7 +43,9 @@ jobs:
           export APP_VERSION="$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//') (${{ github.run_number }})"
           ../.github/scripts/dart-defines.sh dart-defines.json
           flutter build web --release --base-href /app/ --dart-define-from-file=dart-defines.json
-          rm -rf ../server/public/app && cp -r build/web ../server/public/app
+      - name: public_html paketi
+        if: env.VPS_HOST != ''
+        run: bash server/deploy/paketle.sh dist app/build/web
       - name: SSH
         if: env.VPS_HOST != ''
         env:
@@ -60,17 +63,22 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PATH: ${{ secrets.VPS_PATH }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
+        # Sunucudaki ayar, kurulum kilidi ve Firebase anahtarı korunur (--delete bunlara dokunmaz).
         run: |
           rsync -az --delete -e "ssh -p ${VPS_PORT:-22}" \
-            --exclude 'config/config.php' --exclude 'config/*.json' --exclude 'tests/' \
-            server/ "$VPS_USER@$VPS_HOST:$VPS_PATH/"
+            --exclude 'config/config.php' --exclude 'config/kurulum-*.php' --exclude 'config/firebase*' \
+            --exclude '.well-known/acme-challenge/' \
+            dist/public_html/ "$VPS_USER@$VPS_HOST:$VPS_PATH/"
       - name: Migration
         if: env.VPS_HOST != ''
         env:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PATH: ${{ secrets.VPS_PATH }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
-        run: ssh -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" "cd '$VPS_PATH' && php database/migrate.php"
+        # Kurulum sihirbazı henüz çalıştırılmadıysa (config.php yok) migration atlanır.
+        run: |
+          ssh -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" \
+            "cd '$VPS_PATH' && if [ -f config/config.php ]; then php database/migrate.php; else echo 'Kurulum yapılmamış: https://alanadi/setup.php'; fi"
       - name: Sağlık kontrolü
         if: env.VPS_HOST != ''
         run: curl -fsS "${SITE_BASE:-https://ailemnerede.balkay.net}/api/v1/health"

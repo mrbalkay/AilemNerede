@@ -628,7 +628,7 @@ final class Wizard
         [$user, $domain] = self::hestiaNames();
         $conf = (string) @file_get_contents(AN_KOK . '/deploy/hestia-nginx.conf');
         $cmd = 'cp ' . AN_KOK . "/deploy/hestia-nginx.conf /home/$user/conf/web/$domain/nginx.ssl.conf_ailemnerede && sudo systemctl reload nginx";
-        return '<h2>nginx ayarı</h2><p>SSH ile şu komutu çalıştır (Hestia\'da <code>systemctl reload nginx</code> yerine <code>v-restart-web ' . self::e($user) . '</code> de olur):</p>'
+        return '<h2>nginx ayarı</h2><p>SSH ile root olarak şu komutu çalıştır (Hestia\'da <code>systemctl reload nginx</code> yerine <code>v-restart-web</code> de olur):</p>'
             . '<pre class="kod">' . self::e($cmd) . '</pre><details><summary>Dosyanın içeriği</summary><pre class="kod">' . self::e($conf) . '</pre></details>';
     }
 
@@ -653,6 +653,7 @@ final class Wizard
             . ($expired ? '<p class="bildiri hata">Anahtarın süresi doldu. Yeni bir anahtar üret.</p>' : '')
             . '<p>Kurulumu yalnızca sunucuya erişimi olan kişi başlatabilir. SSH ile bağlanıp site klasöründe şu komutu çalıştır:</p>
 <pre class="kod">cd ' . self::e(AN_KOK) . "\nphp setup.php anahtar</pre>
+<p>Komutu sitenin sahibi olan kullanıcıyla çalıştır (Hestia kullanıcısı). Root isen: <code>sudo -u ' . self::e(self::hestiaNames()[0]) . ' php setup.php anahtar</code></p>
 <p>Ekrana basılan anahtarla bu sayfayı yenile. Anahtar 2 saat geçerlidir.</p>";
     }
 

@@ -2,9 +2,9 @@ name: Sunucu (PHP + MySQL)
 
 on:
   push:
-    paths: ['server/**', '.github/workflows/sunucu.yml']
+    paths: ['server/**', 'app/**', '.github/workflows/sunucu.yml', '.github/scripts/**']
   pull_request:
-    paths: ['server/**', '.github/workflows/sunucu.yml']
+    paths: ['server/**', 'app/**', '.github/workflows/sunucu.yml', '.github/scripts/**']
   workflow_dispatch:
 
 jobs:
@@ -51,6 +51,47 @@ jobs:
           php tests/api_test.php http://127.0.0.1:8080
       - name: Saklama süresi temizliği
         run: php cron/temizlik.php
+      - name: Kurulum sihirbazı ve yönetim paneli testi
+        run: php tests/yonetim_test.php
       - name: Sunucu günlüğü
         if: failure()
         run: cat /tmp/php-server.log
+
+  # Hestia'ya yüklenecek public_html paketi: sunucu + web uygulaması (/app/).
+  # Yalnızca testler geçtiyse üretilir. Actions > bu çalıştırma > Artifacts > sunucu-paketi
+  paket:
+    name: public_html paketi
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      API_BASE: ${{ vars.API_BASE }}
+      SITE_BASE: ${{ vars.SITE_BASE }}
+      TILE_URL: ${{ vars.TILE_URL }}
+      TILE_ATTRIBUTION: ${{ vars.TILE_ATTRIBUTION }}
+      FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+      FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+      FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
+      FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+      FIREBASE_IOS_APP_ID: ${{ secrets.FIREBASE_IOS_APP_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.50.2', channel: stable, cache: true }
+      - name: Web uygulaması
+        working-directory: app
+        run: |
+          export APP_VERSION="$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//') (${{ github.run_number }})"
+          ../.github/scripts/dart-defines.sh dart-defines.json
+          flutter build web --release --base-href /app/ --dart-define-from-file=dart-defines.json
+      - name: Paket
+        run: |
+          bash server/deploy/paketle.sh dist/sunucu app/build/web
+          test -f dist/sunucu/public_html/setup.php
+          test -f dist/sunucu/public_html/app/index.html
+          test ! -e dist/sunucu/public_html/config/config.php
+          test ! -e dist/sunucu/public_html/tests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sunucu-paketi
+          path: dist/sunucu
+          include-hidden-files: true

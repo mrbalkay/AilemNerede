@@ -3,7 +3,8 @@
 Aileler için konum paylaşım uygulaması. Çemberdeki herkes uygulamayı **kendi telefonuna kurar**, davet koduyla katılır ve paylaştığını her zaman görür. Gizli takip yoktur.
 
 - **Tanıtım sitesi, web uygulaması ve API:** https://ailemnerede.balkay.net
-- **Sunucu:** saf PHP 8.1+ ve MySQL 8, kendi VPS'inizde. Composer veya üçüncü taraf bulut veritabanı gerekmez.
+- **Sunucu:** saf PHP 8.1+ ve MySQL 8, kendi VPS'inizde (Hestia panelde her şey `public_html` altında). Composer veya üçüncü taraf bulut veritabanı gerekmez. Kurulum `setup.php` sihirbazıyla yapılır.
+- **Yönetim paneli:** `/yonetim`. Kullanıcılar, Pro'ya geçenler, site ziyaretçileri (tekil/toplam, insan/bot). İki aşamalı doğrulama, IP kısıtı, işlem günlüğü. Panelde konum görüntüleme yoktur: konum ve konum geçmişi yalnızca kullanıcının ve çemberinindir.
 - **Mobil:** Flutter (Android, iOS). Web sürümü yalnızca görüntüler, konum paylaşmaz.
 - **Derleme:** tüm derlemeler GitHub Actions'ta yapılır.
 
@@ -24,7 +25,7 @@ Tam paket özellikleri `feature_flags` tablosundan açılır, ayrıntılar [docs
 ## Klasörler
 
 ```
-server/   PHP API, tanıtım sitesi, yasal sayfalar, MySQL migration'ları, cron
+server/   PHP API, tanıtım sitesi, yasal sayfalar, kurulum sihirbazı, yönetim paneli, migration'lar, cron
 app/      Flutter uygulaması (Android, iOS, web)
 docs/     Kurulum, API, mağaza başvurusu, tam paket yol haritası
 .github/  CI ve yayın iş akışları
@@ -34,15 +35,15 @@ docs/     Kurulum, API, mağaza başvurusu, tam paket yol haritası
 
 | İş akışı | Ne yapar |
 |---|---|
-| `Sunucu (PHP + MySQL)` | PHP sözdizimi denetimi, MySQL 8 üzerinde migration ve uçtan uca API testi |
+| `Sunucu (PHP + MySQL)` | PHP sözdizimi denetimi, MySQL 8 üzerinde migration, uçtan uca API testi, kurulum sihirbazı ve yönetim paneli testi. Testler geçerse Hestia'ya yüklenecek `sunucu-paketi` (public_html) artifact'ını üretir |
 | `Uygulama (Android, iOS, Web)` | `flutter analyze` ve `flutter test`, APK + AAB, iOS (imzasız veya imzalı IPA), web. `v*` etiketinde GitHub sürümü oluşturur |
-| `VPS'e yayın` | `main` dalına gönderimde web uygulamasını derler, sunucuya rsync ile yükler, migration uygular |
+| `VPS'e yayın` | `main` dalına gönderimde public_html paketini üretir, sunucuya rsync ile yükler (ayar dosyalarına dokunmaz), migration uygular |
 
 Derlenen dosyalar her çalıştırmanın **Artifacts** bölümündedir. Gerekli secrets ve ayarlar için [docs/KURULUM.md](docs/KURULUM.md).
 
 ## Belgeler
 
-- [Kurulum: VPS, MySQL, nginx/Apache, Firebase, imzalama, GitHub secrets](docs/KURULUM.md)
+- [Kurulum: Hestia, setup.php sihirbazı, yönetim paneli, Firebase, imzalama, GitHub secrets](docs/KURULUM.md)
 - [API başvurusu](docs/API.md)
 - [Mağaza başvurusu: arka plan konum gerekçeleri, veri güvenliği formları](docs/MAGAZA.md)
 - [Tam paket yol haritası](docs/TAM-PAKET.md)
