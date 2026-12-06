@@ -211,6 +211,99 @@ $tests['aktiflik_gunluk_tek_satir'] = static function (): void {
     check('Aynı gün 3 istek → user_activity_days 1 satır', $n === 1, $n);
 };
 
+const CHROME_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+function son_ziyaret_id(): int
+{
+    return (int) db()->query('SELECT COALESCE(MAX(id), 0) FROM visits')->fetchColumn();
+}
+
+/** @return list<array<string,mixed>> */
+function ziyaretler_sonra(int $id): array
+{
+    return db()->query("SELECT * FROM visits WHERE id > $id ORDER BY id")->fetchAll();
+}
+
+$tests['ziyaret_kaydi'] = static function (): void {
+    $once = son_ziyaret_id();
+    [$s, $html] = http('GET', '/', null, ['User-Agent' => CHROME_UA . ' kayit-' . bin2hex(random_bytes(3)), 'Referer' => 'https://www.google.com/search?q=aile']);
+    $rows = ziyaretler_sonra($once);
+    check('Ana sayfa görüntülemesi 1 satır yazar', $s === 200 && count($rows) === 1, [$s, count($rows)]);
+    $r = $rows[0] ?? [];
+    check('İnsan tarayıcısında bot_name boş, js_confirmed 0', array_key_exists('bot_name', $r) && $r['bot_name'] === null && (int) $r['js_confirmed'] === 0, $r);
+    check('Cihaz/tarayıcı/işletim sistemi ayrılır', ($r['device'] ?? '') === 'masaustu' && ($r['browser'] ?? '') === 'Chrome' && ($r['os'] ?? '') === 'Windows', $r);
+    check('Gelinen site yalnızca alan adı', ($r['referrer_host'] ?? '') === 'www.google.com', $r);
+    $cols = db()->query('SHOW COLUMNS FROM visits')->fetchAll(PDO::FETCH_COLUMN);
+    check('visits tablosunda IP sütunu yok', !in_array('ip', $cols, true), $cols);
+    preg_match('/data-v="([a-f0-9]{32})"/', $html, $m);
+    check('Sayfada görüntüleme kimliği var', isset($m[1]), substr($html, -400));
+    [$s] = http('POST', '/z', ['v' => $m[1] ?? 'x'], ['Content-Type' => 'application/x-www-form-urlencoded']);
+    $js = (int) db()->query('SELECT js_confirmed FROM visits WHERE id = ' . (int) ($r['id'] ?? 0))->fetchColumn();
+    check('/z 204 ve görüntüleme JS onaylı', $s === 204 && $js === 1, [$s, $js]);
+    [$s] = http('POST', '/z', ['v' => str_repeat('0', 32)], ['Content-Type' => 'application/x-www-form-urlencoded']);
+    check('Geçersiz kimlikte de 204', $s === 204, $s);
+    $once = son_ziyaret_id();
+    [$s] = http('POST', '/z', ['p' => '/app/harita'], ['User-Agent' => CHROME_UA, 'Content-Type' => 'application/x-www-form-urlencoded']);
+    $rows = ziyaretler_sonra($once);
+    check('Kimliksiz /z (web uygulaması) JS onaylı yeni kayıt açar', $s === 204 && count($rows) === 1 && ($rows[0]['path'] ?? '') === '/app/harita' && (int) ($rows[0]['js_confirmed'] ?? 0) === 1, $rows);
+    $once = son_ziyaret_id();
+    http('POST', '/z', ['p' => '/yonetim'], ['User-Agent' => CHROME_UA, 'Content-Type' => 'application/x-www-form-urlencoded']);
+    http('GET', '/yok-boyle-sayfa', null, ['User-Agent' => CHROME_UA]);
+    check('/app dışı yollar ve 404 sayfaları kaydedilmez', ziyaretler_sonra($once) === [], ziyaretler_sonra($once));
+};
+
+$tests['bot_ayrimi'] = static function (): void {
+    foreach (['Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' => 'Googlebot', 'curl/8.5.0' => 'curl', '' => 'bos-ua'] as $ua => $bot) {
+        $once = son_ziyaret_id();
+        http('GET', '/kvkk', null, ['User-Agent' => $ua]);
+        $rows = ziyaretler_sonra($once);
+        check("UA '$ua' → bot_name $bot", count($rows) === 1 && $rows[0]['bot_name'] === $bot, $rows);
+    }
+};
+
+$tests['dnt_kayit_yok'] = static function (): void {
+    $once = son_ziyaret_id();
+    http('GET', '/', null, ['User-Agent' => CHROME_UA, 'DNT' => '1']);
+    http('GET', '/gizlilik', null, ['User-Agent' => CHROME_UA, 'Sec-GPC' => '1']);
+    check('DNT / Sec-GPC gönderen ziyaretçi kaydedilmez', ziyaretler_sonra($once) === []);
+};
+
+$tests['ayni_gun_ayni_kisi_tekil'] = static function (): void {
+    $ua = CHROME_UA . ' tekil-' . bin2hex(random_bytes(3));
+    $once = son_ziyaret_id();
+    foreach (['/', '/kvkk', '/kosullar'] as $p) {
+        http('GET', $p, null, ['User-Agent' => $ua]);
+    }
+    $rows = ziyaretler_sonra($once);
+    check('3 sayfa → 3 satır', count($rows) === 3, count($rows));
+    check('3 satırın ziyaretçi özeti aynı', count(array_unique(array_column($rows, 'visitor_hash'))) === 1, array_column($rows, 'visitor_hash'));
+};
+
+$tests['tuz_silinir'] = static function (): void {
+    global $PKG;
+    $pdo = db();
+    $bugun = php_in_pkg('echo \AilemNerede\Services\Visits::today();');
+    $dun = date('Y-m-d', strtotime(trim($bugun) . ' -1 day'));
+    $pdo->prepare('INSERT IGNORE INTO visit_salts (day, salt) VALUES (?, ?)')->execute([$dun, str_repeat('a', 64)]);
+    http('GET', '/', null, ['User-Agent' => CHROME_UA]); // bugünün tuzu oluşsun
+    shell_exec(PHP_BINARY . ' ' . escapeshellarg("$PKG/public_html/cron/temizlik.php") . ' 2>&1');
+    $gunler = $pdo->query('SELECT day FROM visit_salts')->fetchAll(PDO::FETCH_COLUMN);
+    check('Dünkü tuz silinir', !in_array($dun, $gunler, true), $gunler);
+    check('Bugünkü tuz durur', in_array(trim($bugun), $gunler, true), [$bugun, $gunler]);
+};
+
+$tests['js_yok_olasi_bot'] = static function (): void {
+    $ozet = static fn (): array => json_decode(php_in_pkg('$g = \AilemNerede\Services\Visits::today(); echo json_encode(\AilemNerede\Services\Visits::summary($g, $g));'), true) ?: [];
+    $once = $ozet();
+    $pdo = db();
+    $pdo->prepare("INSERT INTO visits (day, created_at, visitor_hash, view_id, path, device, browser, os, js_confirmed)
+                   VALUES (?, UTC_TIMESTAMP() - INTERVAL 31 MINUTE, ?, ?, '/', 'masaustu', 'Chrome', 'Windows', 0)")
+        ->execute([php_in_pkg('echo \AilemNerede\Services\Visits::today();'), str_repeat('b', 64), bin2hex(random_bytes(16))]);
+    $sonra = $ozet();
+    check('JS onayı gelmeyen 31 dakikalık görüntüleme "olası bot" sayılır', ($sonra['olasi_bot'] ?? -1) === ($once['olasi_bot'] ?? 0) + 1, [$once, $sonra]);
+    check('Özet insan/imzalı bot/olası bot/tekil alanlarını verir', isset($sonra['insan'], $sonra['imzali_bot'], $sonra['tekil'], $sonra['goruntuleme']), $sonra);
+};
+
 $tests['sayfalar_calisir'] = static function (): void {
     foreach (['/', '/kvkk', '/gizlilik', '/kosullar', '/hesap-silme', '/davet/ABC123'] as $p) {
         [$s, $b] = http('GET', $p);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace AilemNerede\Site;
 
 use AilemNerede\Core\App;
+use AilemNerede\Services\Visits;
 
 /** Site yönlendiricisi: API, tanıtım ve yasal sayfalar, davet, uygulama bağlantıları, web uygulaması. */
 final class Router
@@ -18,18 +19,27 @@ final class Router
             App::run();
             return;
         }
+        if ($path === '/z') {
+            if ($method === 'POST') {
+                Visits::beacon();
+            } else {
+                http_response_code(405);
+            }
+            return;
+        }
         if ($path === '/' || $path === '/index.php') {
-            self::page('index');
+            self::page('index', '/');
             return;
         }
         $clean = rtrim($path, '/');
         if (isset(self::PAGES[$clean])) {
-            self::page(self::PAGES[$clean]);
+            self::page(self::PAGES[$clean], $clean);
             return;
         }
         if (preg_match('#^/davet/([A-Za-z0-9]{4,10})/?$#', $path, $m)) {
             $_GET['kod'] = $m[1];
-            self::page('davet');
+            // Davet kodu kişiye özeldir; yol kodsuz kaydedilir
+            self::page('davet', '/davet');
             return;
         }
         if (preg_match('#^/\.well-known/(assetlinks\.json|apple-app-site-association)$#', $path, $m)) {
@@ -44,10 +54,14 @@ final class Router
         self::notFound();
     }
 
-    private static function page(string $name): void
+    /** @param ?string $visitPath sayılacak yol (null: sayılmaz) */
+    private static function page(string $name, ?string $visitPath = null): void
     {
         if (!defined('AN_SAYFA')) {
             define('AN_SAYFA', true);
+        }
+        if ($visitPath !== null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+            Layout::$viewId = Visits::record($visitPath);
         }
         require __DIR__ . '/Pages/' . $name . '.php';
     }

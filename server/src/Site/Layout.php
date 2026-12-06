@@ -8,6 +8,9 @@ use AilemNerede\Core\Config;
 /** Tanıtım sitesi ve yasal sayfalar için ortak üst/alt bölüm. */
 final class Layout
 {
+    /** Bu sayfa görüntülemesinin sayım kimliği (Visits::record); null ise sayım betiği eklenmez */
+    public static ?string $viewId = null;
+
     public static function e(?string $s): string
     {
         return htmlspecialchars((string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -74,6 +77,9 @@ final class Layout
     </nav>
   </div>
 </footer>
+<?php if (self::$viewId !== null): ?>
+<script src="/assets/z.js" data-v="<?= self::e(self::$viewId) ?>" defer></script>
+<?php endif; ?>
 </body>
 </html>
 <?php
