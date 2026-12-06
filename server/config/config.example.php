@@ -52,7 +52,7 @@ return [
         'controller_address' => '[Açık adres]',
         'contact_email' => '[kvkk iletişim e-postası]',
         // Uygulamadaki harita görüntülerinin (tile) alındığı sağlayıcı. Kendi tile sunucunuzu kurarsanız güncelleyin.
-        'map_provider' => 'OpenStreetMap Vakfı (Birleşik Krallık)',
+        'map_provider' => 'OpenFreeMap (Hyperknot Software Kft., Macaristan)',
     ],
 
     // Mobil uygulama bağlantıları (davet sayfası ve app links)

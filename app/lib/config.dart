@@ -10,16 +10,16 @@ class AppConfig {
     defaultValue: 'https://ailemnerede.balkay.net',
   );
 
-  /// Harita parçaları. Üretimde kendi tile sunucunuzu veya ücretli bir sağlayıcıyı
-  /// kullanın: OpenStreetMap'in ücretsiz sunucuları yoğun uygulama trafiği için değildir.
-  static const tileUrl = String.fromEnvironment(
-    'TILE_URL',
-    defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  /// Harita stili (MapLibre vektör haritası). Varsayılan OpenFreeMap: anahtar, kayıt ve çerez
+  /// gerektirmez. Kendi sunucunuzdaki bir stil için MAP_STYLE_URL verin.
+  static const mapStyleUrl = String.fromEnvironment(
+    'MAP_STYLE_URL',
+    defaultValue: 'https://tiles.openfreemap.org/styles/liberty',
   );
 
-  static const tileAttribution = String.fromEnvironment(
-    'TILE_ATTRIBUTION',
-    defaultValue: 'OpenStreetMap katkıcıları',
+  static const mapAttribution = String.fromEnvironment(
+    'MAP_ATTRIBUTION',
+    defaultValue: 'OpenFreeMap · OpenMapTiles · OpenStreetMap katkıcıları',
   );
 
   static const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.0');

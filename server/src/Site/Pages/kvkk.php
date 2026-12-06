@@ -10,6 +10,12 @@ use AilemNerede\Site\Layout;
 
 $days = (int) Config::get('retention.history_days', 30);
 $eventDays = (int) Config::get('retention.events_days', 90);
+// Harita sağlayıcısı. Eski kurulumların config.php'sinde kalan önceki varsayılan (OpenStreetMap
+// Vakfı) uygulamanın artık kullanmadığı bir sağlayıcıdır: yerine güncel varsayılan yazılır.
+$haritaSaglayici = trim((string) Config::get('legal.map_provider'));
+if ($haritaSaglayici === '' || $haritaSaglayici === 'OpenStreetMap Vakfı (Birleşik Krallık)') {
+    $haritaSaglayici = 'OpenFreeMap (Hyperknot Software Kft., Macaristan)';
+}
 Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunması kanunu kapsamında aydınlatma metni.');
 ?>
 <article class="kap belge">
@@ -52,7 +58,7 @@ Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunma
     <li><strong>Ekibimiz:</strong> Konumun ve konum geçmişin yalnızca senin ve çemberindekilerin içindir. Yönetim panelimizde konum görüntüleme yoktur; ekibimiz konumuna bakmaz, konum verini işlemez, satmaz, reklam için kullanmaz. Konum geçmişin <?= $days ?> gün sonra kendiliğinden silinir. Yönetim panelinde yalnızca hesap bilgileri (ad, e-posta, kayıt tarihi), rıza kayıtları, cihaz bilgileri ve çember üyelikleri görülebilir; bu erişim kayıt altına alınır.</li>
     <li><strong>Barındırma:</strong> Tüm veriler Türkiye'deki kendi sunucumuzda saklanır.</li>
     <li><strong>Bildirim hizmeti (yurt dışı aktarım):</strong> Telefonunuza bildirim gönderebilmek için bildirim başlığı ve metni (ör. "📍 Okul, Can vardı.") ile cihazınızın bildirim jetonu Google LLC'nin Firebase Cloud Messaging hizmeti üzerinden (ABD) ve iPhone'larda Apple Push Notification hizmeti üzerinden iletilir. Bu aktarım yalnızca ayrıca verdiğiniz açık rızaya dayanır (KVKK m.9). Rıza vermezseniz bildirimleri yalnızca uygulama açıkken görürsünüz; rızanızı ayarlardan istediğiniz an geri alabilirsiniz.</li>
-    <li><strong>Harita görüntüleri:</strong> Harita parçaları <?= Layout::legal('map_provider') ?> sunucularından yüklenir. Bu sırada IP adresiniz ve görüntülenen harita bölgesi bu sağlayıcıya iletilir; konum geçmişiniz iletilmez.</li>
+    <li><strong>Harita görüntüleri:</strong> Harita verileri, yazı tipleri ve simgeleri <?= Layout::e($haritaSaglayici) ?> sunucularından yüklenir. Web sürümünde ayrıca harita kütüphanesi unpkg.com'dan indirilir. Bu sırada IP adresiniz ve ekranda görüntülenen harita bölgesi bu sağlayıcılara iletilir; hesabınız, konum kayıtlarınız ve konum geçmişiniz iletilmez.</li>
     <li>Kişisel verileriniz reklam amacıyla kullanılmaz, satılmaz ve üçüncü kişilere pazarlama amacıyla aktarılmaz.</li>
   </ul>
 

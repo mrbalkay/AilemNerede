@@ -1,0 +1,257 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../api/models.dart';
+import '../config.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import 'harita_stili.dart';
+import 'harita_verisi.dart';
+
+/// Uygulamadaki tüm haritaların ortak temeli: MapLibre vektör haritası (eğilebilir, 3B binalı).
+class TemelHarita extends StatelessWidget {
+  const TemelHarita({
+    super.key,
+    required this.baslangic,
+    required this.onMapCreated,
+    required this.onStyleLoaded,
+    this.onCameraMove,
+    this.onCameraIdle,
+    this.egilebilir = true,
+    this.kaydirmaIcinde = false,
+    this.atifAltBosluk = 0,
+  });
+
+  final CameraPosition baslangic;
+  final MapCreatedCallback onMapCreated;
+  final VoidCallback onStyleLoaded;
+  final OnCameraMoveCallback? onCameraMove;
+  final VoidCallback? onCameraIdle;
+
+  /// Eğme ve döndürme hareketleri (yer düzenlerken kapalı: iğne tam merkezde kalsın)
+  final bool egilebilir;
+
+  /// Harita kaydırılan bir listenin içindeyse dokunuşlar önce haritaya gider
+  final bool kaydirmaIcinde;
+
+  /// Atıf yazısının alttan uzaklığı (alt panel varsa üstünde kalsın)
+  final double atifAltBosluk;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<String>(
+      future: HaritaStili.yukle(),
+      builder: (context, stil) => Stack(children: [
+        if (!stil.hasData)
+          const ColoredBox(color: Renk.kagit, child: SizedBox.expand())
+        else
+          MapLibreMap(
+            styleString: stil.data!,
+            initialCameraPosition: baslangic,
+            onMapCreated: onMapCreated,
+            onStyleLoadedCallback: onStyleLoaded,
+            trackCameraPosition: true,
+            onCameraMove: onCameraMove,
+            onCameraIdle: onCameraIdle,
+            minMaxZoomPreference: const MinMaxZoomPreference(3, 19),
+            compassEnabled: false,
+            logoEnabled: false,
+            // Atıf aşağıda uygulamanın kendi yazısıyla, her platformda aynı yerde görünür
+            attributionEnabled: false,
+            tiltGesturesEnabled: egilebilir,
+            rotateGesturesEnabled: egilebilir,
+            gestureRecognizers: kaydirmaIcinde ? {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)} : null,
+          ),
+        Positioned(left: 0, bottom: atifAltBosluk, child: const HaritaAtfi()),
+      ]),
+    );
+  }
+}
+
+/// Harita verisi atfı (OpenStreetMap lisansı gereği her haritada görünür)
+class HaritaAtfi extends StatelessWidget {
+  const HaritaAtfi({super.key});
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: () => launchUrl(Uri.parse('https://www.openstreetmap.org/copyright')),
+        child: Container(
+          margin: const EdgeInsets.all(4),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(4)),
+          child: const Text('© ${AppConfig.mapAttribution}', style: TextStyle(fontSize: 10.5, color: Renk.gri)),
+        ),
+      );
+}
+
+/// Haritaya konan resimler. Uygulamanın kendi çizimleri: ağdan resim indirilmez.
+abstract final class HaritaResmi {
+  static const _oran = 3.0;
+
+  static Future<Uint8List> _ciz(double boyut, void Function(Canvas c) ciz) async {
+    final kayit = ui.PictureRecorder();
+    final c = Canvas(kayit)..scale(_oran);
+    ciz(c);
+    final px = (boyut * _oran).ceil();
+    final resim = await kayit.endRecording().toImage(px, px);
+    final veri = await resim.toByteData(format: ui.ImageByteFormat.png);
+    resim.dispose();
+    return veri!.buffer.asUint8List();
+  }
+
+  static void _yazi(Canvas c, String metin, TextStyle stil, Offset merkez) {
+    final tp = TextPainter(text: TextSpan(text: metin, style: stil), textDirection: TextDirection.ltr)..layout();
+    tp.paint(c, merkez - Offset(tp.width / 2, tp.height / 2));
+  }
+
+  /// Üye işareti: MemberAvatar ile aynı görünüm (renkli daire, baş harf, eskiyse soluk, SOS'ta kırmızı halka)
+  static Future<Uint8List> uye(Member m) => _ciz(56, (c) {
+        const o = Offset(28, 27);
+        c.drawCircle(o + const Offset(0, 2), 25, Paint()..color = const Color(0x40000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+        c.drawCircle(o, 25, Paint()..color = m.sosId != null ? Renk.sos : Colors.white);
+        final renk = Renk.hex(m.avatarColor);
+        final eski = m.location == null || isStale(m.location!.recordedAt);
+        c.drawCircle(o, m.sosId != null ? 21 : 22, Paint()..color = eski ? Color.lerp(renk, Colors.grey, 0.55)! : renk);
+        _yazi(c, m.initial, const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 20), o);
+      });
+
+  /// Yer simgesi: beyaz daire içinde yer türünün simgesi
+  static Future<Uint8List> yer(String ikon) => _ciz(32, (c) {
+        const o = Offset(16, 15.5);
+        c.drawCircle(o + const Offset(0, 1), 14, Paint()..color = const Color(0x40000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2));
+        c.drawCircle(o, 14, Paint()..color = Colors.white);
+        final i = placeIcon(ikon);
+        _yazi(c, String.fromCharCode(i.codePoint), TextStyle(fontFamily: i.fontFamily, package: i.fontPackage, fontSize: 18, color: Renk.deniz), o);
+      });
+}
+
+/// Ortak katmanlar. Kimlikler sabittir; veriler setGeoJsonSource ile yenilenir.
+abstract final class HaritaKatmani {
+  static const _binalar = 'building-3d';
+  static const _kalinYazi = ['Noto Sans Bold'];
+
+  /// Yer alanları binaların altında kalır (3B görünümde binalar üstte)
+  static Future<void> yerleriEkle(MapLibreMapController c, List<Place> yerler, {bool simgeler = true}) async {
+    await c.addGeoJsonSource('yer-alan', yerAlanlari(yerler));
+    await c.addFillLayer('yer-alan', 'yer-alan-dolgu', FillLayerProperties(fillColor: _hex(Renk.turkuaz), fillOpacity: 0.14), belowLayerId: _binalar, enableInteraction: false);
+    await c.addLineLayer('yer-alan', 'yer-alan-cizgi', LineLayerProperties(lineColor: _hex(Renk.turkuaz), lineOpacity: 0.7, lineWidth: 1.5), belowLayerId: _binalar, enableInteraction: false);
+    if (!simgeler) return;
+    await _yerResimleri(c, yerler);
+    await c.addGeoJsonSource('yer-simge', yerNoktalari(yerler));
+    await c.addSymbolLayer(
+      'yer-simge',
+      'yer-simge',
+      const SymbolLayerProperties(iconImage: ['get', 'ikon'], iconAllowOverlap: true, iconIgnorePlacement: true, iconPitchAlignment: 'viewport'),
+      enableInteraction: false,
+    );
+  }
+
+  static Future<void> yerleriGuncelle(MapLibreMapController c, List<Place> yerler) async {
+    await _yerResimleri(c, yerler);
+    await c.setGeoJsonSource('yer-alan', yerAlanlari(yerler));
+    await c.setGeoJsonSource('yer-simge', yerNoktalari(yerler));
+  }
+
+  static final _eklenenResimler = Expando<Set<String>>();
+
+  static Set<String> _resimler(MapLibreMapController c) => _eklenenResimler[c] ??= <String>{};
+
+  static Future<void> _yerResimleri(MapLibreMapController c, List<Place> yerler) async {
+    for (final ikon in yerler.map((y) => y.icon).toSet()) {
+      if (_resimler(c).add('yer-$ikon')) await c.addImage('yer-$ikon', await HaritaResmi.yer(ikon), false, 3);
+    }
+  }
+
+  /// Üye işaretleri; adları işaretin altında yazar. Dokunulabilir (katman kimliği: uyeler).
+  static const uyeKatmani = 'uyeler';
+
+  static Future<void> uyeleriEkle(MapLibreMapController c, List<Member> uyeler) async {
+    await _uyeResimleri(c, uyeler);
+    await c.addGeoJsonSource(uyeKatmani, uyeNoktalari(uyeler));
+    await c.addSymbolLayer(
+      uyeKatmani,
+      uyeKatmani,
+      SymbolLayerProperties(
+        iconImage: const ['get', 'ikon'],
+        iconAllowOverlap: true,
+        iconIgnorePlacement: true,
+        iconPitchAlignment: 'viewport',
+        // SOS'taki üye her zaman üstte çizilir
+        symbolSortKey: const ['case', ['get', 'sos'], 1, 0],
+        textField: const ['get', 'ad'],
+        textFont: _kalinYazi,
+        textSize: 12,
+        textOffset: const [0, 2.5],
+        textAnchor: 'top',
+        textColor: _hex(Renk.murekkep),
+        textHaloColor: '#ffffff',
+        textHaloWidth: 1.6,
+        textOptional: true,
+        textPitchAlignment: 'viewport',
+      ),
+    );
+  }
+
+  static Future<void> uyeleriGuncelle(MapLibreMapController c, List<Member> uyeler) async {
+    await _uyeResimleri(c, uyeler);
+    await c.setGeoJsonSource(uyeKatmani, uyeNoktalari(uyeler));
+  }
+
+  static Future<void> _uyeResimleri(MapLibreMapController c, List<Member> uyeler) async {
+    for (final m in uyeler.where((m) => m.location != null)) {
+      final ad = uyeIkonAdi(m);
+      if (_resimler(c).add(ad)) await c.addImage(ad, await HaritaResmi.uye(m), false, 3);
+    }
+  }
+
+  /// Günlük rota: koyu çizgi, başlangıç turkuaz, bitiş simit sarısı nokta
+  static Future<void> rotaEkle(MapLibreMapController c, List<HistoryPoint> noktalar) async {
+    await c.addGeoJsonSource('rota', rotaVerisi(noktalar));
+    await c.addLineLayer(
+      'rota',
+      'rota-cizgi',
+      LineLayerProperties(lineColor: _hex(Renk.deniz), lineWidth: 4, lineCap: 'round', lineJoin: 'round'),
+      filter: const ['==', ['geometry-type'], 'LineString'],
+      enableInteraction: false,
+    );
+    await c.addCircleLayer(
+      'rota',
+      'rota-uclar',
+      CircleLayerProperties(
+        circleRadius: 7,
+        circleColor: ['match', ['get', 'uc'], 'bas', _hex(Renk.turkuaz), _hex(Renk.simit)],
+        circleStrokeColor: '#ffffff',
+        circleStrokeWidth: 3,
+        circlePitchAlignment: 'viewport',
+      ),
+      filter: const ['==', ['geometry-type'], 'Point'],
+      enableInteraction: false,
+    );
+  }
+
+  static Future<void> rotaGuncelle(MapLibreMapController c, List<HistoryPoint> noktalar) =>
+      c.setGeoJsonSource('rota', rotaVerisi(noktalar));
+
+  static String _hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+}
+
+/// Kamerayı noktalara sığdırır; tek noktaya yakınlaştırır. Eğim ve yön korunur.
+Future<void> noktalaraSigdir(
+  MapLibreMapController c,
+  List<LatLng> noktalar, {
+  EdgeInsets bosluk = const EdgeInsets.all(40),
+  double tekNoktaYakinlik = 15.5,
+}) async {
+  if (noktalar.isEmpty) return;
+  final s = sinirlar(noktalar);
+  if (s == null) {
+    await c.animateCamera(CameraUpdate.newLatLngZoom(noktalar.first, tekNoktaYakinlik));
+  } else {
+    await c.animateCamera(CameraUpdate.newLatLngBounds(s, left: bosluk.left, top: bosluk.top, right: bosluk.right, bottom: bosluk.bottom));
+  }
+}

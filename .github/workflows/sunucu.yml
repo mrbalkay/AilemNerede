@@ -66,8 +66,8 @@ jobs:
     env:
       API_BASE: ${{ vars.API_BASE }}
       SITE_BASE: ${{ vars.SITE_BASE }}
-      TILE_URL: ${{ vars.TILE_URL }}
-      TILE_ATTRIBUTION: ${{ vars.TILE_ATTRIBUTION }}
+      MAP_STYLE_URL: ${{ vars.MAP_STYLE_URL }}
+      MAP_ATTRIBUTION: ${{ vars.MAP_ATTRIBUTION }}
       FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
       FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
       FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}

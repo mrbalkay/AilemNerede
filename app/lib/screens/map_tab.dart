@@ -1,11 +1,11 @@
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'dart:math';
+
+import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../api/models.dart';
-import '../config.dart';
+import '../map/aile_haritasi.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -15,28 +15,8 @@ import 'member_screen.dart';
 
 const _turkiye = LatLng(39.0, 35.0);
 
-/// Ortak harita katmanı (tile + atıf). Başka ekranlar da kullanır.
-List<Widget> baseLayers() => [
-      TileLayer(
-        urlTemplate: AppConfig.tileUrl,
-        userAgentPackageName: 'net.balkay.ailemnerede',
-        maxNativeZoom: 19,
-      ),
-    ];
-
-/// Harita verisi atfı (OpenStreetMap lisansı gereği her haritada görünür)
-Widget attribution() => Align(
-      alignment: Alignment.bottomLeft,
-      child: GestureDetector(
-        onTap: () => launchUrl(Uri.parse('https://www.openstreetmap.org/copyright')),
-        child: Container(
-          margin: const EdgeInsets.all(4),
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(4)),
-          child: const Text('© ${AppConfig.tileAttribution}', style: TextStyle(fontSize: 10.5, color: Renk.gri)),
-        ),
-      ),
-    );
+/// 3B görünümde eğim (derece)
+const _egim = 55.0;
 
 class MapTab extends StatefulWidget {
   const MapTab({super.key});
@@ -46,23 +26,105 @@ class MapTab extends StatefulWidget {
 }
 
 class _MapTabState extends State<MapTab> {
-  final _map = MapController();
+  MapLibreMapController? _c;
+  bool _hazir = false;
   bool _didFit = false;
   int? _fittedCircle;
+  bool _ucb = true;
+  double _yon = 0;
+
+  // Haritaya en son verilen veriler: değişmediyse yeniden gönderilmez
+  Object? _sonUyeler;
+  Object? _sonYerler;
+  Future<void> _sira = Future.value();
+
+  @override
+  void dispose() {
+    _c?.onFeatureTapped.remove(_dokunuldu);
+    super.dispose();
+  }
+
+  void _haritaHazir(MapLibreMapController c) {
+    _c = c;
+    c.onFeatureTapped.add(_dokunuldu);
+  }
+
+  Future<void> _stilHazir() async {
+    final c = _c;
+    if (c == null) return;
+    final app = context.read<AppState>();
+    final uyeler = app.detail?.members ?? const <Member>[];
+    _sonUyeler = app.detail?.members;
+    _sonYerler = app.places;
+    await HaritaKatmani.yerleriEkle(c, app.places);
+    await HaritaKatmani.uyeleriEkle(c, uyeler);
+    if (!mounted) return;
+    setState(() => _hazir = true);
+    final d = app.detail;
+    if (d != null) _fitAll(d);
+  }
+
+  /// Uygulama verisi yenilendikçe haritadaki işaretler güncellenir (istekler sırayla gider)
+  void _senkronla(AppState app) {
+    final c = _c;
+    if (c == null || !_hazir) return;
+    final uyeler = app.detail?.members;
+    final yerler = app.places;
+    if (identical(uyeler, _sonUyeler) && identical(yerler, _sonYerler)) return;
+    final uyeDegisti = !identical(uyeler, _sonUyeler);
+    final yerDegisti = !identical(yerler, _sonYerler);
+    _sonUyeler = uyeler;
+    _sonYerler = yerler;
+    _sira = _sira.then((_) async {
+      try {
+        if (yerDegisti) await HaritaKatmani.yerleriGuncelle(c, yerler);
+        if (uyeDegisti) await HaritaKatmani.uyeleriGuncelle(c, uyeler ?? const []);
+      } catch (e) {
+        debugPrint('Harita güncellenemedi: $e');
+      }
+    });
+  }
+
+  void _dokunuldu(Point<double> nokta, LatLng konum, String id, String katman, Annotation? _) {
+    if (katman != HaritaKatmani.uyeKatmani) return;
+    final d = context.read<AppState>().detail;
+    final m = d?.members.where((m) => '${m.id}' == id).firstOrNull;
+    if (m != null) _openMember(context, m);
+  }
 
   void _fitAll(CircleDetail d) {
+    final c = _c;
+    if (c == null || !_hazir) return;
     final pts = d.members.where((m) => m.location != null).map((m) => LatLng(m.location!.lat, m.location!.lng)).toList();
-    if (pts.isEmpty) return;
-    if (pts.length == 1) {
-      _map.move(pts.first, 15);
-    } else {
-      _map.fitCamera(CameraFit.coordinates(coordinates: pts, padding: const EdgeInsets.fromLTRB(60, 140, 60, 320), maxZoom: 16));
-    }
+    noktalaraSigdir(c, pts, bosluk: const EdgeInsets.fromLTRB(60, 140, 60, 320), tekNoktaYakinlik: 15.5);
   }
 
   void _focus(Member m) {
     final l = m.location;
-    if (l != null) _map.move(LatLng(l.lat, l.lng), 16);
+    final c = _c;
+    if (l == null || c == null) return;
+    c.animateCamera(CameraUpdate.newCameraPosition(
+      CameraPosition(target: LatLng(l.lat, l.lng), zoom: 16.5, tilt: _ucb ? _egim : 0, bearing: c.cameraPosition?.bearing ?? 0),
+    ));
+  }
+
+  void _ucbDegistir() {
+    setState(() => _ucb = !_ucb);
+    _c?.animateCamera(CameraUpdate.tiltTo(_ucb ? _egim : 0));
+  }
+
+  void _kuzey() => _c?.animateCamera(CameraUpdate.bearingTo(0));
+
+  void _kameraDurdu() {
+    final p = _c?.cameraPosition;
+    if (p == null || !mounted) return;
+    final ucb = p.tilt > 5;
+    if ((p.bearing - _yon).abs() > 0.5 || ucb != _ucb) {
+      setState(() {
+        _yon = p.bearing;
+        _ucb = ucb;
+      });
+    }
   }
 
   @override
@@ -70,57 +132,24 @@ class _MapTabState extends State<MapTab> {
     final app = context.watch<AppState>();
     final d = app.detail;
 
-    if (d != null && (!_didFit || _fittedCircle != d.id)) {
+    if (d != null && _hazir && (!_didFit || _fittedCircle != d.id)) {
       _didFit = true;
       _fittedCircle = d.id;
       WidgetsBinding.instance.addPostFrameCallback((_) => _fitAll(d));
     }
+    _senkronla(app);
 
     final sosMembers = d?.members.where((m) => m.sosId != null && !m.isMe).toList() ?? [];
     final mySos = d?.me?.sosId;
 
     return Stack(children: [
-      FlutterMap(
-        mapController: _map,
-        options: const MapOptions(initialCenter: _turkiye, initialZoom: 5.5, minZoom: 3, maxZoom: 19),
-        children: [
-          ...baseLayers(),
-          CircleLayer(circles: [
-            for (final p in app.places)
-              CircleMarker(
-                point: LatLng(p.lat, p.lng),
-                radius: p.radiusM.toDouble(),
-                useRadiusInMeter: true,
-                color: Renk.turkuaz.withValues(alpha: 0.12),
-                borderColor: Renk.turkuaz.withValues(alpha: 0.6),
-                borderStrokeWidth: 1.5,
-              ),
-          ]),
-          MarkerLayer(markers: [
-            for (final p in app.places)
-              Marker(
-                point: LatLng(p.lat, p.lng),
-                width: 30,
-                height: 30,
-                child: Container(
-                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                  child: Icon(placeIcon(p.icon), size: 18, color: Renk.deniz),
-                ),
-              ),
-            for (final m in d?.members ?? <Member>[])
-              if (m.location != null)
-                Marker(
-                  point: LatLng(m.location!.lat, m.location!.lng),
-                  width: 56,
-                  height: 56,
-                  child: GestureDetector(
-                    onTap: () => _openMember(context, m),
-                    child: MemberAvatar(name: m.name, color: m.avatarColor, size: 50, stale: isStale(m.location!.recordedAt), sos: m.sosId != null),
-                  ),
-                ),
-          ]),
-          attribution(),
-        ],
+      TemelHarita(
+        baslangic: const CameraPosition(target: _turkiye, zoom: 5.5, tilt: _egim),
+        onMapCreated: _haritaHazir,
+        onStyleLoaded: _stilHazir,
+        onCameraIdle: _kameraDurdu,
+        // Sağdaki düğmelerle aynı yükseklikte, sol kenarda: alt panelin üstünde kalır
+        atifAltBosluk: 250,
       ),
 
       // Üst çubuk: çember seçici + paylaşım durumu
@@ -150,6 +179,17 @@ class _MapTabState extends State<MapTab> {
         right: 12,
         bottom: 250,
         child: Column(children: [
+          _RoundButton(icon: Icons.view_in_ar_rounded, tooltip: _ucb ? 'Düz görünüm' : '3B görünüm', secili: _ucb, onTap: _hazir ? _ucbDegistir : null),
+          const SizedBox(height: 10),
+          if (_yon.abs() > 0.5) ...[
+            _RoundButton(
+              icon: Icons.navigation_rounded,
+              tooltip: 'Kuzeye çevir',
+              donme: -_yon,
+              onTap: _kuzey,
+            ),
+            const SizedBox(height: 10),
+          ],
           _RoundButton(icon: Icons.groups_rounded, tooltip: 'Herkesi göster', onTap: d == null ? null : () => _fitAll(d)),
           const SizedBox(height: 10),
           _RoundButton(
@@ -307,19 +347,34 @@ class _SharingChip extends StatelessWidget {
 }
 
 class _RoundButton extends StatelessWidget {
-  const _RoundButton({required this.icon, required this.tooltip, required this.onTap});
+  const _RoundButton({required this.icon, required this.tooltip, required this.onTap, this.secili, this.donme = 0});
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onTap;
 
+  /// Yalnızca açık/kapalı düğmelerde dolu: açıkken koyu zemin
+  final bool? secili;
+
+  /// Simgenin derece cinsinden dönüşü (pusula)
+  final double donme;
+
   @override
   Widget build(BuildContext context) {
+    final acik = secili ?? false;
+    final simge = Icon(icon, color: acik ? Colors.white : Renk.deniz);
     return Material(
-      color: Colors.white,
+      color: acik ? Renk.deniz : Colors.white,
       shape: const CircleBorder(),
       elevation: 3,
-      child: IconButton(icon: Icon(icon, color: Renk.deniz), tooltip: tooltip, onPressed: onTap),
+      child: Semantics(
+        toggled: secili,
+        child: IconButton(
+          icon: donme == 0 ? simge : Transform.rotate(angle: donme * pi / 180, child: simge),
+          tooltip: tooltip,
+          onPressed: onTap,
+        ),
+      ),
     );
   }
 }

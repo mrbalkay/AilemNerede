@@ -1,13 +1,13 @@
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../api/models.dart';
+import '../map/aile_haritasi.dart';
+import '../map/harita_verisi.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import 'map_tab.dart';
 
 class PlacesTab extends StatelessWidget {
   const PlacesTab({super.key});
@@ -68,7 +68,10 @@ class PlaceEditScreen extends StatefulWidget {
 }
 
 class _PlaceEditScreenState extends State<PlaceEditScreen> {
-  final _map = MapController();
+  MapLibreMapController? _c;
+  bool _hazir = false;
+  bool _cizimSuruyor = false;
+  bool _cizimBekliyor = false;
   late final _name = TextEditingController(text: widget.place?.name ?? '');
   late String _icon = widget.place?.icon ?? 'home';
   late double _radius = (widget.place?.radiusM ?? 150).toDouble();
@@ -82,6 +85,60 @@ class _PlaceEditScreenState extends State<PlaceEditScreen> {
     final p = widget.place;
     final me = context.read<AppState>().detail?.me?.location;
     _center = p != null ? LatLng(p.lat, p.lng) : (me != null ? LatLng(me.lat, me.lng) : const LatLng(41.0082, 28.9784));
+  }
+
+  /// Düzenlenen yerin alanı: iğnenin bulunduğu merkez ve seçili yarıçap
+  Place get _taslak => Place(
+        id: widget.place?.id ?? 0,
+        circleId: 0,
+        name: '',
+        icon: _icon,
+        lat: _center.latitude,
+        lng: _center.longitude,
+        radiusM: _radius.round(),
+        notifyArrive: _arrive,
+        notifyLeave: _leave,
+      );
+
+  Future<void> _stilHazir() async {
+    final c = _c;
+    if (c == null) return;
+    await HaritaKatmani.yerleriEkle(c, [_taslak], simgeler: false);
+    _hazir = true;
+    _alaniCiz(); // stil yüklenirken harita kaydırıldıysa
+  }
+
+  /// Alan çizimi kamera hareketine yetişsin diye birleştirilir: aynı anda en çok bir istek gider,
+  /// sürerken gelen değişiklikler bittiğinde son hâliyle bir kez daha çizilir.
+  Future<void> _alaniCiz() async {
+    final c = _c;
+    if (c == null || !_hazir) return;
+    if (_cizimSuruyor) {
+      _cizimBekliyor = true;
+      return;
+    }
+    _cizimSuruyor = true;
+    try {
+      do {
+        _cizimBekliyor = false;
+        await c.setGeoJsonSource('yer-alan', yerAlanlari([_taslak]));
+      } while (_cizimBekliyor && mounted);
+    } catch (e) {
+      debugPrint('Yer alanı çizilemedi: $e');
+    } finally {
+      _cizimSuruyor = false;
+    }
+  }
+
+  void _kameraOynadi(CameraPosition p) {
+    setState(() => _center = p.target);
+    _alaniCiz();
+  }
+
+  void _kameraDurdu() {
+    final t = _c?.cameraPosition?.target;
+    if (t != null && mounted) setState(() => _center = t);
+    _alaniCiz();
   }
 
   Future<void> _save() async {
@@ -135,27 +192,14 @@ class _PlaceEditScreenState extends State<PlaceEditScreen> {
         SizedBox(
           height: 320,
           child: Stack(alignment: Alignment.center, children: [
-            FlutterMap(
-              mapController: _map,
-              options: MapOptions(
-                initialCenter: _center,
-                initialZoom: 16,
-                onPositionChanged: (camera, _) => setState(() => _center = camera.center),
-              ),
-              children: [
-                ...baseLayers(),
-                CircleLayer(circles: [
-                  CircleMarker(
-                    point: _center,
-                    radius: _radius,
-                    useRadiusInMeter: true,
-                    color: Renk.turkuaz.withValues(alpha: 0.18),
-                    borderColor: Renk.turkuaz,
-                    borderStrokeWidth: 2,
-                  ),
-                ]),
-                attribution(),
-              ],
+            TemelHarita(
+              baslangic: CameraPosition(target: _center, zoom: 15),
+              onMapCreated: (c) => _c = c,
+              onStyleLoaded: _stilHazir,
+              onCameraMove: _kameraOynadi,
+              onCameraIdle: _kameraDurdu,
+              egilebilir: false,
+              kaydirmaIcinde: true,
             ),
             const IgnorePointer(child: Padding(padding: EdgeInsets.only(bottom: 36), child: Icon(Icons.location_on, size: 44, color: Renk.deniz))),
           ]),
@@ -187,7 +231,17 @@ class _PlaceEditScreenState extends State<PlaceEditScreen> {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           child: Text('Çap: ${_radius.round()} m', style: const TextStyle(fontWeight: FontWeight.w700)),
         ),
-        Slider(value: _radius, min: 50, max: 1000, divisions: 19, label: '${_radius.round()} m', onChanged: (v) => setState(() => _radius = v)),
+        Slider(
+          value: _radius,
+          min: 50,
+          max: 1000,
+          divisions: 19,
+          label: '${_radius.round()} m',
+          onChanged: (v) {
+            setState(() => _radius = v);
+            _alaniCiz();
+          },
+        ),
         SwitchListTile(title: const Text('Biri vardığında bana bildir'), value: _arrive, onChanged: (v) => setState(() => _arrive = v)),
         SwitchListTile(title: const Text('Biri ayrıldığında bana bildir'), value: _leave, onChanged: (v) => setState(() => _leave = v)),
         Padding(padding: const EdgeInsets.all(16), child: BusyButton(label: 'Kaydet', onPressed: _save)),

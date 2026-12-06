@@ -14,8 +14,8 @@ env:
   # Herkese açık ayarlar: Settings > Secrets and variables > Actions > Variables
   API_BASE: ${{ vars.API_BASE }}
   SITE_BASE: ${{ vars.SITE_BASE }}
-  TILE_URL: ${{ vars.TILE_URL }}
-  TILE_ATTRIBUTION: ${{ vars.TILE_ATTRIBUTION }}
+  MAP_STYLE_URL: ${{ vars.MAP_STYLE_URL }}
+  MAP_ATTRIBUTION: ${{ vars.MAP_ATTRIBUTION }}
   # Firebase (bildirimler). Boşsa uygulama bildirimleri yalnızca açıkken yoklama ile alır.
   FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
   FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}

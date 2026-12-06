@@ -1,16 +1,15 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api/models.dart';
+import '../map/aile_haritasi.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import 'map_tab.dart';
 
 /// Üye ayrıntısı ve günlük konum geçmişi
 class MemberScreen extends StatefulWidget {
@@ -24,7 +23,8 @@ class MemberScreen extends StatefulWidget {
 }
 
 class _MemberScreenState extends State<MemberScreen> {
-  final _map = MapController();
+  MapLibreMapController? _c;
+  bool _hazir = false;
   DateTime _day = DateTime.now();
   List<HistoryPoint> _points = [];
   List<FeedEvent> _events = [];
@@ -48,7 +48,7 @@ class _MemberScreenState extends State<MemberScreen> {
       final r = await context.read<AppState>().api.get('/circles/${widget.circleId}/members/${widget.memberId}/history?date=$_dayStr');
       _points = (r['points'] as List).map((p) => HistoryPoint.fromJson(p as Map<String, dynamic>)).toList();
       _events = (r['events'] as List).map((e) => FeedEvent.fromJson(e as Map<String, dynamic>)).toList();
-      WidgetsBinding.instance.addPostFrameCallback((_) => _fit());
+      WidgetsBinding.instance.addPostFrameCallback((_) => _rotayiGoster());
     } catch (e) {
       _error = e.toString();
       _points = [];
@@ -58,14 +58,30 @@ class _MemberScreenState extends State<MemberScreen> {
     }
   }
 
-  void _fit() {
-    if (_points.isEmpty) return;
-    final pts = _points.map((p) => LatLng(p.lat, p.lng)).toList();
-    if (pts.length == 1) {
-      _map.move(pts.first, 15);
-    } else {
-      _map.fitCamera(CameraFit.coordinates(coordinates: pts, padding: const EdgeInsets.all(40), maxZoom: 16));
+  Future<void> _stilHazir() async {
+    final c = _c;
+    if (c == null) return;
+    await HaritaKatmani.rotaEkle(c, _points);
+    _hazir = true;
+    _fit();
+  }
+
+  /// Yeni günün rotası haritaya verilir (harita hazır değilse hazır olunca verilir)
+  Future<void> _rotayiGoster() async {
+    final c = _c;
+    if (c == null || !_hazir || !mounted) return;
+    try {
+      await HaritaKatmani.rotaGuncelle(c, _points);
+    } catch (e) {
+      debugPrint('Rota gösterilemedi: $e');
     }
+    _fit();
+  }
+
+  void _fit() {
+    final c = _c;
+    if (_points.isEmpty || c == null) return;
+    noktalaraSigdir(c, _points.map((p) => LatLng(p.lat, p.lng)).toList(), tekNoktaYakinlik: 15);
   }
 
   Future<void> _ping(AppState app) async {
@@ -191,24 +207,14 @@ class _MemberScreenState extends State<MemberScreen> {
                 child: SizedBox(
                   height: 300,
                   child: Stack(children: [
-                    FlutterMap(
-                      mapController: _map,
-                      options: MapOptions(
-                        initialCenter: m.location != null ? LatLng(m.location!.lat, m.location!.lng) : const LatLng(39, 35),
-                        initialZoom: m.location != null ? 14 : 5,
+                    TemelHarita(
+                      baslangic: CameraPosition(
+                        target: m.location != null ? LatLng(m.location!.lat, m.location!.lng) : const LatLng(39, 35),
+                        zoom: m.location != null ? 14 : 5,
                       ),
-                      children: [
-                        ...baseLayers(),
-                        PolylineLayer(polylines: [
-                          if (_points.length > 1)
-                            Polyline(points: _points.map((p) => LatLng(p.lat, p.lng)).toList(), strokeWidth: 4, color: Renk.deniz),
-                        ]),
-                        MarkerLayer(markers: [
-                          if (_points.isNotEmpty) _dot(_points.first, Renk.turkuaz),
-                          if (_points.length > 1) _dot(_points.last, Renk.simit),
-                        ]),
-                        attribution(),
-                      ],
+                      onMapCreated: (c) => _c = c,
+                      onStyleLoaded: _stilHazir,
+                      kaydirmaIcinde: true,
                     ),
                     if (_loading) const Center(child: CircularProgressIndicator()),
                   ]),
@@ -239,13 +245,6 @@ class _MemberScreenState extends State<MemberScreen> {
       ),
     );
   }
-
-  Marker _dot(HistoryPoint p, Color c) => Marker(
-        point: LatLng(p.lat, p.lng),
-        width: 18,
-        height: 18,
-        child: Container(decoration: BoxDecoration(color: c, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3))),
-      );
 
   String _dayLabel(DateTime d) {
     final now = DateTime.now();

@@ -21,7 +21,7 @@ class AilemNeredeApp extends StatelessWidget {
       locale: const Locale('tr', 'TR'),
       supportedLocales: const [Locale('tr', 'TR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      // Material'e henüz geçmemiş paketler (ör. flutter_map) için tema/yerelleştirme köprüsü
+      // Material'e henüz geçmemiş paketler için tema/yerelleştirme köprüsü
       // ignore: deprecated_member_use
       builder: (context, child) => MaterialUiCompatibilityBridge(child: child!),
       routes: {

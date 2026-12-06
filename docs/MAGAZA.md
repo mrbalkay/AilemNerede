@@ -108,4 +108,4 @@ App Store yönergesi 5.1.1(v): uygulama içinden hesap silme zorunludur. Ben > H
 - [ ] Veri sorumlusu bilgileri `config.php` > `legal` içine girilecek
 - [ ] Metinler bir hukukçu tarafından gözden geçirilecek
 - [ ] VERBİS kaydı yükümlülüğü değerlendirilecek
-- [ ] Harita sağlayıcısı seçilecek; yurt dışındaysa aydınlatma metninde belirtilir (uygulama tile isteklerinde konum değil yalnızca harita karesi koordinatı gönderir)
+- [x] Harita sağlayıcısı: OpenFreeMap (Macaristan, AB); aydınlatma metninde yazılı (uygulama harita isteklerinde konum değil yalnızca harita karesi koordinatı gönderir)

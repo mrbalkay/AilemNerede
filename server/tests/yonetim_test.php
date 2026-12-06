@@ -973,6 +973,14 @@ $tests['eposta_aramasi_turkce_buyuk_i'] = static function (): void {
     check("E-posta aramasında 'İREM' irem@ adresini bulur", $s === 200 && str_contains($b, $email), [$s, substr(strip_tags($b), 0, 300)]);
 };
 
+$tests['kvkk_harita_saglayicisi'] = static function (): void {
+    [$s, $b] = http('GET', '/kvkk');
+    $metin = html_entity_decode(strip_tags($b));
+    check('Aydınlatma metni haritanın sağlayıcısını (OpenFreeMap) adıyla yazar', $s === 200 && str_contains($metin, 'OpenFreeMap'), substr($metin, (int) strpos($metin, 'Harita'), 300));
+    check('Eski varsayılan sağlayıcı (OpenStreetMap Vakfı) artık yazılmaz', !str_contains($metin, 'OpenStreetMap Vakfı'), '');
+    check('Web sürümündeki kütüphane kaynağı da yazılır', str_contains($metin, 'unpkg.com'), '');
+};
+
 $tests['sayfalar_calisir'] = static function (): void {
     foreach (['/', '/kvkk', '/gizlilik', '/kosullar', '/hesap-silme', '/davet/ABC123'] as $p) {
         [$s, $b] = http('GET', $p);

@@ -18,8 +18,8 @@ env:
   FLUTTER_VERSION: '3.50.2'
   API_BASE: ${{ vars.API_BASE }}
   SITE_BASE: ${{ vars.SITE_BASE }}
-  TILE_URL: ${{ vars.TILE_URL }}
-  TILE_ATTRIBUTION: ${{ vars.TILE_ATTRIBUTION }}
+  MAP_STYLE_URL: ${{ vars.MAP_STYLE_URL }}
+  MAP_ATTRIBUTION: ${{ vars.MAP_ATTRIBUTION }}
 
 jobs:
   yayin:

@@ -117,8 +117,8 @@ Depo > Settings > Secrets and variables > Actions.
 |---|---|---|
 | `API_BASE` | `https://ailemnerede.balkay.net/api/v1` | aynısı |
 | `SITE_BASE` | `https://ailemnerede.balkay.net` | aynısı |
-| `TILE_URL` | `https://tiles.ornek.com/{z}/{x}/{y}.png` | OpenStreetMap |
-| `TILE_ATTRIBUTION` | `© Sağlayıcı` | OpenStreetMap katkıcıları |
+| `MAP_STYLE_URL` | `https://harita.ornek.com/styles/liberty` | OpenFreeMap Liberty |
+| `MAP_ATTRIBUTION` | `Sağlayıcı · OpenStreetMap katkıcıları` | OpenFreeMap · OpenMapTiles · OpenStreetMap katkıcıları |
 
 ### Secrets
 
@@ -217,12 +217,18 @@ Bu secrets ve iOS imza secrets'ı tanımlıysa her derleme TestFlight'a yükleni
 
 ## 6. Harita sağlayıcısı
 
-Uygulama varsayılan olarak OpenStreetMap'in ücretsiz tile sunucusunu kullanır. Bu sunucunun [kullanım politikası](https://operations.osmfoundation.org/policies/tiles/) yoğun uygulama trafiğine izin vermez. Yayından önce şunlardan birini seçin:
+Uygulama MapLibre vektör haritası kullanır: harita eğilip döndürülebilir, binalar 3B görünür. Varsayılan stil [OpenFreeMap](https://openfreemap.org) Liberty'dir. Anahtar, kayıt ve çerez gerektirmez, istek sınırı yoktur. İşleten Hyperknot Software Kft. (Macaristan); [gizlilik politikasına](https://openfreemap.org/privacy/) göre erişim kayıtlarında IP adresi tutulmaz.
 
-- **Kendi tile sunucunuz** (VPS'te, ör. OpenStreetMap verisiyle tileserver-gl): veri tamamen sizde kalır, KVKK açısından en temiz yol.
-- **Ücretli sağlayıcı** (MapTiler, Stadia Maps, Thunderforest vb.).
+Uygulama stili açılışta indirir ve etiketleri Türkçe ada çevirir, binaları uygulamanın tonuna boyar. Stil indirilemezse olduğu gibi kullanılır.
 
-Seçiminizi `TILE_URL`, `TILE_ATTRIBUTION` değişkenlerine ve `config.php` > `legal.map_provider` alanına girin.
+Web sürümü harita kütüphanesini (maplibre-gl-js) unpkg.com'dan yükler. Telefon uygulamaları bunu yapmaz, kütüphane uygulamanın içindedir.
+
+Başka bir sağlayıcıya ya da kendi sunucunuza geçmek için:
+
+- **Kendi harita sunucunuz** (VPS'te, ör. OpenFreeMap'in açık kaynak kurulumu ya da Türkiye kesitiyle bir PMTiles dosyası): harita istekleri de sizde kalır, KVKK açısından en temiz yol.
+- **Ücretli sağlayıcı** (MapTiler, Stadia Maps vb.): MapLibre uyumlu bir stil adresi verir.
+
+Seçiminizi `MAP_STYLE_URL`, `MAP_ATTRIBUTION` değişkenlerine ve `config.php` > `legal.map_provider` alanına girin. Bu alan aydınlatma metninde görünür; eski kurulumlarda kalan "OpenStreetMap Vakfı" değeri kendiliğinden OpenFreeMap olarak yazılır.
 
 ## 7. Sürüm çıkarma
 
