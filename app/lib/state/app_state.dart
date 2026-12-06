@@ -327,7 +327,11 @@ class AppState extends ChangeNotifier {
     if (fg) {
       _startPolling();
       refreshDetail();
-      if (sharingAnywhere && permissionIntroDone) LocationService.sendNow();
+      if (sharingAnywhere && permissionIntroDone) {
+        // Konum izni Ayarlar'dan değiştirilmiş olabilir: iOS akışı yeni izne göre yeniden kurulur
+        if (status == AppStatus.ready) unawaited(LocationService.start());
+        LocationService.sendNow();
+      }
     } else {
       _poll?.cancel();
     }

@@ -31,7 +31,7 @@ Layout::head('Gizlilik politikası', 'Ailem Nerede? hangi verileri neden toplad�
   <p>"Okula vardı", "Evden çıktı" bildirimleri ve canlı haritanın çalışabilmesi için uygulama, kapalıyken veya kullanılmıyorken de konumunuzu toplar ve çemberinize iletir. Bu sırada:</p>
   <ul>
     <li>Android'de bildirim alanında "Konumun çemberinle paylaşılıyor" bildirimi sürekli görünür.</li>
-    <li>iPhone'da durum çubuğunda konum göstergesi görünür.</li>
+    <li>iPhone'da konum izni "Uygulamayı Kullanırken" ise ekranın üstünde konum göstergesi görünür. "Her zaman" izninde bu gösterge gösterilmez; uygulamanın konum iznini ve konumu yakın zamanda kullandığını iPhone Ayarları'ndaki Konum Servisleri bölümünde görebilirsiniz.</li>
     <li>Uygulamanın ana ekranında hangi çemberlerle paylaşım yaptığınız yazar.</li>
   </ul>
   <p>Konum paylaşımını uygulamadan kapatırsanız veya telefon ayarlarından konum iznini geri alırsanız konum toplanmaz. Paylaşımı kapattığınızda çember üyeleri bunu görür, ancak son konumunuzu göremez.</p>

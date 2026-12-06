@@ -17,12 +17,39 @@ enum LocationAccess { denied, whileInUse, always, serviceOff, unsupported }
 /// * Android: ayrı bir isolate'te çalışan ön plan servisi. Bildirim alanında sürekli
 ///   "Konumun çemberinle paylaşılıyor" bildirimi görünür (gizli takip yok).
 ///   Uygulama kapatılsa veya telefon yeniden başlasa da çalışmaya devam eder.
-/// * iOS: konum akışı arka planda sürer; durum çubuğunda mavi konum göstergesi görünür.
+/// * iOS: konum akışı arka planda sürer. "Uygulamayı Kullanırken" izninde iOS ekranın üstünde
+///   konum göstergesini her zaman gösterir (uygulama kapatamaz). "Her zaman" izninde gösterge
+///   istenmez; paylaşım durumu uygulamanın içinde görünür. İzin değişirse akış yeniden kurulur.
 /// * Web: yalnızca görüntüleme; konum gönderilmez.
 class LocationService {
   static StreamSubscription<Position>? _iosSub;
   static Timer? _iosHeartbeat;
   static bool _running = false;
+
+  /// Çalışan iOS akışının arka plan göstergesi ayarı
+  static bool? _iosGosterge;
+
+  /// iOS'ta başlatma/durdurma sırayla yürür (aynı anda iki akış açılmasın)
+  static Future<void> _iosSira = Future.value();
+
+  static Future<void> _sirayla(Future<void> Function() islem) {
+    final f = _iosSira.then((_) => islem());
+    _iosSira = f.catchError((Object _) {});
+    return f;
+  }
+
+  /// "Her zaman" izninde gösterge gerekmez; "Uygulamayı Kullanırken" izninde iOS onu zaten
+  /// her zaman gösterir, bu yüzden orada açık bırakılır.
+  static bool iosGostergeGerekli(LocationAccess a) => a != LocationAccess.always;
+
+  static AppleSettings iosAkisAyari(LocationAccess a) => AppleSettings(
+    accuracy: LocationAccuracy.high,
+    distanceFilter: AppConfig.distanceFilterMeters,
+    activityType: ActivityType.other,
+    pauseLocationUpdatesAutomatically: false,
+    showBackgroundLocationIndicator: iosGostergeGerekli(a),
+    allowBackgroundLocationUpdates: true,
+  );
 
   static bool get supported => !kIsWeb;
   static bool get isAndroid => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -61,42 +88,58 @@ class LocationService {
     return _running;
   }
 
+  /// Paylaşımı başlatır. Zaten çalışıyorsa bir şey yapmaz; iOS'ta izin değiştiyse akışı
+  /// yeni izne uygun ayarla yeniden kurar (uygulama öne geldiğinde de çağrılır).
   static Future<void> start() async {
     if (!supported) return;
+    if (!isAndroid) return _sirayla(_iosBaslat);
     final a = await access();
     if (a != LocationAccess.always && a != LocationAccess.whileInUse) return;
 
-    if (isAndroid) {
-      _initAndroid();
-      if (await FlutterForegroundTask.isRunningService) return;
-      await FlutterForegroundTask.startService(
-        serviceId: 4242,
-        serviceTypes: [ForegroundServiceTypes.location],
-        notificationTitle: 'Konumun çemberinle paylaşılıyor',
-        notificationText: 'Ailem Nerede? açık. Paylaşımı uygulamadaki Ben sekmesinden durdurabilirsin.',
-        notificationInitialRoute: '/',
-        notificationIcon: const NotificationIcon(
-          metaDataName: 'net.balkay.ailemnerede.NOTIFICATION_ICON',
-          backgroundColor: Color(0xFF17A398),
-        ),
-        callback: locationTaskCallback,
-      );
-    } else {
-      if (_running) return;
-      _running = true;
-      _iosSub = Geolocator.getPositionStream(
-        locationSettings: AppleSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: AppConfig.distanceFilterMeters,
-          activityType: ActivityType.other,
-          pauseLocationUpdatesAutomatically: false,
-          showBackgroundLocationIndicator: true,
-          allowBackgroundLocationUpdates: true,
-        ),
-      ).listen((p) => LocationUploader.add(p), onError: (Object e) => debugPrint('Konum akışı hatası: $e'));
-      _iosHeartbeat = Timer.periodic(const Duration(minutes: AppConfig.heartbeatMinutes), (_) => sendNow());
-      unawaited(sendNow());
+    _initAndroid();
+    if (await FlutterForegroundTask.isRunningService) return;
+    await FlutterForegroundTask.startService(
+      serviceId: 4242,
+      serviceTypes: [ForegroundServiceTypes.location],
+      notificationTitle: 'Konumun çemberinle paylaşılıyor',
+      notificationText: 'Ailem Nerede? açık. Paylaşımı uygulamadaki Ben sekmesinden durdurabilirsin.',
+      notificationInitialRoute: '/',
+      notificationIcon: const NotificationIcon(
+        metaDataName: 'net.balkay.ailemnerede.NOTIFICATION_ICON',
+        backgroundColor: Color(0xFF17A398),
+      ),
+      callback: locationTaskCallback,
+    );
+  }
+
+  static Future<void> _iosBaslat() async {
+    final a = await access();
+    if (a != LocationAccess.always && a != LocationAccess.whileInUse) {
+      // İzin geri alındı: artık veri gelmeyecek akışı açık tutma
+      await _iosDurdur();
+      return;
     }
+    final gosterge = iosGostergeGerekli(a);
+    if (_running && _iosGosterge == gosterge) return;
+    // İzin değişti: gösterge ayarı ancak akış yeniden kurulunca uygulanır
+    final yenileme = _running;
+    await _iosDurdur();
+    _running = true;
+    _iosGosterge = gosterge;
+    _iosSub = Geolocator.getPositionStream(locationSettings: iosAkisAyari(a))
+        .listen((p) => LocationUploader.add(p), onError: (Object e) => debugPrint('Konum akışı hatası: $e'));
+    _iosHeartbeat = Timer.periodic(const Duration(minutes: AppConfig.heartbeatMinutes), (_) => sendNow());
+    if (!yenileme) unawaited(sendNow());
+  }
+
+  static Future<void> _iosDurdur() async {
+    final sub = _iosSub;
+    _iosSub = null;
+    _iosHeartbeat?.cancel();
+    _iosHeartbeat = null;
+    _running = false;
+    _iosGosterge = null;
+    await sub?.cancel();
   }
 
   static Future<void> stop() async {
@@ -106,11 +149,7 @@ class LocationService {
         await FlutterForegroundTask.stopService();
       }
     } else {
-      await _iosSub?.cancel();
-      _iosSub = null;
-      _iosHeartbeat?.cancel();
-      _iosHeartbeat = null;
-      _running = false;
+      await _sirayla(_iosDurdur);
     }
   }
 

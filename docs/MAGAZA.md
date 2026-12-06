@@ -16,7 +16,7 @@ App Store'da mağaza adı benzersiz olmalı, en çok 30 karakter. Telefondaki ad
 Ailem Nerede? bir **aile konum paylaşım** uygulamasıdır, gizli takip uygulaması değildir:
 
 - Her aile üyesi uygulamayı kendi telefonuna kendisi kurar ve davet koduyla kendisi katılır. Kimse başkasının telefonuna uzaktan eklenemez.
-- Konum paylaşılırken Android'de kalıcı bildirim, iOS'ta mavi konum göstergesi her zaman görünür.
+- Konum paylaşılırken Android'de kalıcı bildirim görünür. iOS'ta "Uygulamayı Kullanırken" izninde ekranın üstündeki konum göstergesini iOS kendisi gösterir; "Her zaman" izninde gösterge istenmez (`showsBackgroundLocationIndicator` kapalı). Her iki platformda paylaşım durumu haritanın üstünde ve Ben sekmesinde her zaman yazar.
 - Her üye paylaşımını istediği an, çember bazında kapatabilir; kapattığında diğer üyelere bildirilir.
 - Uygulama simgesi gizlenmez, uygulama kendini saklamaz.
 
@@ -74,7 +74,7 @@ Uygulama aileler içindir. 13 yaş altı çocuklar **hedef kitle olarak seçilme
 
 ### İnceleme notları (App Review Information > Notes)
 
-> Ailem Nerede? is a family location sharing app. Each family member installs the app on their own phone and joins the family circle with an invite code; nobody can be added or tracked without installing the app themselves. Background location is used so that family members get "arrived at school" / "left home" notifications for places they define. The blue location indicator is always shown while sharing (showsBackgroundLocationIndicator is enabled) and each member can pause sharing per circle at any time from the "Ben" tab.
+> Ailem Nerede? is a family location sharing app. Each family member installs the app on their own phone and joins the family circle with an invite code; nobody can be added or tracked without installing the app themselves. Background location is used so that family members get "arrived at school" / "left home" notifications for places they define. While sharing, the app always shows the sharing status at the top of the map and on the "Ben" tab, and each member can pause sharing per circle at any time from there. With While Using permission iOS shows the background location indicator; with Always permission the app does not request it (showsBackgroundLocationIndicator is off).
 >
 > Demo account: [e-posta] / [şifre]. The account is already in a circle with a second demo member so that the map, places and feed are populated.
 
