@@ -27,9 +27,10 @@ PBX=app/ios/Runner.xcodeproj/project.pbxproj
 perl -0pi -e "s/(\t+)PRODUCT_BUNDLE_IDENTIFIER = net\.balkay\.ailemnerede;\n/\1PRODUCT_BUNDLE_IDENTIFIER = net.balkay.ailemnerede;\n\1CODE_SIGN_STYLE = Automatic;\n\1DEVELOPMENT_TEAM = $IOS_TEAM_ID;\n\1CODE_SIGN_ENTITLEMENTS = Runner\/Runner.entitlements;\n/g" "$PBX"
 
 cd app
-# Flutter ayarlarını (sürüm, dart-define) Xcode projesine yaz, Pod'ları kur
+# Flutter ayarlarını (sürüm, dart-define) Xcode projesine yaz
 flutter build ios --release --config-only --no-codesign --build-number "$BUILD_NUMBER" --dart-define-from-file=dart-defines.json
-[ -d ios/Pods ] || (cd ios && pod install)
+# CocoaPods yalnızca Podfile varsa (bu proje Swift Package Manager kullanıyor)
+if [ -f ios/Podfile ] && [ ! -d ios/Pods ]; then (cd ios && pod install); fi
 
 ARCHIVE="$RUNNER_TEMP/Runner.xcarchive"
 xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
