@@ -62,7 +62,7 @@ server/
 
 ---
 
-### Görev 1: Ön denetleyici ve düz yerleşim
+### Task 1: Ön denetleyici ve düz yerleşim
 
 **Files:**
 - Create: `server/src/Site/Router.php`, `server/src/Site/Pages/` (mevcut sayfaların taşınmış hali), `server/src/.htaccess`, `server/config/.htaccess`, `server/database/.htaccess`, `server/cron/.htaccess`
@@ -84,7 +84,7 @@ server/
 - [ ] **Adım 5: Testleri çalıştır.** `php tests/yonetim_test.php` ve mevcut `php tests/api_test.php` (depo yerleşiminde) → hepsi geçer.
 - [ ] **Adım 6: Commit.** `Sunucu: tek ön denetleyici, public_html düz yerleşimi, özel klasör koruması`
 
-### Görev 2: Yönetim şeması ve Migrator
+### Task 2: Yönetim şeması ve Migrator
 
 **Files:**
 - Create: `server/database/migrations/003_yonetim.php`, `server/src/Services/Migrator.php`
@@ -100,7 +100,7 @@ server/
 - [ ] **Adım 4: Çalıştır, geçer; `api_test.php` de geçer.**
 - [ ] **Adım 5: Commit.** `Veritabanı: yönetim, ziyaret ve aktiflik tabloları`
 
-### Görev 3: Askıya alma ve aktiflik kaydı
+### Task 3: Askıya alma ve aktiflik kaydı
 
 **Files:**
 - Create: `server/src/Services/Accounts.php`
@@ -117,7 +117,7 @@ server/
 - [ ] **Adım 4: `yonetim_test.php` ve `api_test.php` geçer.**
 - [ ] **Adım 5: Commit.** `API: hesap askıya alma ve günlük aktiflik kaydı`
 
-### Görev 4: Ziyaretçi sayımı
+### Task 4: Ziyaretçi sayımı
 
 **Files:**
 - Create: `server/src/Services/Visits.php`, `server/public/assets/z.js`
@@ -135,7 +135,7 @@ server/
 - [ ] **Adım 4: Testler geçer.**
 - [ ] **Adım 5: Commit.** `Site: çerezsiz ziyaretçi sayımı ve bot ayrımı`
 
-### Görev 5: setup.php kurulum sihirbazı
+### Task 5: setup.php kurulum sihirbazı
 
 **Files:**
 - Create: `server/public/setup.php`, `server/src/Setup/Wizard.php`, `server/src/Setup/ConfigWriter.php`, `server/deploy/hestia-nginx.conf`
@@ -157,7 +157,7 @@ server/
 - [ ] **Adım 4: Testler geçer.**
 - [ ] **Adım 5: Commit.** `Kurulum: anahtarla korunan setup.php sihirbazı`
 
-### Görev 6: Yönetici kimlik doğrulama
+### Task 6: Yönetici kimlik doğrulama
 
 **Files:**
 - Create: `server/src/Admin/AdminAuth.php`, `server/src/Admin/Totp.php`, `server/src/Admin/View.php`, `server/src/Admin/Pages/Giris.php`, `server/public/assets/yonetim.css`
@@ -176,7 +176,7 @@ server/
 - [ ] **Adım 4: Testler geçer.**
 - [ ] **Adım 5: Commit.** `Yönetim: giriş, iki aşamalı doğrulama, CSRF ve IP kısıtı`
 
-### Görev 7: Yönetim sayfaları
+### Task 7: Yönetim sayfaları
 
 **Files:**
 - Create: `server/src/Admin/Pages/{Ozet,Kullanicilar,KullaniciDetay,Pro,Ziyaretciler,Ozellikler,Yoneticiler}.php`, `server/src/Admin/Stats.php`
@@ -194,7 +194,7 @@ server/
 - [ ] **Adım 4: Testler geçer. Ekran görüntüsü:** Playwright ile Özet, Kullanıcılar, Ziyaretçiler sayfaları masaüstü (1280) ve mobil (390) genişlikte; taşma ve okunabilirlik gözle denetlenir.
 - [ ] **Adım 5: Commit.** `Yönetim: özet, kullanıcılar, Pro, ziyaretçiler, özellikler, yöneticiler`
 
-### Görev 8: Kullanıcıya konum sözü ve gizlilik metinleri
+### Task 8: Kullanıcıya konum sözü ve gizlilik metinleri
 
 **Files:**
 - Modify: `server/src/Site/Pages/index.php` (gizlilik bölümü), `server/src/Site/Pages/kvkk.php`, `server/src/Site/Pages/gizlilik.php`
@@ -206,7 +206,7 @@ Gizlilik politikasına ziyaret istatistiği paragrafı: çerez kullanılmadığ�
 - [ ] **Adım 2: Çalıştır, başarısız. Adım 3: Metinleri ekle. Adım 4: Geçer.**
 - [ ] **Adım 5: Commit.** `Site: konum gizliliği sözü ve ziyaret istatistiği açıklaması`
 
-### Görev 9: CI, paket ve belgeler
+### Task 9: CI, paket ve belgeler
 
 **Files:**
 - Modify: `.github/workflows/sunucu.yml` (`yonetim_test.php` adımı), `.github/workflows/uygulama.yml` (web işi sonunda `paketle.sh` ile `sunucu-paketi` artifact'ı), `.github/workflows/yayin.yml` (paketi `VPS_PATH`'e rsync; `config/config.php`, `config/kurulum-*.php`, `config/firebase*.php` hariç; ardından `php database/migrate.php`), `docs/KURULUM.md` (Hestia bölümü: paket yükleme, `php setup.php anahtar`, sihirbaz, nginx dosyası, cron), `docs/API.md` (`account_suspended`), `README.md`
