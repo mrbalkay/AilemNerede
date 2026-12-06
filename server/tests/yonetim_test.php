@@ -573,6 +573,159 @@ $tests['ip_kisiti'] = static function (): void {
     check('Kısıt kalkınca 200', $s === 200, $s);
 };
 
+// --- Yönetim sayfaları --------------------------------------------------------------------
+
+function panel_post(string $path, array $form, array &$jar): array
+{
+    [, $html] = http('GET', '/yonetim', null, [], $jar);
+    $form['csrf'] = csrf_of($html);
+    return http('POST', $path, $form, ['Content-Type' => 'application/x-www-form-urlencoded'], $jar);
+}
+
+function tek_eposta(string $on): string
+{
+    return $on . bin2hex(random_bytes(4)) . '@ornek.com';
+}
+
+$tests['ozet_sayilar'] = static function (): void {
+    $jar = yonetici_oturumu();
+    $ids = [];
+    for ($i = 0; $i < 3; $i++) {
+        [, , $ids[]] = register_user(tek_eposta('ozet'));
+    }
+    php_in_pkg("\\AilemNerede\\Services\\Accounts::suspend({$ids[0]});");
+    $bugun = trim(php_in_pkg('echo \AilemNerede\Services\Visits::today();'));
+    $n = (int) db()->query("SELECT COUNT(*) FROM users WHERE DATE(created_at + INTERVAL 3 HOUR) = '$bugun'")->fetchColumn();
+    [$s, $b] = http('GET', '/yonetim', null, [], $jar);
+    check("Özet bugünkü yeni kayıt sayısını gösterir ($n, askıdaki dahil)", $s === 200 && str_contains($b, 'data-k="kayit-bugun">' . $n . '<'), [$s, $n, substr(strip_tags($b), 0, 300)]);
+    check('Özette grafik var (satır içi SVG, erişilebilir başlık)', str_contains($b, '<svg') && str_contains($b, '<title>'), substr($b, 0, 100));
+};
+
+$tests['kullanici_arama_turkce'] = static function (): void {
+    $jar = yonetici_oturumu();
+    $email = tek_eposta('ayse');
+    register_user($email, 'Ayşe Şimşek');
+    foreach (['ŞİMŞEK', 'ayşe', strtoupper($email)] as $q) {
+        [$s, $b] = http('GET', '/yonetim/kullanicilar?q=' . rawurlencode($q), null, [], $jar);
+        check("Arama '$q' kullanıcıyı bulur", $s === 200 && str_contains($b, $email), [$s, substr(strip_tags($b), 0, 300)]);
+    }
+};
+
+$tests['kullanici_detay_konum_yok'] = static function (): void {
+    $jar = yonetici_oturumu();
+    $email = tek_eposta('konum');
+    [, $token, $id] = register_user($email, 'Konum Kişi');
+    [, $c] = api('POST', '/circles', ['name' => 'Ailem'], $token);
+    $cid = $c['circle']['id'] ?? 0;
+    [$s1] = api('POST', "/circles/$cid/places", ['name' => 'Okul', 'icon' => 'school', 'lat' => 41.0123, 'lng' => 29.0456, 'radius_m' => 150], $token);
+    [$s2] = api('POST', '/locations', ['points' => [['lat' => 41.0123, 'lng' => 29.0456, 'accuracy' => 10, 'recorded_at' => gmdate('Y-m-d\TH:i:s') . '.000Z']], 'battery' => ['level' => 50, 'charging' => false]], $token);
+    check('Kullanıcı yer ve konum gönderdi', $s1 === 201 && $s2 === 200, [$s1, $s2]);
+    foreach (["/yonetim/kullanicilar/$id", '/yonetim/kullanicilar?q=' . rawurlencode($email)] as $p) {
+        [$s, $b] = http('GET', $p, null, [], $jar);
+        $leak = array_values(array_filter(['41.0123', '29.0456', 'Okul'], static fn ($x) => str_contains($b, $x)));
+        if (preg_match('/\b(lat|lng|latitude|longitude)\b/i', $b, $m)) {
+            $leak[] = $m[0];
+        }
+        check("$p konum/yer bilgisi içermez", $s === 200 && str_contains($b, $email) && $leak === [], [$s, $leak]);
+    }
+    [$s, $b] = http('GET', "/yonetim/kullanicilar/$id", null, [], $jar);
+    check('Detayda çember üyeliği görünür (ad, rol)', str_contains($b, 'Ailem') && str_contains($b, 'Yönetici'), substr(strip_tags($b), 0, 400));
+};
+
+$tests['askiya_al_islem'] = static function (): void {
+    $jar = yonetici_oturumu();
+    $email = tek_eposta('askiislem');
+    [, $token, $id] = register_user($email);
+    [$s, , $h] = panel_post("/yonetim/kullanicilar/$id/askiya-al", [], $jar);
+    check('Askıya al 302 detaya döner', $s === 302 && str_contains($h['location'] ?? '', "/yonetim/kullanicilar/$id"), [$s, $h['location'] ?? '']);
+    [$s] = api('GET', '/me', null, $token);
+    check('Kullanıcının API jetonu 401', $s === 401, $s);
+    $a = (int) db()->query("SELECT COUNT(*) FROM admin_audit WHERE action = 'user.suspend' AND target = 'user:$id'")->fetchColumn();
+    check('admin_audit user.suspend', $a === 1, $a);
+    [, $b] = http('GET', "/yonetim/kullanicilar/$id", null, [], $jar);
+    check('Detayda "Askıda" durumu', str_contains($b, 'Askıda'), substr(strip_tags($b), 0, 300));
+    panel_post("/yonetim/kullanicilar/$id/askidan-cikar", [], $jar);
+    [$s] = api('POST', '/auth/login', ['email' => $email, 'password' => 'gizli-sifre-1']);
+    check('Askıdan çıkarınca giriş 200', $s === 200, $s);
+};
+
+$tests['sil_onaysiz_red'] = static function (): void {
+    $jar = yonetici_oturumu();
+    $email = tek_eposta('silme');
+    [, , $id] = register_user($email);
+    panel_post("/yonetim/kullanicilar/$id/sil", ['onay' => 'baska@ornek.com'], $jar);
+    $var = (int) db()->query("SELECT COUNT(*) FROM users WHERE id = $id")->fetchColumn();
+    check('Yanlış e-posta onayıyla kullanıcı silinmez', $var === 1, $var);
+    [$s, , $h] = panel_post("/yonetim/kullanicilar/$id/sil", ['onay' => strtoupper($email)], $jar);
+    $var = (int) db()->query("SELECT COUNT(*) FROM users WHERE id = $id")->fetchColumn();
+    check('Doğru onayla silinir, listeye döner', $var === 0 && $s === 302 && str_contains($h['location'] ?? '', '/yonetim/kullanicilar'), [$var, $s]);
+    $a = (int) db()->query("SELECT COUNT(*) FROM admin_audit WHERE action = 'user.delete' AND target = 'user:$id'")->fetchColumn();
+    check('admin_audit user.delete', $a === 1, $a);
+};
+
+$tests['xss_kacis'] = static function (): void {
+    $jar = yonetici_oturumu();
+    $email = tek_eposta('xss');
+    [$s] = register_user($email, '<script>alert(1)</script>');
+    [, $b] = http('GET', '/yonetim/kullanicilar?q=' . rawurlencode($email), null, [], $jar);
+    check('Ad kaçışlı yazılır', $s === 201 && str_contains($b, '&lt;script&gt;alert(1)&lt;/script&gt;') && !str_contains($b, '<script>alert'), [$s, substr($b, 0, 100)]);
+};
+
+$tests['ziyaretci_sayfasi'] = static function (): void {
+    $jar = yonetici_oturumu();
+    http('GET', '/', null, ['User-Agent' => CHROME_UA . ' sayfa']);
+    http('GET', '/', null, ['User-Agent' => 'curl/8.5.0']);
+    $st = json_decode(php_in_pkg('$g = \AilemNerede\Services\Visits::today(); echo json_encode(\AilemNerede\Admin\Stats::visits($g, $g));'), true) ?: [];
+    check('Stats::visits alanları', isset($st['unique'], $st['views'], $st['human'], $st['bot'], $st['likely_bot'], $st['pending'], $st['daily']), $st);
+    [$s, $b] = http('GET', '/yonetim/ziyaretciler?aralik=bugun', null, [], $jar);
+    foreach (['tekil' => 'unique', 'goruntuleme' => 'views', 'insan' => 'human', 'bot' => 'bot', 'olasi-bot' => 'likely_bot'] as $k => $f) {
+        $v = number_format((int) ($st[$f] ?? -1), 0, ',', '.');
+        check("Ziyaretçi sayfası $k = $v", $s === 200 && str_contains($b, 'data-k="' . $k . '">' . $v . '<'), [$s, $k, $v]);
+    }
+    check('Bot adları listelenir', str_contains($b, 'curl'), '');
+    [$s] = http('GET', '/yonetim/ziyaretciler?aralik=90', null, [], $jar);
+    check('90 günlük aralık 200', $s === 200, $s);
+};
+
+$tests['ozellik_degistir'] = static function (): void {
+    $jar = yonetici_oturumu();
+    [, $token] = register_user(tek_eposta('ozellik'));
+    [$s, , $h] = panel_post('/yonetim/ozellikler', ['flag' => 'chat', 'enabled' => '1', 'premium_only' => '0'], $jar);
+    [, $r] = api('GET', '/features', null, $token);
+    check('Sohbet açılınca /features chat=true', $s === 302 && ($r['flags']['chat'] ?? null) === true, [$s, $r]);
+    $a = (int) db()->query("SELECT COUNT(*) FROM admin_audit WHERE action = 'feature.update' AND target = 'chat'")->fetchColumn();
+    check('admin_audit feature.update', $a >= 1, $a);
+    panel_post('/yonetim/ozellikler', ['flag' => 'chat', 'enabled' => '0', 'premium_only' => '0'], $jar);
+    [, $r] = api('GET', '/features', null, $token);
+    check('Kapatınca chat=false', ($r['flags']['chat'] ?? null) === false, $r);
+    [$s] = panel_post('/yonetim/ozellikler', ['flag' => 'olmayan', 'enabled' => '1'], $jar);
+    check('Bilinmeyen bayrak 400', $s === 400, $s);
+};
+
+$tests['yonetici_ekle'] = static function (): void {
+    $jar = yonetici_oturumu();
+    db()->exec("DELETE FROM admin_users WHERE username = 'yeni_yonetici'");
+    [$s, $b] = panel_post('/yonetim/yoneticiler', ['islem' => 'ekle', 'username' => 'yeni_yonetici', 'password' => '11-karakter'], $jar);
+    $n = (int) db()->query("SELECT COUNT(*) FROM admin_users WHERE username = 'yeni_yonetici'")->fetchColumn();
+    check('11 karakter şifre reddedilir', $n === 0 && $s === 400 && str_contains($b, '12'), [$s, $n]);
+    [$s] = panel_post('/yonetim/yoneticiler', ['islem' => 'ekle', 'username' => 'yeni_yonetici', 'password' => '12-karakterr'], $jar);
+    $n = (int) db()->query("SELECT COUNT(*) FROM admin_users WHERE username = 'yeni_yonetici'")->fetchColumn();
+    check('12 karakter şifre kabul', $n === 1 && $s === 302, [$s, $n]);
+    $id = (int) db()->query("SELECT id FROM admin_users WHERE username = 'yeni_yonetici'")->fetchColumn();
+    panel_post('/yonetim/yoneticiler', ['islem' => 'devre-disi', 'id' => (string) $id], $jar);
+    $d = (int) db()->query("SELECT disabled FROM admin_users WHERE id = $id")->fetchColumn();
+    check('Yönetici devre dışı bırakılır', $d === 1, $d);
+    $me = (int) db()->query("SELECT id FROM admin_users WHERE username = 'test_panel'")->fetchColumn();
+    [$s] = panel_post('/yonetim/yoneticiler', ['islem' => 'devre-disi', 'id' => (string) $me], $jar);
+    check('Kendini devre dışı bırakamaz', $s === 400, $s);
+    [$s, $b] = http('GET', '/yonetim/gunluk', null, [], $jar);
+    check('İşlem günlüğü sayfası admin.create gösterir', $s === 200 && str_contains($b, 'admin.create'), $s);
+    foreach (['/yonetim/pro', '/yonetim/yoneticiler', '/yonetim/ozellikler', '/yonetim/kullanicilar?filtre=askida', '/yonetim/kullanicilar?filtre=pro&sira=ad', '/yonetim/kullanicilar?filtre=cocuk&sayfa=2'] as $p) {
+        [$s] = http('GET', $p, null, [], $jar);
+        check("$p 200", $s === 200, $s);
+    }
+};
+
 $tests['sayfalar_calisir'] = static function (): void {
     foreach (['/', '/kvkk', '/gizlilik', '/kosullar', '/hesap-silme', '/davet/ABC123'] as $p) {
         [$s, $b] = http('GET', $p);

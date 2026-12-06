@@ -34,14 +34,29 @@ final class Panel
 
     private static function route(string $method, string $sub): void
     {
-        if ($sub === '/' && $method === 'GET') {
-            View::page('Özet', 'ozet', static function (): void {
-                echo '<h1>Özet</h1>';
-            });
-            return;
+        $get = $method === 'GET';
+        if ($get && $sub === '/') {
+            Pages\Ozet::show();
+        } elseif ($get && $sub === '/kullanicilar') {
+            Pages\Kullanicilar::show();
+        } elseif ($get && preg_match('#^/kullanicilar/(\d+)$#', $sub, $m)) {
+            Pages\KullaniciDetay::show((int) $m[1]);
+        } elseif (!$get && preg_match('#^/kullanicilar/(\d+)/(askiya-al|askidan-cikar|sil)$#', $sub, $m)) {
+            Pages\KullaniciDetay::post((int) $m[1], $m[2]);
+        } elseif ($get && $sub === '/pro') {
+            Pages\Pro::show();
+        } elseif ($get && $sub === '/ziyaretciler') {
+            Pages\Ziyaretciler::show();
+        } elseif ($sub === '/ozellikler') {
+            $get ? Pages\Ozellikler::show() : Pages\Ozellikler::post();
+        } elseif ($sub === '/yoneticiler') {
+            $get ? Pages\Yoneticiler::show() : Pages\Yoneticiler::post();
+        } elseif ($get && $sub === '/gunluk') {
+            Pages\Yoneticiler::gunluk();
+        } else {
+            View::page('Sayfa bulunamadı', '', static function (): void {
+                echo '<h1>Sayfa bulunamadı</h1><p>Bu yönetim sayfası yok. <a href="/yonetim">Özete dön</a></p>';
+            }, 404);
         }
-        View::page('Sayfa bulunamadı', '', static function (): void {
-            echo '<h1>Sayfa bulunamadı</h1><p>Bu yönetim sayfası yok.</p>';
-        }, 404);
     }
 }

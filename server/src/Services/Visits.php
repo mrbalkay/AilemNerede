@@ -183,10 +183,11 @@ final class Visits
     }
 
     /**
-     * Tarih aralığı (dahil) özeti. Tekil ziyaretçi: insan sayılan görüntülemelerde günlük farklı
-     * ziyaretçi özetlerinin toplamı (tuz günlük olduğundan günler arası eşleştirme yapılamaz).
-     * "bekleyen": JS onayı için 30 dakikası dolmamış imzasız görüntüleme; insan sayılır.
-     * @return array{goruntuleme:int, tekil:int, insan:int, imzali_bot:int, olasi_bot:int, bekleyen:int}
+     * Tarih aralığı (dahil) özeti. "bekleyen": JS onayı için 30 dakikası dolmamış imzasız görüntüleme;
+     * insana eklenmez (çoğu sonradan onaylanır ya da olası bota düşer).
+     * Tekil ziyaretçi: insan görüntülemelerinde günlük farklı ziyaretçi özetlerinin toplamı
+     * (tuz günlük olduğundan günler arası eşleştirme yapılamaz).
+     * @return array{toplam:int, goruntuleme:int, tekil:int, insan:int, imzali_bot:int, olasi_bot:int, bekleyen:int}
      */
     public static function summary(string $from, string $to): array
     {
@@ -195,18 +196,34 @@ final class Visits
             "SELECT COUNT(*) AS toplam,
                     SUM(c = 'insan') AS insan, SUM(c = 'bekleyen') AS bekleyen,
                     SUM(c = 'imzali_bot') AS imzali_bot, SUM(c = 'olasi_bot') AS olasi_bot,
-                    COUNT(DISTINCT CASE WHEN c IN ('insan','bekleyen') THEN CONCAT(day, visitor_hash) END) AS tekil
+                    COUNT(DISTINCT CASE WHEN c = 'insan' THEN CONCAT(day, visitor_hash) END) AS tekil
                FROM (SELECT day, visitor_hash, $cls AS c FROM visits WHERE day BETWEEN ? AND ?) v",
             [$from, $to]
         ) ?? [];
-        $insan = (int) ($row['insan'] ?? 0) + (int) ($row['bekleyen'] ?? 0);
         return [
-            'goruntuleme' => $insan,
+            'toplam' => (int) ($row['toplam'] ?? 0),
+            'goruntuleme' => (int) ($row['insan'] ?? 0),
             'tekil' => (int) ($row['tekil'] ?? 0),
-            'insan' => $insan,
+            'insan' => (int) ($row['insan'] ?? 0),
             'imzali_bot' => (int) ($row['imzali_bot'] ?? 0),
             'olasi_bot' => (int) ($row['olasi_bot'] ?? 0),
             'bekleyen' => (int) ($row['bekleyen'] ?? 0),
         ];
+    }
+
+    /** @return array<string,array{insan:int,imzali_bot:int,olasi_bot:int,bekleyen:int,tekil:int}> gün => sayılar */
+    public static function daily(string $from, string $to): array
+    {
+        $cls = self::classSql();
+        $out = [];
+        foreach (Db::all(
+            "SELECT day, SUM(c = 'insan') AS insan, SUM(c = 'imzali_bot') AS imzali_bot, SUM(c = 'olasi_bot') AS olasi_bot,
+                    SUM(c = 'bekleyen') AS bekleyen, COUNT(DISTINCT CASE WHEN c = 'insan' THEN visitor_hash END) AS tekil
+               FROM (SELECT day, visitor_hash, $cls AS c FROM visits WHERE day BETWEEN ? AND ?) v GROUP BY day",
+            [$from, $to]
+        ) as $r) {
+            $out[(string) $r['day']] = array_map('intval', array_diff_key($r, ['day' => 1]));
+        }
+        return $out;
     }
 }

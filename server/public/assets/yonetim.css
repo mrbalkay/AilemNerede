@@ -42,7 +42,7 @@
 .alan.secim input { width: 1.15rem; height: 1.15rem; accent-color: var(--deniz); }
 .iki { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
 .ipucu { color: var(--gri); font-size: .9rem; margin: .3rem 0 0; }
-.kart button.dugme { border: 0; cursor: pointer; font: inherit; }
+.kart button.dugme { cursor: pointer; }
 
 .bildiri { border-radius: 10px; padding: .75rem 1rem; margin: 0 0 1rem; }
 .bildiri ul { margin: 0; padding-left: 1.1rem; }
@@ -96,3 +96,73 @@
 .panel { max-width: 76rem; margin: 0 auto; padding: 1.5rem clamp(1rem, 3vw, 2rem) 4rem; }
 .panel h1 { font-family: var(--font-baslik); font-size: 1.9rem; margin: .5rem 0 1rem; }
 .panel h2 { font-family: var(--font-baslik); font-size: 1.2rem; margin: 2rem 0 .75rem; }
+
+.kaydir { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.kaydir > .tablo { min-width: 40rem; }
+.tablo .sayi, .tablo th.sayi { text-align: right; font-variant-numeric: tabular-nums; }
+.tablo tbody tr:hover { background: #F7FAF9; }
+.tablo a { color: var(--deniz); font-weight: 600; }
+.tablo code { font-size: .8rem; color: var(--gri); }
+.tablo.donem th[scope=row] { font-weight: 600; color: var(--murekkep); }
+.tablo.donem td { font-size: 1.05rem; }
+.bos { color: var(--gri); background: #fff; border: 1px dashed var(--cizgi); border-radius: 10px; padding: 1rem; }
+
+.kutucuklar { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem; margin: 0 0 1.5rem; }
+.kutucuk {
+  display: flex; flex-direction: column; gap: .2rem; background: #fff; border: 1px solid var(--cizgi);
+  border-radius: 12px; padding: 1rem 1.1rem; color: inherit; text-decoration: none;
+}
+a.kutucuk:hover { border-color: var(--turkuaz); }
+.kutucuk .etiket { color: var(--gri); font-size: .9rem; font-weight: 600; }
+.kutucuk .deger { font-family: var(--font-baslik); font-size: 2.1rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.kutucuk .not { color: var(--gri); font-size: .85rem; }
+
+.grafikler { display: grid; grid-template-columns: 1fr; gap: 0; margin-top: .5rem; }
+.grafik-kutu { margin: 1.25rem 0 0; background: #fff; border: 1px solid var(--cizgi); border-radius: 12px; padding: 1rem 1rem .75rem; }
+.grafik-kutu figcaption { font-weight: 700; margin-bottom: .5rem; }
+.grafik { width: 100%; height: auto; display: block; }
+.grafik .cubuk:hover rect[fill=transparent] { fill: #EEF5F4; }
+.gosterge { list-style: none; margin: 0 0 .5rem; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; font-size: .9rem; color: var(--murekkep); }
+.gosterge li { display: flex; align-items: center; gap: .4rem; }
+.tablo-gorunum { margin-top: .5rem; font-size: .9rem; }
+.tablo-gorunum summary { cursor: pointer; color: var(--gri); }
+.tablo-gorunum .tablo { min-width: 0; margin-top: .5rem; }
+.renk { display: inline-block; margin-right: .45rem; vertical-align: -1px; }
+
+.suzgec { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; margin-bottom: .75rem; }
+.suzgec .alan { margin: 0; min-width: 11rem; }
+.suzgec .alan:first-child { flex: 1 1 16rem; }
+.suzgec button { cursor: pointer; }
+.sayfalama { display: flex; gap: 1rem; align-items: center; justify-content: center; margin: 1rem 0; }
+.sayfalama a { color: var(--deniz); font-weight: 600; }
+.aralik { display: inline-flex; background: #fff; border: 1px solid var(--cizgi); border-radius: 10px; padding: .2rem; margin-bottom: 1rem; }
+.aralik a { padding: .4rem .8rem; border-radius: 8px; color: var(--gri); text-decoration: none; font-weight: 600; }
+.aralik a[aria-current="page"] { background: var(--deniz); color: #fff; }
+
+.ikili { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 0 2rem; }
+.listeler { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 1.5rem; }
+.tablo.sirali td:first-child { width: 100%; }
+.oran { display: block; width: 100%; height: 4px; margin-top: .3rem; }
+
+.geri { margin: 0; font-size: .9rem; }
+.geri a { color: var(--gri); }
+.bilgi { display: grid; grid-template-columns: max-content 1fr; gap: .45rem 1.5rem; background: #fff; border: 1px solid var(--cizgi); border-radius: 12px; padding: 1rem 1.25rem; margin: 0; }
+.bilgi dt { color: var(--gri); font-weight: 600; }
+.bilgi dd { margin: 0; }
+.islemler { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; }
+.islemler form { background: #fff; border: 1px solid var(--cizgi); border-radius: 12px; padding: 1rem 1.25rem; }
+.islemler form.tehlike { border-color: #F4C2C3; }
+.islemler p { margin-top: 0; }
+.islemler button, .ikili button, .tablo button { cursor: pointer; }
+.dugme.tehlikeli { background: var(--sos); border-color: var(--sos); color: #fff; }
+.dugme.tehlikeli:hover { background: #C53036; }
+
+@media (max-width: 560px) {
+  .panel-ust { gap: .5rem; }
+  .panel-menu { order: 3; flex-basis: 100%; overflow-x: auto; flex-wrap: nowrap; }
+  .panel-menu a { white-space: nowrap; }
+  .cikis { margin-left: auto; }
+  .bilgi { grid-template-columns: 1fr; gap: .1rem; }
+  .bilgi dd { margin-bottom: .5rem; }
+  .kutucuk .deger { font-size: 1.7rem; }
+}

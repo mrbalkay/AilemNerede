@@ -51,7 +51,7 @@ final class Auth
         self::$user = $row;
 
         // Günlük aktiflik (DAU/WAU/MAU): günde en fazla bir satır, konum içermez
-        Db::run('INSERT IGNORE INTO user_activity_days (user_id, day) VALUES (?, UTC_DATE())', [(int) $row['id']]);
+        Db::run('INSERT IGNORE INTO user_activity_days (user_id, day) VALUES (?, ?)', [(int) $row['id'], \AilemNerede\Services\Visits::today()]);
 
         // Kayan süre: en fazla 10 dakikada bir güncelle
         if (strtotime((string) $row['last_used_at'] . ' UTC') < time() - 600) {
