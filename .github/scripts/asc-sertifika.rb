@@ -3,7 +3,7 @@
 # sertifikası üretmesine yol açar; anahtarı çalıştırıcıyla kaybolur ve Apple'ın sınırı dolar.
 # ios-bulut.sh arşivden önce listeyi alır, sonra yalnızca bu çalıştırmanın ürettiklerini iptal eder.
 #
-#   ruby asc-sertifika.rb liste            -> her satırda "kimlik<TAB>ad"
+#   ruby asc-sertifika.rb liste            -> her satırda "kimlik<TAB>ad<TAB>görünen ad"
 #   ruby asc-sertifika.rb iptal KİMLİK...  -> verilen sertifikaları iptal eder
 #
 # Ortam: ASC_KEY_PATH (.p8), APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID
@@ -46,10 +46,13 @@ end
 
 case ARGV.shift
 when 'liste'
-  yol = '/v1/certificates?filter[certificateType]=DEVELOPMENT,IOS_DEVELOPMENT&limit=200&fields[certificates]=name,certificateType'
+  yol = '/v1/certificates?filter[certificateType]=DEVELOPMENT,IOS_DEVELOPMENT&limit=200&fields[certificates]=name,displayName,certificateType'
   while yol
     cevap = istek(:get, yol)
-    cevap.fetch('data', []).each { |c| puts "#{c['id']}\t#{c.dig('attributes', 'name')}" }
+    cevap.fetch('data', []).each do |c|
+      a = c['attributes'] || {}
+      puts [c['id'], a['name'], a['displayName']].map { |v| v.to_s.tr("\t\n", '  ') }.join("\t")
+    end
     yol = cevap.dig('links', 'next')
   end
 when 'iptal'

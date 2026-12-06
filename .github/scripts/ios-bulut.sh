@@ -25,7 +25,11 @@ export ASC_KEY_PATH="$KEY_PATH"
 # Xcode, anahtarı olmayan her yeni makinede "Created via API" adlı bir geliştirme sertifikası üretir.
 # Arşivden önceki liste saklanır; iş bitince (başarısız olsa da) yalnızca bu çalıştırmanın ürettiği
 # sertifikalar iptal edilir. Başka hiçbir sertifikaya dokunulmaz.
-apiSertifikalari() { ruby "$SERT" liste | awk -F'\t' '$2 == "Created via API" { print $1 }'; }
+# Adı ya da görünen adı "Created via API" içerenler (ör. "Apple Development: Created via API")
+apiSertifikalari() { ruby "$SERT" liste | awk -F'\t' 'index($2, "Created via API") || index($3, "Created via API") { print $1 }'; }
+# Depo herkese açık: günlüğe sertifika adı değil yalnızca sayılar yazılır
+TUMU="$(ruby "$SERT" liste || true)"
+echo "Geliştirme sertifikası: $(printf '%s' "$TUMU" | grep -c . || true), CI'ın ürettiği (Created via API): $(apiSertifikalari 2>/dev/null | grep -c . || true)"
 if [ "${ESKI_SERTIFIKALAR:-}" = true ]; then
   ESKI="$(apiSertifikalari)"
   if [ -n "$ESKI" ]; then ruby "$SERT" iptal $ESKI; else echo 'İptal edilecek eski sertifika yok.'; fi
