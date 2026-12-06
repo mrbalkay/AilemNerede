@@ -56,6 +56,7 @@ class _MapTabState extends State<MapTab> {
     final uyeler = app.detail?.members ?? const <Member>[];
     _sonUyeler = app.detail?.members;
     _sonYerler = app.places;
+    HaritaKatmani.stilYuklendi(c);
     await HaritaKatmani.yerleriEkle(c, app.places);
     await HaritaKatmani.uyeleriEkle(c, uyeler);
     if (!mounted) return;
@@ -156,21 +157,23 @@ class _MapTabState extends State<MapTab> {
       SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              Expanded(child: _CirclePicker(app: app)),
-              const SizedBox(width: 8),
-              _SharingChip(app: app),
+          child: HaritaUstu(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                Expanded(child: _CirclePicker(app: app)),
+                const SizedBox(width: 8),
+                _SharingChip(app: app),
+              ]),
+              for (final m in sosMembers) ...[
+                const SizedBox(height: 8),
+                SosBanner(member: m, onShow: () => _focus(m)),
+              ],
+              if (mySos != null) ...[
+                const SizedBox(height: 8),
+                MySosBanner(sosId: mySos),
+              ],
             ]),
-            for (final m in sosMembers) ...[
-              const SizedBox(height: 8),
-              SosBanner(member: m, onShow: () => _focus(m)),
-            ],
-            if (mySos != null) ...[
-              const SizedBox(height: 8),
-              MySosBanner(sosId: mySos),
-            ],
-          ]),
+          ),
         ),
       ),
 
@@ -178,28 +181,30 @@ class _MapTabState extends State<MapTab> {
       Positioned(
         right: 12,
         bottom: 250,
-        child: Column(children: [
-          _RoundButton(icon: Icons.view_in_ar_rounded, tooltip: _ucb ? 'Düz görünüm' : '3B görünüm', secili: _ucb, onTap: _hazir ? _ucbDegistir : null),
-          const SizedBox(height: 10),
-          if (_yon.abs() > 0.5) ...[
-            _RoundButton(
-              icon: Icons.navigation_rounded,
-              tooltip: 'Kuzeye çevir',
-              donme: -_yon,
-              onTap: _kuzey,
-            ),
+        child: HaritaUstu(
+          child: Column(children: [
+            _RoundButton(icon: Icons.view_in_ar_rounded, tooltip: _ucb ? 'Düz görünüm' : '3B görünüm', secili: _ucb, onTap: _hazir ? _ucbDegistir : null),
             const SizedBox(height: 10),
-          ],
-          _RoundButton(icon: Icons.groups_rounded, tooltip: 'Herkesi göster', onTap: d == null ? null : () => _fitAll(d)),
-          const SizedBox(height: 10),
-          _RoundButton(
-            icon: Icons.my_location_rounded,
-            tooltip: 'Beni göster',
-            onTap: d?.me?.location == null ? null : () => _focus(d!.me!),
-          ),
-          const SizedBox(height: 14),
-          const SosButton(),
-        ]),
+            if (_yon.abs() > 0.5) ...[
+              _RoundButton(
+                icon: Icons.navigation_rounded,
+                tooltip: 'Kuzeye çevir',
+                donme: -_yon,
+                onTap: _kuzey,
+              ),
+              const SizedBox(height: 10),
+            ],
+            _RoundButton(icon: Icons.groups_rounded, tooltip: 'Herkesi göster', onTap: d == null ? null : () => _fitAll(d)),
+            const SizedBox(height: 10),
+            _RoundButton(
+              icon: Icons.my_location_rounded,
+              tooltip: 'Beni göster',
+              onTap: d?.me?.location == null ? null : () => _focus(d!.me!),
+            ),
+            const SizedBox(height: 14),
+            const SosButton(),
+          ]),
+        ),
       ),
 
       // Üye listesi
@@ -207,59 +212,69 @@ class _MapTabState extends State<MapTab> {
         initialChildSize: 0.28,
         minChildSize: 0.14,
         maxChildSize: 0.75,
-        builder: (context, scroll) => Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            boxShadow: [BoxShadow(color: Color(0x22000000), blurRadius: 16)],
-          ),
-          child: ListView(
-            controller: scroll,
-            padding: const EdgeInsets.only(bottom: 24),
-            children: [
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.symmetric(vertical: 10),
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(color: Renk.cizgi, borderRadius: BorderRadius.circular(2)),
+        builder: (context, scroll) => HaritaUstu(
+          child: Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              boxShadow: [BoxShadow(color: Color(0x22000000), blurRadius: 16)],
+            ),
+            child: ListView(
+              controller: scroll,
+              padding: const EdgeInsets.only(bottom: 24),
+              children: [
+                Center(
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(vertical: 10),
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(color: Renk.cizgi, borderRadius: BorderRadius.circular(2)),
+                  ),
                 ),
-              ),
-              if (d == null)
-                const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
-              else ...[
-                for (final m in d.members)
-                  ListTile(
-                    leading: MemberAvatar(name: m.name, color: m.avatarColor, stale: m.location == null || isStale(m.location!.recordedAt), sos: m.sosId != null),
-                    title: Text(m.isMe ? '${m.name} (sen)' : m.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(memberStatus(m)),
-                    trailing: m.batteryLevel != null ? BatteryBadge(level: m.batteryLevel!, charging: m.batteryCharging) : null,
-                    onTap: () {
-                      _focus(m);
-                      _openMember(context, m);
-                    },
-                  ),
-                if (d.members.length == 1)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                    child: OutlinedButton.icon(
-                      onPressed: () => showInviteSheet(context, d),
-                      icon: const Icon(Icons.person_add_alt_1_rounded),
-                      label: const Text('Aileni davet et'),
+                if (d == null)
+                  const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+                else ...[
+                  for (final m in d.members)
+                    ListTile(
+                      leading: MemberAvatar(name: m.name, color: m.avatarColor, stale: m.location == null || isStale(m.location!.recordedAt), sos: m.sosId != null),
+                      title: Text(m.isMe ? '${m.name} (sen)' : m.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(memberStatus(m)),
+                      trailing: m.batteryLevel != null ? BatteryBadge(level: m.batteryLevel!, charging: m.batteryCharging) : null,
+                      onTap: () {
+                        _focus(m);
+                        _openMember(context, m);
+                      },
                     ),
-                  ),
+                  if (d.members.length == 1)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: OutlinedButton.icon(
+                        onPressed: () => showInviteSheet(context, d),
+                        icon: const Icon(Icons.person_add_alt_1_rounded),
+                        label: const Text('Aileni davet et'),
+                      ),
+                    ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
     ]);
   }
 
-  void _openMember(BuildContext context, Member m) {
+  /// Aynı dokunuş hem listeye hem alttaki işarete ulaşsa da üye sayfası bir kez açılır
+  bool _uyeAciliyor = false;
+
+  Future<void> _openMember(BuildContext context, Member m) async {
     final d = context.read<AppState>().detail;
-    if (d == null) return;
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberScreen(circleId: d.id, memberId: m.id)));
+    if (d == null || _uyeAciliyor) return;
+    _uyeAciliyor = true;
+    try {
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberScreen(circleId: d.id, memberId: m.id)));
+    } finally {
+      _uyeAciliyor = false;
+    }
   }
 }
 

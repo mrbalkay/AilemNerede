@@ -39,23 +39,34 @@ class _MemberScreenState extends State<MemberScreen> {
 
   String get _dayStr => DateFormat('yyyy-MM-dd').format(_day);
 
+  // Gün hızlı değiştirilirse yalnızca son isteğin yanıtı gösterilir
+  int _istek = 0;
+
   Future<void> _load() async {
+    final no = ++_istek;
     setState(() {
       _loading = true;
       _error = null;
     });
+    List<HistoryPoint> points = [];
+    List<FeedEvent> events = [];
+    String? error;
     try {
       final r = await context.read<AppState>().api.get('/circles/${widget.circleId}/members/${widget.memberId}/history?date=$_dayStr');
-      _points = (r['points'] as List).map((p) => HistoryPoint.fromJson(p as Map<String, dynamic>)).toList();
-      _events = (r['events'] as List).map((e) => FeedEvent.fromJson(e as Map<String, dynamic>)).toList();
-      WidgetsBinding.instance.addPostFrameCallback((_) => _rotayiGoster());
+      points = (r['points'] as List).map((p) => HistoryPoint.fromJson(p as Map<String, dynamic>)).toList();
+      events = (r['events'] as List).map((e) => FeedEvent.fromJson(e as Map<String, dynamic>)).toList();
     } catch (e) {
-      _error = e.toString();
-      _points = [];
-      _events = [];
-    } finally {
-      if (mounted) setState(() => _loading = false);
+      error = e.toString();
     }
+    if (!mounted || no != _istek) return;
+    setState(() {
+      _points = points;
+      _events = events;
+      _error = error;
+      _loading = false;
+    });
+    // Yüklenemediyse de haritada önceki günün rotası kalmaz
+    _rotayiGoster();
   }
 
   Future<void> _stilHazir() async {
@@ -63,7 +74,8 @@ class _MemberScreenState extends State<MemberScreen> {
     if (c == null) return;
     await HaritaKatmani.rotaEkle(c, _points);
     _hazir = true;
-    _fit();
+    // Stil yüklenirken gün değiştiyse son rota verilir
+    await _rotayiGoster();
   }
 
   /// Yeni günün rotası haritaya verilir (harita hazır değilse hazır olunca verilir)

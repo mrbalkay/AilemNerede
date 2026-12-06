@@ -10,17 +10,31 @@ import '../config.dart';
 abstract final class HaritaStili {
   static Future<String>? _bekleyen;
 
+  /// Testler sahte istemci verir
+  @visibleForTesting
+  static http.Client Function() istemci = http.Client.new;
+
+  @visibleForTesting
+  static void sifirla() {
+    _bekleyen = null;
+    istemci = http.Client.new;
+  }
+
+  /// Açık bir harita bu değeri bir kez alır (TemelHarita); indirilemediyse sonraki harita yeniden dener.
   static Future<String> yukle() => _bekleyen ??= _indir();
 
   static Future<String> _indir() async {
+    final c = istemci();
     try {
-      final r = await http.get(Uri.parse(AppConfig.mapStyleUrl)).timeout(const Duration(seconds: 10));
+      final r = await c.get(Uri.parse(AppConfig.mapStyleUrl)).timeout(const Duration(seconds: 10));
       if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
       return jsonEncode(stiliUyarla(jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>));
     } catch (e) {
       debugPrint('Harita stili uyarlanamadı, olduğu gibi kullanılıyor: $e');
       _bekleyen = null; // sonraki harita yeniden dener
       return AppConfig.mapStyleUrl;
+    } finally {
+      c.close();
     }
   }
 }

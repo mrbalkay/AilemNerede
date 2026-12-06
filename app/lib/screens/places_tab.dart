@@ -103,6 +103,7 @@ class _PlaceEditScreenState extends State<PlaceEditScreen> {
   Future<void> _stilHazir() async {
     final c = _c;
     if (c == null) return;
+    HaritaKatmani.stilYuklendi(c);
     await HaritaKatmani.yerleriEkle(c, [_taslak], simgeler: false);
     _hazir = true;
     _alaniCiz(); // stil yüklenirken harita kaydırıldıysa

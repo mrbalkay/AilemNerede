@@ -46,6 +46,19 @@ void main() {
     });
   });
 
+  group('yayilimMetre', () {
+    test('boş ya da tek noktada sıfır', () {
+      expect(yayilimMetre(const []), 0);
+      expect(yayilimMetre(const [LatLng(41, 29)]), 0);
+    });
+    test('kapsayan alanın köşegeni (metre)', () {
+      // 0.001 derece enlem yaklaşık 111 m
+      expect(yayilimMetre(const [LatLng(41.0, 29.0), LatLng(41.001, 29.0)]), closeTo(111.2, 1));
+      final a = const LatLng(41.0, 29.0), b = const LatLng(41.01, 29.02);
+      expect(yayilimMetre([a, const LatLng(41.005, 29.01), b]), closeTo(_metre([29.0, 41.0], [29.02, 41.01]), 5));
+    });
+  });
+
   group('uyeIkonAdi', () {
     test('renk, eskime ve SOS durumu ikon adını belirler', () {
       final taze = DateTime.now().toUtc().toIso8601String();

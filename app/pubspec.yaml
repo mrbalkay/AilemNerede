@@ -53,6 +53,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   maplibre_gl: ^0.28.1
+  pointer_interceptor: ^0.10.1
 
 dev_dependencies:
   flutter_test:

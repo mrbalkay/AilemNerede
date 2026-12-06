@@ -48,6 +48,18 @@ LatLngBounds? sinirlar(List<LatLng> noktalar) {
   return LatLngBounds(southwest: LatLng(g, b), northeast: LatLng(k, d));
 }
 
+/// Noktaları kapsayan alanın köşegeni (metre). Küçükse sınırlara sığdırmak yerine
+/// merkeze sabit yakınlıkta bakılır: birbirine yakın iki üye haritayı aşırı büyütmez.
+double yayilimMetre(List<LatLng> noktalar) {
+  final s = sinirlar(noktalar);
+  if (s == null) return 0;
+  const r = 6371008.8;
+  final f1 = s.southwest.latitude * pi / 180, f2 = s.northeast.latitude * pi / 180;
+  final df = f2 - f1, dl = (s.northeast.longitude - s.southwest.longitude) * pi / 180;
+  final h = sin(df / 2) * sin(df / 2) + cos(f1) * cos(f2) * sin(dl / 2) * sin(dl / 2);
+  return 2 * r * asin(sqrt(h));
+}
+
 /// Üye işaretinin resim adı: aynı görünen üyeler aynı resmi paylaşır.
 String uyeIkonAdi(Member m) {
   final eski = m.location == null || isStale(m.location!.recordedAt);

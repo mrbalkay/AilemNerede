@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api/models.dart';
@@ -12,9 +13,17 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'harita_stili.dart';
 import 'harita_verisi.dart';
+import 'resim_kaydi.dart';
+
+/// Haritanın stilini veren işlev (testler sahtesini verir)
+@visibleForTesting
+Future<String> Function() haritaStiliYukleyici = varsayilanStilYukleyici;
+
+@visibleForTesting
+Future<String> varsayilanStilYukleyici() => HaritaStili.yukle();
 
 /// Uygulamadaki tüm haritaların ortak temeli: MapLibre vektör haritası (eğilebilir, 3B binalı).
-class TemelHarita extends StatelessWidget {
+class TemelHarita extends StatefulWidget {
   const TemelHarita({
     super.key,
     required this.baslangic,
@@ -43,34 +52,54 @@ class TemelHarita extends StatelessWidget {
   final double atifAltBosluk;
 
   @override
+  State<TemelHarita> createState() => _TemelHaritaState();
+}
+
+class _TemelHaritaState extends State<TemelHarita> {
+  // Stil bir kez alınır: yeniden çizimde stil değişirse harita baştan yüklenir, katmanlar ve resimler düşer
+  late final Future<String> _stil = haritaStiliYukleyici();
+
+  @override
   Widget build(BuildContext context) {
     return FutureBuilder<String>(
-      future: HaritaStili.yukle(),
+      future: _stil,
       builder: (context, stil) => Stack(children: [
         if (!stil.hasData)
           const ColoredBox(color: Renk.kagit, child: SizedBox.expand())
         else
           MapLibreMap(
             styleString: stil.data!,
-            initialCameraPosition: baslangic,
-            onMapCreated: onMapCreated,
-            onStyleLoadedCallback: onStyleLoaded,
+            initialCameraPosition: widget.baslangic,
+            onMapCreated: widget.onMapCreated,
+            onStyleLoadedCallback: widget.onStyleLoaded,
             trackCameraPosition: true,
-            onCameraMove: onCameraMove,
-            onCameraIdle: onCameraIdle,
+            onCameraMove: widget.onCameraMove,
+            onCameraIdle: widget.onCameraIdle,
             minMaxZoomPreference: const MinMaxZoomPreference(3, 19),
             compassEnabled: false,
             logoEnabled: false,
             // Atıf aşağıda uygulamanın kendi yazısıyla, her platformda aynı yerde görünür
             attributionEnabled: false,
-            tiltGesturesEnabled: egilebilir,
-            rotateGesturesEnabled: egilebilir,
-            gestureRecognizers: kaydirmaIcinde ? {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)} : null,
+            tiltGesturesEnabled: widget.egilebilir,
+            rotateGesturesEnabled: widget.egilebilir,
+            gestureRecognizers: widget.kaydirmaIcinde ? {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)} : null,
           ),
-        Positioned(left: 0, bottom: atifAltBosluk, child: const HaritaAtfi()),
+        Positioned(left: 0, bottom: widget.atifAltBosluk, child: const HaritaUstu(child: HaritaAtfi())),
       ]),
     );
   }
+}
+
+/// Haritanın üstündeki öğeler. Web'de harita bir HTML öğesidir ve Flutter'ın üstteki
+/// öğelerine gelen dokunuşları da alır (panel sürüklenirken harita kayar, düğmeye basınca
+/// alttaki işaret de açılır); bu sarmalayıcı o dokunuşları haritadan keser. Diğer platformlarda etkisizdir.
+class HaritaUstu extends StatelessWidget {
+  const HaritaUstu({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => kIsWeb ? PointerInterceptor(child: child) : child;
 }
 
 /// Harita verisi atfı (OpenStreetMap lisansı gereği her haritada görünür)
@@ -157,13 +186,16 @@ abstract final class HaritaKatmani {
     await c.setGeoJsonSource('yer-simge', yerNoktalari(yerler));
   }
 
-  static final _eklenenResimler = Expando<Set<String>>();
+  static final _kayitlar = Expando<ResimKaydi>();
 
-  static Set<String> _resimler(MapLibreMapController c) => _eklenenResimler[c] ??= <String>{};
+  static ResimKaydi _resimler(MapLibreMapController c) => _kayitlar[c] ??= ResimKaydi();
+
+  /// Stil (yeniden) yüklendi: önceki resimler haritadan düştü. Katmanlar eklenmeden önce çağrılır.
+  static void stilYuklendi(MapLibreMapController c) => _resimler(c).sifirla();
 
   static Future<void> _yerResimleri(MapLibreMapController c, List<Place> yerler) async {
     for (final ikon in yerler.map((y) => y.icon).toSet()) {
-      if (_resimler(c).add('yer-$ikon')) await c.addImage('yer-$ikon', await HaritaResmi.yer(ikon), false, 3);
+      await _resimler(c).ekle('yer-$ikon', () async => c.addImage('yer-$ikon', await HaritaResmi.yer(ikon), false, 3));
     }
   }
 
@@ -205,7 +237,7 @@ abstract final class HaritaKatmani {
   static Future<void> _uyeResimleri(MapLibreMapController c, List<Member> uyeler) async {
     for (final m in uyeler.where((m) => m.location != null)) {
       final ad = uyeIkonAdi(m);
-      if (_resimler(c).add(ad)) await c.addImage(ad, await HaritaResmi.uye(m), false, 3);
+      await _resimler(c).ekle(ad, () async => c.addImage(ad, await HaritaResmi.uye(m), false, 3));
     }
   }
 
@@ -240,7 +272,11 @@ abstract final class HaritaKatmani {
   static String _hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 }
 
-/// Kamerayı noktalara sığdırır; tek noktaya yakınlaştırır. Eğim ve yön korunur.
+/// Bu yayılımın altındaki noktalar tek nokta gibi gösterilir (sınırlara sığdırmak sokak düzeyini aşardı)
+const _yakinNoktalarMetre = 300.0;
+
+/// Kamerayı noktalara sığdırır; tek noktaya ya da birbirine çok yakın noktalara sabit yakınlıkla bakar.
+/// Eğim ve yön korunur.
 Future<void> noktalaraSigdir(
   MapLibreMapController c,
   List<LatLng> noktalar, {
@@ -249,8 +285,11 @@ Future<void> noktalaraSigdir(
 }) async {
   if (noktalar.isEmpty) return;
   final s = sinirlar(noktalar);
-  if (s == null) {
-    await c.animateCamera(CameraUpdate.newLatLngZoom(noktalar.first, tekNoktaYakinlik));
+  if (s == null || yayilimMetre(noktalar) < _yakinNoktalarMetre) {
+    final merkez = s == null
+        ? noktalar.first
+        : LatLng((s.southwest.latitude + s.northeast.latitude) / 2, (s.southwest.longitude + s.northeast.longitude) / 2);
+    await c.animateCamera(CameraUpdate.newLatLngZoom(merkez, tekNoktaYakinlik));
   } else {
     await c.animateCamera(CameraUpdate.newLatLngBounds(s, left: bosluk.left, top: bosluk.top, right: bosluk.right, bottom: bosluk.bottom));
   }

@@ -1,5 +1,10 @@
+import 'dart:convert';
+
+import 'package:ailemnerede/config.dart';
 import 'package:ailemnerede/map/harita_stili.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 Map<String, dynamic> _stil() => {
       'version': 8,
@@ -31,5 +36,32 @@ void main() {
     final b = (stiliUyarla(_stil())['layers'] as List).cast<Map<String, dynamic>>().last;
     expect(b['paint']['fill-extrusion-color'], '#E4EAE8');
     expect(b['paint']['fill-extrusion-opacity'], 0.92);
+  });
+
+  group('yukle', () {
+    tearDown(HaritaStili.sifirla);
+
+    test('indirilen stil uyarlanır ve oturum boyunca bir kez indirilir', () async {
+      var n = 0;
+      HaritaStili.istemci = () => MockClient((_) async {
+        n++;
+        return http.Response(jsonEncode(_stil()), 200);
+      });
+      final s = await HaritaStili.yukle();
+      await HaritaStili.yukle();
+      expect(n, 1);
+      expect(s, contains('name:tr'));
+    });
+
+    test('indirilemezse adres döner; sonraki harita yeniden dener', () async {
+      var n = 0;
+      HaritaStili.istemci = () => MockClient((_) async {
+        n++;
+        return http.Response('', 503);
+      });
+      expect(await HaritaStili.yukle(), AppConfig.mapStyleUrl);
+      expect(await HaritaStili.yukle(), AppConfig.mapStyleUrl);
+      expect(n, 2);
+    });
   });
 }
