@@ -9,10 +9,11 @@ use AilemNerede\Controllers\PremiumController as X;
 use AilemNerede\Controllers\SafetyController as S;
 use AilemNerede\Core\Response;
 use AilemNerede\Core\Router;
+use AilemNerede\Core\Surum;
 
 return static function (Router $r): void {
     // Genel
-    $r->add('GET', '/health', static fn () => new Response(['ok' => true, 'time' => gmdate('c')]), false);
+    $r->add('GET', '/health', static fn () => new Response(['ok' => true, 'version' => Surum::metin(), 'time' => gmdate('c')]), false);
 
     // Hesap
     $r->add('POST', '/auth/register', [A::class, 'register'], false);

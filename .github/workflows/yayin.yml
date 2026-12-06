@@ -40,12 +40,13 @@ jobs:
         if: env.VPS_HOST != ''
         working-directory: app
         run: |
-          export APP_VERSION="$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//') (${{ github.run_number }})"
+          echo "AN_SURUM=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//') (yayın ${{ github.run_number }})" >> "$GITHUB_ENV"
+          export APP_VERSION="$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//') (yayın ${{ github.run_number }})"
           ../.github/scripts/dart-defines.sh dart-defines.json
-          flutter build web --release --base-href /app/ --dart-define-from-file=dart-defines.json
+          flutter build web --release --base-href /app/ --build-number ${{ github.run_number }} --dart-define-from-file=dart-defines.json
       - name: public_html paketi
         if: env.VPS_HOST != ''
-        run: bash server/deploy/paketle.sh dist app/build/web
+        run: AN_COMMIT="$GITHUB_SHA" AN_DERLENDI="$(date -u '+%Y-%m-%d %H:%M UTC')" bash server/deploy/paketle.sh dist app/build/web
       - name: SSH
         if: env.VPS_HOST != ''
         env:

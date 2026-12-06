@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace AilemNerede\Admin;
 
+use AilemNerede\Core\Surum;
+
 /** Yönetim paneli düzeni. Sayfalar sunucuda üretilir; harici kaynak, satır içi betik veya stil yoktur. */
 final class View
 {
@@ -38,7 +40,7 @@ final class View
     {
         return '<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<meta name="robots" content="noindex, nofollow"><title>' . self::e($title) . ' · Yönetim · Ailem Nerede?</title>'
-            . '<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=2"><link rel="stylesheet" href="/assets/yonetim.css?v=2"></head>'
+            . '<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=2"><link rel="stylesheet" href="/assets/yonetim.css?v=3"></head>'
             . '<body class="' . $bodyClass . '">';
     }
 
@@ -58,7 +60,9 @@ final class View
             . '<span class="kim">' . self::e($admin['username'] ?? '') . '</span><button type="submit">Çıkış</button></form></header>'
             . '<main class="panel">';
         $body();
-        echo '</main></body></html>';
+        $surum = Surum::bilgi();
+        echo '</main><footer class="panel-surum">Sunucu sürümü ' . self::e(Surum::metin())
+            . ($surum['derlendi'] !== '' ? ' · derlendi ' . self::e($surum['derlendi']) : '') . '</footer></body></html>';
     }
 
     /** Oturumsuz tek kartlık sayfa (giriş, hata) */

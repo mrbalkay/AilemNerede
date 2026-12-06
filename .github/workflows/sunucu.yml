@@ -80,15 +80,21 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '3.50.2', channel: stable, cache: true }
+      - name: Sürüm
+        run: |
+          echo "AN_SURUM=$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//') (${{ github.run_number }})" >> "$GITHUB_ENV"
+          echo "AN_COMMIT=$GITHUB_SHA" >> "$GITHUB_ENV"
+          echo "AN_DERLENDI=$(date -u '+%Y-%m-%d %H:%M UTC')" >> "$GITHUB_ENV"
       - name: Web uygulaması
         working-directory: app
         run: |
-          export APP_VERSION="$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//') (${{ github.run_number }})"
+          export APP_VERSION="$AN_SURUM"
           ../.github/scripts/dart-defines.sh dart-defines.json
-          flutter build web --release --base-href /app/ --dart-define-from-file=dart-defines.json
+          flutter build web --release --base-href /app/ --build-number ${{ github.run_number }} --dart-define-from-file=dart-defines.json
       - name: Paket
         run: |
           bash server/deploy/paketle.sh dist/sunucu app/build/web
+          grep -F "'surum' => '$AN_SURUM'" dist/sunucu/public_html/config/surum.php
           test -f dist/sunucu/public_html/setup.php
           test -f dist/sunucu/public_html/app/index.html
           test ! -e dist/sunucu/public_html/config/config.php
@@ -144,9 +150,12 @@ jobs:
         run: |
           test -f dist/sunucu/public_html/index.php
           (cd dist/sunucu && zip -qr ../public_html.zip public_html)
+          SURUM="$(sed -n "s/.*'surum' => '\([^']*\)'.*/\1/p" dist/sunucu/public_html/config/surum.php)"
+          DERLENDI="$(sed -n "s/.*'derlendi' => '\([^']*\)'.*/\1/p" dist/sunucu/public_html/config/surum.php)"
+          test -n "$SURUM"
           {
             echo "$GITHUB_SHA-$GITHUB_RUN_NUMBER"
-            echo "Derlendi: $(date -u '+%Y-%m-%d %H:%M UTC') · çalıştırma ${{ github.run_number }}"
+            echo "Sürüm: $SURUM · ${GITHUB_SHA:0:7} · derlendi $DERLENDI"
             if [ -n "$MESAJ" ]; then printf 'Commit: %s\n' "$(printf '%s' "$MESAJ" | head -1)"; fi
           } > dist/SURUM.txt
           cat dist/SURUM.txt

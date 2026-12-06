@@ -96,6 +96,10 @@
 .panel { max-width: 76rem; margin: 0 auto; padding: 1.5rem clamp(1rem, 3vw, 2rem) 4rem; }
 .panel h1 { font-family: var(--font-baslik); font-size: 1.9rem; margin: .5rem 0 1rem; }
 .panel h2 { font-family: var(--font-baslik); font-size: 1.2rem; margin: 2rem 0 .75rem; }
+.panel-surum {
+  max-width: 76rem; margin: 0 auto; padding: 1rem clamp(1rem, 3vw, 2rem) 2rem;
+  border-top: 1px solid var(--cizgi); color: var(--gri); font-size: .85rem; font-variant-numeric: tabular-nums;
+}
 
 .kaydir { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .kaydir > .tablo { min-width: 40rem; }

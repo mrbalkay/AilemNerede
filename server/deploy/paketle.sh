@@ -4,6 +4,7 @@
 # HEDEF/public_html/ içine: public/* (kök), src/ config/ database/ cron/ deploy/
 # WEB_DERLEME verilirse (ör. app/build/web) HEDEF/public_html/app/ olarak eklenir.
 # config/config.php, config/kurulum-*.php, config/firebase-*.php ve tests/ pakete girmez.
+# AN_SURUM (ör. "1.0.0 (22)"), AN_COMMIT, AN_DERLENDI verilirse config/surum.php yazılır.
 set -euo pipefail
 HEDEF="${1:?Kullanım: paketle.sh HEDEF [WEB_DERLEME]}"
 WEB="${2:-}"
@@ -18,6 +19,12 @@ for d in src config database cron deploy; do
 done
 rm -f "$OUT/config/config.php" "$OUT"/config/kurulum-*.php "$OUT"/config/firebase-*.php "$OUT"/config/*.json
 rm -rf "$OUT/app"
+# Sürüm bilgisi (CI verir): /api/v1/health ve yönetim paneli gösterir
+if [ -n "${AN_SURUM:-}" ]; then
+  temiz() { printf '%s' "$1" | tr -cd 'A-Za-z0-9 .:()+_-'; }
+  printf "<?php\nreturn ['surum' => '%s', 'commit' => '%s', 'derlendi' => '%s'];\n" \
+    "$(temiz "$AN_SURUM")" "$(temiz "${AN_COMMIT:-}")" "$(temiz "${AN_DERLENDI:-}")" > "$OUT/config/surum.php"
+fi
 if [ -n "$WEB" ]; then
   cp -a "$WEB" "$OUT/app"
 fi

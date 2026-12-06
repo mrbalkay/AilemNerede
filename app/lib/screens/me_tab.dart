@@ -106,6 +106,20 @@ class _MeTabState extends State<MeTab> {
           title: const Text('Çember kur veya koda katıl'),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CircleSetupScreen(standalone: true))),
         ),
+        const _Section('Yolculuklar'),
+        SwitchListTile(
+          secondary: const Icon(Icons.directions_car_rounded),
+          title: const Text('Yolculuk özetlerimi paylaş'),
+          subtitle: const Text('Araçla bir yere vardığında çemberine mesafe, süre ve en yüksek hız bildirilir. Kapatırsan yolculukların algılanmaz, saklananlar silinir.'),
+          value: app.tripSummaryConsent ?? false,
+          onChanged: (v) async {
+            try {
+              await app.setTripSummaryConsent(v);
+            } catch (e) {
+              if (context.mounted) showError(context, e);
+            }
+          },
+        ),
         if (PushService.available) ...[
           const _Section('Bildirimler'),
           SwitchListTile(

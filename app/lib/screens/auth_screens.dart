@@ -132,6 +132,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _kvkk = false;
   bool _location = false;
   bool _push = false;
+  bool _trip = false;
 
   void _open(String path) => launchUrl(Uri.parse('${AppConfig.siteBase}$path'), mode: LaunchMode.externalApplication);
 
@@ -204,6 +205,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 'Konumumun, pil durumumun ve tanımlı yerlere varış/ayrılış bilgimin yalnızca katıldığım çemberlerin üyeleriyle paylaşılmasına açık rıza veriyorum. Paylaşımı istediğim an kapatabilirim.',
               ),
             ),
+            _Check(
+              value: _trip,
+              onChanged: (v) => setState(() => _trip = v),
+              child: const Text(
+                'İsteğe bağlı: Araçla yaptığım yolculukların özetinin (mesafe, süre, en yüksek hız) çemberlerimin üyelerine bildirilmesine açık rıza veriyorum.',
+              ),
+            ),
             if (PushService.available)
               _Check(
                 value: _push,
@@ -225,6 +233,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             minor: _minor,
                             guardian: _guardian,
                             pushAbroad: _push,
+                            tripSummary: _trip,
                           );
                       if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
                     }

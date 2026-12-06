@@ -132,7 +132,7 @@ function register_user(string $email, string $name = 'Deneme Kişi'): array
 @mkdir($WEB, 0777, true);
 file_put_contents("$WEB/index.html", '<!DOCTYPE html><html><head><script src="flutter_bootstrap.js" async></script></head><body></body></html>');
 exec('rm -rf ' . escapeshellarg($PKG));
-exec('bash ' . escapeshellarg("$ROOT/deploy/paketle.sh") . ' ' . escapeshellarg($PKG) . ' ' . escapeshellarg($WEB) . ' 2>&1', $out, $code);
+exec("AN_SURUM='1.2.3 (45)' AN_COMMIT=0123456789abcdef0123456789abcdef01234567 AN_DERLENDI='2026-12-06 18:00 UTC' bash " . escapeshellarg("$ROOT/deploy/paketle.sh") . ' ' . escapeshellarg($PKG) . ' ' . escapeshellarg($WEB) . ' 2>&1', $out, $code);
 if ($code !== 0 || !is_file("$PKG/public_html/index.php")) {
     echo "Paket üretilemedi:\n" . implode("\n", $out) . "\n";
     exit(1);
@@ -162,7 +162,7 @@ for ($i = 0; $i < 40; $i++) {
 $tests = [];
 
 $tests['ozel_klasorler_cikti_vermez'] = static function (): void {
-    foreach (['/src/bootstrap.php', '/src/Core/Db.php', '/src/Site/Pages/index.php', '/src/Site/Pages/kvkk.php', '/config/config.example.php', '/database/migrations/001_temel.php', '/database/migrate.php', '/cron/temizlik.php'] as $p) {
+    foreach (['/src/bootstrap.php', '/src/Core/Db.php', '/src/Site/Pages/index.php', '/src/Site/Pages/kvkk.php', '/config/config.example.php', '/config/surum.php', '/database/migrations/001_temel.php', '/database/migrate.php', '/cron/temizlik.php'] as $p) {
         [$s, $b] = http('GET', $p);
         check("$p içerik vermez", in_array($s, [403, 404], true) || trim($b) === '', [$s, substr($b, 0, 200)]);
     }
@@ -659,6 +659,7 @@ $tests['ozet_sayilar'] = static function (): void {
     [$s, $b] = http('GET', '/yonetim', null, [], $jar);
     check("Özet bugünkü yeni kayıt sayısını gösterir ($n, askıdaki dahil)", $s === 200 && str_contains($b, 'data-k="kayit-bugun">' . $n . '<'), [$s, $n, substr(strip_tags($b), 0, 300)]);
     check('Özette grafik var (satır içi SVG, erişilebilir başlık)', str_contains($b, '<svg') && str_contains($b, '<title>'), substr($b, 0, 100));
+    check('Panelde sunucu sürümü', str_contains($b, 'Sunucu sürümü 1.2.3 (45) · 0123456') && str_contains($b, '2026-12-06 18:00 UTC'), substr(strip_tags($b), -300));
 };
 
 $tests['kullanici_arama_turkce'] = static function (): void {
@@ -988,6 +989,7 @@ $tests['sayfalar_calisir'] = static function (): void {
     }
     [$s, $r] = api('GET', '/health');
     check('/api/v1/health çalışır', $s === 200 && ($r['ok'] ?? false) === true, $r);
+    check('/api/v1/health paketin sürümünü söyler', ($r['version'] ?? '') === '1.2.3 (45) · 0123456', $r);
     [$s, $b] = http('GET', '/app/olmayan/yol');
     check('/app derin bağlantı web uygulaması kabuğunu döndürür', $s === 200 && str_contains($b, 'flutter_bootstrap.js'), [$s, substr($b, 0, 200)]);
     [$s] = http('GET', '/yok-boyle-sayfa');

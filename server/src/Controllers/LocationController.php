@@ -205,6 +205,10 @@ final class LocationController
     /** @param list<array<string,mixed>> $points kronolojik sıralı */
     private static function evaluateTrips(int $uid, array $points): void
     {
+        // Yolculuk özeti ayrı, isteğe bağlı açık rızaya bağlıdır: rıza yoksa yolculuk izlenmez bile
+        if (!AuthController::hasConsent($uid, 'trip_summary')) {
+            return;
+        }
         $row = Db::one('SELECT state FROM trip_progress WHERE user_id = ? FOR UPDATE', [$uid]);
         $state = $row !== null ? json_decode((string) $row['state'], true) : null;
         [$state, $done] = Yolculuk::ilerlet(is_array($state) ? $state : null, $points);

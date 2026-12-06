@@ -68,6 +68,7 @@ $childEmail = "cocuk+$run@example.com";
 echo "Sağlık\n";
 [$s, $r] = call('GET', '/health');
 check('GET /health 200', $s === 200 && ($r['ok'] ?? false) === true, $r);
+check('Paketlenmemiş sunucunun sürümü "geliştirme"', ($r['version'] ?? '') === 'geliştirme', $r);
 [$s, $r] = call('GET', '/me');
 check('Jetonsuz istek 401', $s === 401, $r);
 
@@ -158,9 +159,11 @@ call('PUT', "/circles/$cid/sharing", ['enabled' => true], $B);
 check('Konum isteği (ping) 200', $s === 200, $r);
 
 echo "Sürüş özeti\n";
-[$s, $r] = call('POST', '/auth/register', ['name' => 'Murat', 'email' => "surucu+$run@example.com", 'password' => 'surucu-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true], 'device' => device()]);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Murat', 'email' => "surucu+$run@example.com", 'password' => 'surucu-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true], 'device' => device()]);
 $C = $r['token'] ?? '';
 $cId = $r['user']['id'] ?? 0;
+[$s, $r] = call('GET', '/me', null, $C);
+check('Kayıtta yolculuk özeti rızası', ($r['consents']['trip_summary'] ?? null) === true, $r['consents'] ?? $r);
 [$s, $r] = call('POST', '/circles/join', ['code' => $code], $C);
 check('Sürücü çembere katıldı', $s === 201, $r);
 $m1 = 1 / (111195.0 * cos(deg2rad(41.0)));                         // 1 m doğuya (derece boylam)
@@ -184,7 +187,7 @@ check('Özet bir kez gönderilir', count(array_keys(array_column($r['events'] ??
 check('Günlük geçmişte sürüş özeti', in_array('trip_completed', array_column($r['events'] ?? [], 'type')), $r['events'] ?? $r);
 [$s, $r] = call('GET', '/me/export', null, $C);
 check('Verilerimi indir: yolculuklar dahil', count($r['trips'] ?? []) === 1 && abs(($r['trips'][0]['distance_m'] ?? 0) - 9000) <= 5, $r['trips'] ?? $r);
-[$s, $r] = call('POST', '/auth/register', ['name' => 'Deniz', 'email' => "gizli+$run@example.com", 'password' => 'gizli-sifre-9', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true], 'device' => device()]);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Deniz', 'email' => "gizli+$run@example.com", 'password' => 'gizli-sifre-9', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true], 'device' => device()]);
 $D = $r['token'] ?? '';
 call('POST', '/circles/join', ['code' => $code], $D);
 [$s, $r] = call('PUT', "/circles/$cid/sharing", ['enabled' => false], $D);
@@ -197,6 +200,45 @@ check('Paylaşım kapalıyken sürüş özeti gönderilmez', $denizTrip === [], 
 [$s, $r] = call('GET', '/me/export', null, $D);
 check('Paylaşım kapalıyken yolculuk saklanmaz', $s === 200 && ($r['trips'] ?? null) === [], $r['trips'] ?? $r);
 call('DELETE', '/me', ['password' => 'gizli-sifre-9'], $D);
+
+// Yolculuk özeti ayrı, isteğe bağlı açık rızaya bağlı
+$dur = [['lat' => 41.0, 'lng' => 29.1 + 9010 * $m1, 'accuracy' => 10, 'speed' => 0, 'recorded_at' => iso(-300)]];
+$tripsOf = function (string $ad) use ($cid, $A): array {
+    [, $r] = call('GET', "/circles/$cid/events?limit=30", null, $A);
+    return array_values(array_filter($r['events'] ?? [], fn ($e) => $e['type'] === 'trip_completed' && ($e['data']['name'] ?? '') === $ad));
+};
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Ece', 'email' => "rizasiz+$run@example.com", 'password' => 'rizasiz-sifre-3', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true], 'device' => device()]);
+$E = $r['token'] ?? '';
+call('POST', '/circles/join', ['code' => $code], $E);
+[$s, $r] = call('GET', '/me', null, $E);
+check('Yanıtlanmamış yolculuk rızası null', array_key_exists('trip_summary', $r['consents'] ?? []) && $r['consents']['trip_summary'] === null, $r['consents'] ?? $r);
+call('POST', '/locations', ['points' => $surus], $E);
+call('POST', '/locations', ['points' => $dur], $E);
+check('Rıza yokken sürüş özeti gönderilmez', $tripsOf('Ece') === []);
+[$s, $r] = call('GET', '/me/export', null, $E);
+check('Rıza yokken yolculuk saklanmaz', $s === 200 && ($r['trips'] ?? null) === [], $r['trips'] ?? $r);
+[$s, $r] = call('PUT', '/me/consents', [], $E);
+check('Rıza güncellemesi boşsa 400', $s === 400, $r);
+call('DELETE', '/me', ['password' => 'rizasiz-sifre-3'], $E);
+
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Fikret', 'email' => "sonradan+$run@example.com", 'password' => 'sonradan-sifre-4', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true], 'device' => device()]);
+$F = $r['token'] ?? '';
+call('POST', '/circles/join', ['code' => $code], $F);
+[$s, $r] = call('PUT', '/me/consents', ['trip_summary' => true], $F);
+check('Yolculuk rızası sonradan verilir', $s === 200 && ($r['consents']['trip_summary'] ?? null) === true, $r);
+[$s, $r] = call('GET', '/me', null, $F);
+check('Rıza /me\'de görünür, bildirim rızası değişmez', ($r['consents']['trip_summary'] ?? null) === true && ($r['consents']['push_abroad'] ?? null) === false, $r['consents'] ?? $r);
+call('POST', '/locations', ['points' => $surus], $F);
+call('POST', '/locations', ['points' => $dur], $F);
+check('Rızadan sonra sürüş özeti gönderilir', count($tripsOf('Fikret')) === 1);
+[$s, $r] = call('PUT', '/me/consents', ['trip_summary' => false], $F);
+check('Yolculuk rızası geri alınır', $s === 200 && ($r['consents']['trip_summary'] ?? null) === false, $r);
+check('Rıza geri alınınca özetler akıştan silinir', $tripsOf('Fikret') === []);
+[$s, $r] = call('GET', '/me/export', null, $F);
+check('Rıza geri alınınca yolculuklar silinir', ($r['trips'] ?? null) === [], $r['trips'] ?? $r);
+$rizalar = array_values(array_filter($r['consents'] ?? [], fn ($c) => $c['type'] === 'trip_summary'));
+check('Rıza kayıtları güncel metin sürümüyle', count($rizalar) === 2 && $rizalar[0]['version'] === '2026-12-v2', $rizalar);
+call('DELETE', '/me', ['password' => 'sonradan-sifre-4'], $F);
 [$s, $r] = call('DELETE', '/me', ['password' => 'surucu-sifre-1'], $C);
 check('Sürücü hesabı silinir (yolculuklarıyla)', $s === 204, $r);
 

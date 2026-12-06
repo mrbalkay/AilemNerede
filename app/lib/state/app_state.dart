@@ -34,6 +34,9 @@ class AppState extends ChangeNotifier {
   Map<String, bool> features = {};
   bool premium = false;
   bool pushAbroadConsent = false;
+
+  /// Yolculuk özeti rızası; null: hiç sorulmamış (eski hesap), ana ekranda bir kez sorulur.
+  bool? tripSummaryConsent;
   bool permissionIntroDone = false;
   String? pendingJoinCode;
 
@@ -96,6 +99,7 @@ class AppState extends ChangeNotifier {
     required bool minor,
     required bool guardian,
     required bool pushAbroad,
+    required bool tripSummary,
   }) async {
     final r = await api.post('/auth/register', {
       'name': name,
@@ -107,6 +111,7 @@ class AppState extends ChangeNotifier {
         'location': true,
         if (minor) 'guardian': guardian,
         'push_abroad': pushAbroad,
+        'trip_summary': tripSummary,
       },
       'device': await _device(),
     });
@@ -124,6 +129,8 @@ class AppState extends ChangeNotifier {
     final r = await api.get('/me');
     user = User.fromJson(r['user'] as Map<String, dynamic>);
     pushAbroadConsent = (r['consents'] as Map?)?['push_abroad'] == true;
+    final trip = (r['consents'] as Map?)?['trip_summary'];
+    tripSummaryConsent = trip is bool ? trip : null;
     circles = (r['circles'] as List).map((c) => CircleSummary.fromJson(c as Map<String, dynamic>)).toList();
     await _loadFeatures();
     if (circles.isEmpty) {
@@ -269,6 +276,13 @@ class AppState extends ChangeNotifier {
     final uid = user?.id;
     await api.delete('/circles/$circleId/members/$uid');
     await reloadCircles();
+  }
+
+  /// Geri alınırsa sunucu saklanan yolculuk özetlerini siler.
+  Future<void> setTripSummaryConsent(bool granted) async {
+    await api.put('/me/consents', {'trip_summary': granted});
+    tripSummaryConsent = granted;
+    notifyListeners();
   }
 
   Future<void> setPushConsent(bool granted) async {

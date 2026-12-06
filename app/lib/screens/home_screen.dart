@@ -3,10 +3,12 @@ import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
 import '../theme.dart';
+import '../widgets/common.dart';
 import 'feed_tab.dart';
 import 'map_tab.dart';
 import 'me_tab.dart';
 import 'places_tab.dart';
+import 'yolculuk_rizasi.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -17,11 +19,27 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _tab = 0;
+  bool _yolculukSoruldu = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _yolculukRizasi());
+  }
+
+  /// Bu özellikten önce açılmış hesaplara yolculuk özeti rızası bir kez sorulur.
+  Future<void> _yolculukRizasi() async {
+    final app = context.read<AppState>();
+    if (_yolculukSoruldu || !mounted || app.user == null || app.tripSummaryConsent != null) return;
+    _yolculukSoruldu = true;
+    final karar = await yolculukRizasiSor(context);
+    if (karar == null || !mounted) return;
+    try {
+      await app.setTripSummaryConsent(karar);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
   }
 
   @override

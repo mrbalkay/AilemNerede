@@ -17,7 +17,7 @@ use AilemNerede\Services\Mailer;
 final class AuthController
 {
     /** Aydınlatma metni / rıza metni sürümü. Metin değişince artırın. */
-    public const CONSENT_VERSION = '2026-12-v1';
+    public const CONSENT_VERSION = '2026-12-v2';
 
     private const COLORS = ['#0E7C7B', '#F2724B', '#6C5CE7', '#E84393', '#00A8E8', '#F5A623', '#27AE60', '#8E44AD'];
 
@@ -53,7 +53,7 @@ final class AuthController
                 'avatar_color' => self::COLORS[random_int(0, count(self::COLORS) - 1)],
                 'age_group' => $ageGroup,
             ]);
-            foreach (['kvkk_notice', 'location', 'guardian', 'push_abroad'] as $type) {
+            foreach (['kvkk_notice', 'location', 'guardian', 'push_abroad', 'trip_summary'] as $type) {
                 if (array_key_exists($type, $consents)) {
                     Db::insert('consents', [
                         'user_id' => $userId,
@@ -165,7 +165,11 @@ final class AuthController
         $u = self::loadUser(Auth::id());
         return new Response([
             'user' => self::userOut($u),
-            'consents' => ['push_abroad' => self::hasConsent(Auth::id(), 'push_abroad')],
+            'consents' => [
+                'push_abroad' => self::hasConsent(Auth::id(), 'push_abroad'),
+                // null: hiç sorulmamış (eski hesaplar); uygulama bir kez sorar
+                'trip_summary' => self::consentState(Auth::id(), 'trip_summary'),
+            ],
             'circles' => array_map(static fn ($c) => [
                 'id' => (int) $c['id'],
                 'name' => $c['name'],
@@ -242,28 +246,57 @@ final class AuthController
     }
 
     /**
-     * Rıza güncelleme. push_abroad: bildirimlerin Firebase (Google, ABD) üzerinden iletilmesi için
-     * yurt dışına aktarım rızası (KVKK m.9). Geri alınırsa tüm cihaz bildirim jetonları silinir.
+     * İsteğe bağlı rızaların güncellenmesi; istekte en az biri bulunmalıdır.
+     * push_abroad: bildirimlerin Firebase (Google, ABD) üzerinden iletilmesi için yurt dışına aktarım
+     * rızası (KVKK m.9). Geri alınırsa tüm cihaz bildirim jetonları silinir.
+     * trip_summary: biten yolculukların özetinin (mesafe, süre, hız) çemberlerle paylaşılması. Geri
+     * alınırsa saklanan yolculuklar, yarım yolculuk durumu ve akıştaki özetler silinir.
      */
     public static function updateConsents(Request $req): Response
     {
         $uid = Auth::id();
         $b = $req->body;
-        if (!array_key_exists('push_abroad', $b)) {
-            throw HttpException::badRequest("'push_abroad' alanı zorunludur.");
+        $types = array_values(array_filter(['push_abroad', 'trip_summary'], static fn ($t) => array_key_exists($t, $b)));
+        if ($types === []) {
+            throw HttpException::badRequest("'push_abroad' ya da 'trip_summary' alanı zorunludur.");
         }
-        $granted = V::bool($b, 'push_abroad');
-        Db::insert('consents', [
-            'user_id' => $uid,
-            'type' => 'push_abroad',
-            'version' => self::CONSENT_VERSION,
-            'granted' => $granted ? 1 : 0,
-            'ip' => $req->ip,
-        ]);
-        if (!$granted) {
-            Db::run('UPDATE devices SET push_token = NULL WHERE user_id = ?', [$uid]);
+        $out = [];
+        foreach ($types as $type) {
+            $out[$type] = V::bool($b, $type);
         }
-        return new Response(['consents' => ['push_abroad' => $granted]]);
+        Db::transaction(static function () use ($uid, $out, $req): void {
+            foreach ($out as $type => $granted) {
+                Db::insert('consents', [
+                    'user_id' => $uid,
+                    'type' => $type,
+                    'version' => self::CONSENT_VERSION,
+                    'granted' => $granted ? 1 : 0,
+                    'ip' => $req->ip,
+                ]);
+            }
+            if (($out['push_abroad'] ?? true) === false) {
+                Db::run('UPDATE devices SET push_token = NULL WHERE user_id = ?', [$uid]);
+            }
+            if (($out['trip_summary'] ?? true) === false) {
+                Db::run('DELETE FROM trips WHERE user_id = ?', [$uid]);
+                Db::run('DELETE FROM trip_progress WHERE user_id = ?', [$uid]);
+                Db::run("DELETE FROM events WHERE actor_id = ? AND type = 'trip_completed'", [$uid]);
+            }
+        });
+        return new Response(['consents' => [
+            'push_abroad' => array_key_exists('push_abroad', $out) ? $out['push_abroad'] : self::hasConsent($uid, 'push_abroad'),
+            'trip_summary' => array_key_exists('trip_summary', $out) ? $out['trip_summary'] : self::consentState($uid, 'trip_summary'),
+        ]]);
+    }
+
+    /** Son kararı: true/false, hiç sorulmamışsa null */
+    public static function consentState(int $userId, string $type): ?bool
+    {
+        $v = Db::value(
+            'SELECT granted FROM consents WHERE user_id = ? AND type = ? ORDER BY id DESC LIMIT 1',
+            [$userId, $type]
+        );
+        return $v === null ? null : (bool) $v;
     }
 
     public static function hasConsent(int $userId, string $type): bool

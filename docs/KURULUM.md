@@ -32,6 +32,8 @@ Hestia > **DB** > Veritabanı ekle. Hestia ad ve kullanıcının başına hesap 
 
 **Windows'ta kolay güncelleme:** `araclar/guncelle.bat` dosyasını depo dışında kendi klasörüne (ör. `C:\...\PROJELER\AilemNerede`) kopyalayıp çift tıklayın. O klasöre kaynak kodu (`repo\`; git kuruluysa `git pull` ile, değilse zip olarak her seferinde yenilenir) ve son paketi (`vps\public_html\`) indirir; paket değişmediyse söyler. Paketi sunucuya yükledikten sonra her seferinde `php database/migrate.php` çalıştırın: yalnızca eksik veritabanı adımlarını uygular, gerek yoksa "Veritabanı güncel." der.
 
+Sunucuda hangi sürümün çalıştığını `https://alanadi/api/v1/health` adresi (`version` alanı) ve yönetim panelinin alt satırı gösterir; `vps\SURUM.txt` içindeki `Sürüm:` satırıyla karşılaştırabilirsiniz.
+
 Son paket yalnızca paketi etkileyen main güncellemelerinde yenilenir. GitHub değişkenlerini ya da secret'larını değiştirdiyseniz paketi yenilemek için: Actions → Sunucu (PHP + MySQL) → Run workflow (main).
 
 Sonraki güncellemeleri `VPS'e yayın` iş akışı da yükleyebilir (bölüm 4). Yayın, sunucudaki `config/config.php`, `config/kurulum-*.php` ve `config/firebase*` dosyalarına dokunmaz.
