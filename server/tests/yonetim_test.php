@@ -395,6 +395,38 @@ $tests['totp_rfc6238'] = static function (): void {
     check('otpauth adresi', ($p[4] ?? '') === 'otpauth://totp/Ailem%20Nerede%3F:ali?secret=ABC&issuer=Ailem%20Nerede%3F', $out);
 };
 
+$tests['kurulum_hata_yakalanir'] = static function (): void {
+    $kilit = kurulum_dosya('kurulum-kilidi.php');
+    $kilitVar = is_file($kilit) && rename($kilit, "$kilit.yedek");
+    file_put_contents(kurulum_dosya('kurulum-anahtari.php'), "<?php throw new RuntimeException('deneme-hatasi');");
+    [$s, $b] = http('GET', '/setup.php');
+    check('Sihirbazdaki beklenmeyen hata anlaşılır sayfa olarak gösterilir', $s === 500 && str_contains($b, 'Sihirbaz çalıştırılamadı') && str_contains($b, 'deneme-hatasi'), [$s, substr(strip_tags($b), 0, 300)]);
+    @unlink(kurulum_dosya('kurulum-anahtari.php'));
+    if ($kilitVar) {
+        rename("$kilit.yedek", $kilit);
+    }
+};
+
+$tests['kurulum_anahtar_root_sahiplik'] = static function (): void {
+    if (!function_exists('posix_getuid') || posix_getuid() !== 0) {
+        echo "    (root değil, atlandı)\n";
+        return;
+    }
+    $dir = dirname(kurulum_dosya('x'));
+    $kilit = kurulum_dosya('kurulum-kilidi.php');
+    $kilitVar = is_file($kilit) && rename($kilit, "$kilit.yedek");
+    chown($dir, 65534);
+    [$key] = kurulum_anahtar_uret();
+    clearstatcache();
+    $sahip = @fileowner(kurulum_dosya('kurulum-anahtari.php'));
+    check('Root ile üretilen anahtar dosyası site klasörünün sahibine devredilir', $key !== null && $sahip === 65534, [$key, $sahip]);
+    chown($dir, 0);
+    @unlink(kurulum_dosya('kurulum-anahtari.php'));
+    if ($kilitVar) {
+        rename("$kilit.yedek", $kilit);
+    }
+};
+
 $tests['kurulum_anahtarsiz_red'] = static function (): void {
     @unlink(kurulum_dosya('kurulum-anahtari.php'));
     @unlink(kurulum_dosya('kurulum-kilidi.php'));

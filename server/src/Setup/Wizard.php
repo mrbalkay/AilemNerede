@@ -55,6 +55,12 @@ final class Wizard
             $key .= self::KEY_ALPHABET[random_int(0, strlen(self::KEY_ALPHABET) - 1)];
         }
         self::writePhp(self::keyFile(), ['hash' => password_hash($key, PASSWORD_DEFAULT), 'expires' => time() + self::KEY_TTL]);
+        // Root ile çalıştırıldıysa dosyayı site sahibine ver: PHP-FPM o kullanıcıyla çalışır ve okuyabilmeli
+        if (function_exists('posix_getuid') && posix_getuid() === 0) {
+            $dir = dirname(self::keyFile());
+            @chown(self::keyFile(), (int) fileowner($dir));
+            @chgrp(self::keyFile(), (int) filegroup($dir));
+        }
         $url = rtrim((string) Config::get('app.base_url'), '/') . '/setup.php';
         echo "Kurulum anahtarı (2 saat geçerli):\n\n    $key\n\n";
         echo "Tarayıcıda $url adresini açın ve bu anahtarı girin.\n";
@@ -67,6 +73,26 @@ final class Wizard
     // -----------------------------------------------------------------------------------------
 
     public static function web(): void
+    {
+        try {
+            self::webSteps();
+        } catch (\Throwable $e) {
+            // Kurulum öncesi boş bir 500 yerine nedeni göster (kurulum anahtarı olmadan da görülür;
+            // ileti dosya yolu içerebilir, sır içermez)
+            error_log('Kurulum sihirbazı: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+            if (!headers_sent()) {
+                http_response_code(500);
+            }
+            self::render('Sihirbaz çalıştırılamadı', null, '<h1>Sihirbaz çalıştırılamadı</h1><p>Sunucu şu hatayı verdi:</p>'
+                . '<pre class="kod">' . self::e($e->getMessage()) . '</pre>'
+                . '<p>Sık nedenler:</p><ul class="liste">'
+                . '<li>Dosyalar ya da <code>php setup.php anahtar</code> komutu root ile çalıştırıldı. SSH ile: <code>chown -R ' . self::e(self::hestiaNames()[0]) . ':' . self::e(self::hestiaNames()[0]) . ' ' . self::e(AN_KOK) . '</code></li>'
+                . '<li>Paketin bir kısmı yüklenmedi (<code>src/</code>, <code>config/</code> klasörleri <code>setup.php</code> ile aynı yerde olmalı).</li>'
+                . '</ul><p><a class="dugme" href="setup.php">Yeniden dene</a></p>');
+        }
+    }
+
+    private static function webSteps(): void
     {
         header('Content-Type: text/html; charset=utf-8');
         header('Cache-Control: no-store');
@@ -761,6 +787,9 @@ final class Wizard
         $file = self::keyFile();
         if (!is_file($file)) {
             return null;
+        }
+        if (!is_readable($file)) {
+            throw new \RuntimeException('Kurulum anahtarı dosyası okunamıyor (' . $file . '). Anahtar büyük olasılıkla root ile üretildi; sitenin kullanıcısıyla yeniden üretin ya da dosyanın sahibini değiştirin.');
         }
         if (function_exists('opcache_invalidate')) {
             @opcache_invalidate($file, true);

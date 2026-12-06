@@ -13,6 +13,14 @@ if (PHP_SAPI === 'cli-server') {
     }
 }
 
+// PHP 8.1 öncesinde kod derlenmez; boş 500 yerine nedeni söyle
+if (PHP_VERSION_ID < 80100) {
+    http_response_code(500);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo 'Ailem Nerede? PHP 8.1 veya üstünü gerektirir; bu sitede PHP ' . PHP_VERSION . " çalışıyor.\nHestia > Web > alan adı > Düzenle > PHP sürümünü 8.1+ seçin.\n";
+    exit(1);
+}
+
 define('AN_WEB', __DIR__);
 // Düz yerleşimde (public_html) src bu klasörde, depo yerleşiminde bir üstte
 require __DIR__ . (is_dir(__DIR__ . '/src') ? '' : '/..') . '/src/bootstrap.php';
