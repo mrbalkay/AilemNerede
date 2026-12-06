@@ -71,8 +71,22 @@ final class Events
             'sharing_paused' => ["$who", 'Konum paylaşımını durdurdu.', 'alerts'],
             'sharing_resumed' => ["$who", 'Konum paylaşımını yeniden açtı.', 'alerts'],
             'crash_detected' => ["🚑 $who kaza geçirmiş olabilir", 'Hemen kontrol edin.', 'sos'],
+            'trip_completed' => ["🚗 $who", self::tripText($d), 'alerts'],
             default => [null, '', 'alerts'],
         };
+    }
+
+    /** "9,0 km yolu 10 dakikada tamamladı. En yüksek hız 90 km/sa." */
+    private static function tripText(array $d): string
+    {
+        $km = number_format(((int) ($d['distance_m'] ?? 0)) / 1000, 1, ',', '.');
+        $dk = max(1, (int) round(((int) ($d['duration_s'] ?? 0)) / 60));
+        $sure = $dk < 60 ? "$dk dakikada" : (intdiv($dk, 60) . ($dk % 60 === 0 ? ' saatte' : ' saat ' . ($dk % 60) . ' dakikada'));
+        $metin = "$km km yolu $sure tamamladı.";
+        if (isset($d['max_speed_kmh']) && $d['max_speed_kmh'] !== null) {
+            $metin .= ' En yüksek hız ' . (int) round((float) $d['max_speed_kmh']) . ' km/sa.';
+        }
+        return $metin;
     }
 
     /** @param array<string,mixed> $row @return array<string,mixed> */

@@ -41,6 +41,19 @@ void main() {
       });
       expect(e.display, 'Acil durum · Ayşe yardım istiyor');
     });
+
+    test('sürüş özeti: ad ve özet tek cümle', () {
+      final e = FeedEvent.fromJson({
+        'id': 1,
+        'circle_id': 2,
+        'type': 'trip_completed',
+        'title': '🚗 Murat',
+        'body': '9,0 km yolu 10 dakikada tamamladı. En yüksek hız 90 km/sa.',
+        'data': {'name': 'Murat', 'distance_m': 9000},
+        'created_at': '2026-12-05T08:00:00Z',
+      });
+      expect(e.display, 'Murat 9,0 km yolu 10 dakikada tamamladı. En yüksek hız 90 km/sa.');
+    });
   });
 
   group('timeAgo', () {

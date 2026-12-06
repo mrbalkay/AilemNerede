@@ -256,6 +256,8 @@ class FeedEvent {
         return '$name vardı: $place';
       case 'leave':
         return '$name ayrıldı: $place';
+      case 'trip_completed':
+        return '$name $body';
       default:
         return [title, body].where((s) => s != null && s.isNotEmpty).join(' · ');
     }

@@ -157,6 +157,49 @@ call('PUT', "/circles/$cid/sharing", ['enabled' => true], $B);
 [$s, $r] = call('POST', "/circles/$cid/members/$bId/ping", null, $A);
 check('Konum isteği (ping) 200', $s === 200, $r);
 
+echo "Sürüş özeti\n";
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Murat', 'email' => "surucu+$run@example.com", 'password' => 'surucu-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true], 'device' => device()]);
+$C = $r['token'] ?? '';
+$cId = $r['user']['id'] ?? 0;
+[$s, $r] = call('POST', '/circles/join', ['code' => $code], $C);
+check('Sürücü çembere katıldı', $s === 201, $r);
+$m1 = 1 / (111195.0 * cos(deg2rad(41.0)));                         // 1 m doğuya (derece boylam)
+$surus = [['lat' => 41.0, 'lng' => 29.1, 'accuracy' => 10, 'speed' => 0, 'recorded_at' => iso(-1530)]];
+for ($i = 1; $i <= 20; $i++) {
+    $surus[] = ['lat' => 41.0, 'lng' => 29.1 + 450 * $i * $m1, 'accuracy' => 10, 'speed' => $i === 7 ? 25.0 : 15.0, 'recorded_at' => iso(-1530 + 30 * $i)];
+}
+[$s, $r] = call('POST', '/locations', ['points' => $surus], $C);
+check('Sürüş noktaları yüklendi', $s === 200 && $r['accepted'] === 21, $r);
+[$s, $r] = call('GET', "/circles/$cid/events?limit=5", null, $A);
+check('Sürüş sürerken özet yok', !in_array('trip_completed', array_column($r['events'] ?? [], 'type')), $r);
+[$s, $r] = call('POST', '/locations', ['points' => [['lat' => 41.0, 'lng' => 29.1 + 9010 * $m1, 'accuracy' => 10, 'speed' => 0, 'recorded_at' => iso(-300)]]], $C);
+[$s, $r] = call('GET', "/circles/$cid/events?limit=5", null, $A);
+$trip = array_values(array_filter($r['events'] ?? [], fn ($e) => $e['type'] === 'trip_completed'))[0] ?? [];
+check('Durunca sürüş özeti akışta', ($trip['title'] ?? '') === '🚗 Murat' && ($trip['body'] ?? '') === '9,0 km yolu 10 dakikada tamamladı. En yüksek hız 90 km/sa.', $trip);
+check('Özet verisi: mesafe, hız, süre', abs(($trip['data']['distance_m'] ?? 0) - 9000) <= 5 && ($trip['data']['max_speed_kmh'] ?? 0) == 90 && ($trip['data']['duration_s'] ?? 0) === 600, $trip);
+[$s, $r] = call('POST', '/locations', ['points' => [['lat' => 41.0, 'lng' => 29.1 + 9012 * $m1, 'accuracy' => 10, 'speed' => 0, 'recorded_at' => iso(-60)]]], $C);
+[$s, $r] = call('GET', "/circles/$cid/events?limit=10", null, $A);
+check('Özet bir kez gönderilir', count(array_keys(array_column($r['events'] ?? [], 'type'), 'trip_completed')) === 1, array_column($r['events'] ?? [], 'type'));
+[$s, $r] = call('GET', "/circles/$cid/members/$cId/history", null, $A);
+check('Günlük geçmişte sürüş özeti', in_array('trip_completed', array_column($r['events'] ?? [], 'type')), $r['events'] ?? $r);
+[$s, $r] = call('GET', '/me/export', null, $C);
+check('Verilerimi indir: yolculuklar dahil', count($r['trips'] ?? []) === 1 && abs(($r['trips'][0]['distance_m'] ?? 0) - 9000) <= 5, $r['trips'] ?? $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Deniz', 'email' => "gizli+$run@example.com", 'password' => 'gizli-sifre-9', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true], 'device' => device()]);
+$D = $r['token'] ?? '';
+call('POST', '/circles/join', ['code' => $code], $D);
+[$s, $r] = call('PUT', "/circles/$cid/sharing", ['enabled' => false], $D);
+check('Paylaşımı kapalı sürücü', $s === 200 && $r['sharing_enabled'] === false, $r);
+call('POST', '/locations', ['points' => $surus], $D);
+call('POST', '/locations', ['points' => [['lat' => 41.0, 'lng' => 29.1 + 9010 * $m1, 'accuracy' => 10, 'speed' => 0, 'recorded_at' => iso(-300)]]], $D);
+[$s, $r] = call('GET', "/circles/$cid/events?limit=10", null, $A);
+$denizTrip = array_filter($r['events'] ?? [], fn ($e) => $e['type'] === 'trip_completed' && ($e['data']['name'] ?? '') === 'Deniz');
+check('Paylaşım kapalıyken sürüş özeti gönderilmez', $denizTrip === [], $r['events'] ?? $r);
+[$s, $r] = call('GET', '/me/export', null, $D);
+check('Paylaşım kapalıyken yolculuk saklanmaz', $s === 200 && ($r['trips'] ?? null) === [], $r['trips'] ?? $r);
+call('DELETE', '/me', ['password' => 'gizli-sifre-9'], $D);
+[$s, $r] = call('DELETE', '/me', ['password' => 'surucu-sifre-1'], $C);
+check('Sürücü hesabı silinir (yolculuklarıyla)', $s === 204, $r);
+
 echo "SOS\n";
 [$s, $r] = call('POST', '/sos', ['lat' => 41.03, 'lng' => 29.01, 'accuracy' => 8], $B);
 check('SOS gönderme 201', $s === 201 && ($r['sos']['status'] ?? '') === 'active', $r);

@@ -277,5 +277,6 @@ IconData eventIcon(String type) => switch (type) {
       'sharing_paused' => Icons.location_off_rounded,
       'sharing_resumed' => Icons.location_on_rounded,
       'crash_detected' => Icons.car_crash_rounded,
+      'trip_completed' => Icons.directions_car_rounded,
       _ => Icons.notifications_rounded,
     };

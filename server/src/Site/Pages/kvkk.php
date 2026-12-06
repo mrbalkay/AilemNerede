@@ -35,7 +35,7 @@ Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunma
   <table>
     <tr><th>Kategori</th><th>Veriler</th></tr>
     <tr><td>Kimlik ve iletişim</td><td>Ad (takma ad olabilir), e-posta adresi, 18 yaşından küçük olup olmadığınız bilgisi</td></tr>
-    <tr><td>Konum</td><td>Konum paylaşımı açıkken telefonunuzun GPS konumu, konumun doğruluğu, hız, yön, yükseklik ve kayıt zamanı; tanımladığınız yerler (ev, okul vb.) ve bu yerlere varış/ayrılış zamanları</td></tr>
+    <tr><td>Konum</td><td>Konum paylaşımı açıkken telefonunuzun GPS konumu, konumun doğruluğu, hız, yön, yükseklik ve kayıt zamanı; tanımladığınız yerler (ev, okul vb.) ve bu yerlere varış/ayrılış zamanları; bu konumlardan otomatik çıkarılan yolculuk özetleri (başlangıç ve bitiş yeri ve zamanı, mesafe, en yüksek ve ortalama hız)</td></tr>
     <tr><td>Cihaz</td><td>Pil seviyesi ve şarj durumu, cihaz platformu ve modeli, uygulama sürümü, uygulama kurulum kimliği, bildirim jetonu</td></tr>
     <tr><td>Güvenlik</td><td>SOS uyarıları ve isteğe bağlı SOS mesajı</td></tr>
     <tr><td>Kullanım istatistiği</td><td>Uygulamayı hangi günlerde kullandığınız (konum içermez); siteyi ziyaret ettiğinizde IP adresi saklanmadan, günlük değişen anahtarla alınmış geri çevrilemez ziyaret özeti, açılan sayfa, cihaz türü, tarayıcı ve işletim sistemi adı</td></tr>
@@ -45,7 +45,7 @@ Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunma
   <h2>3. İşleme amaçları ve hukuki sebepler</h2>
   <ul>
     <li><strong>Hesabınızı oluşturmak ve hizmeti sunmak:</strong> sözleşmenin kurulması ve ifası (KVKK m.5/2-c).</li>
-    <li><strong>Konumunuzu yalnızca kendi seçtiğiniz aile çemberi üyeleriyle paylaşmak, yer bildirimleri ve günlük geçmiş oluşturmak:</strong> açık rızanız (KVKK m.5/1). Paylaşımı uygulamadan dilediğiniz an kapatabilirsiniz.</li>
+    <li><strong>Konumunuzu yalnızca kendi seçtiğiniz aile çemberi üyeleriyle paylaşmak, yer bildirimleri, sürüş özeti bildirimleri ve günlük geçmiş oluşturmak:</strong> açık rızanız (KVKK m.5/1). Paylaşımı uygulamadan dilediğiniz an kapatabilirsiniz.</li>
     <li><strong>SOS uyarısını çemberinize iletmek:</strong> açık rızanız ve gerektiğinde fiili imkânsızlık hâlinde hayatın korunması (KVKK m.5/2-b).</li>
     <li><strong>Hizmetin güvenliğini sağlamak, kötüye kullanımı önlemek:</strong> meşru menfaat (KVKK m.5/2-f).</li>
     <li><strong>Yasal yükümlülükleri yerine getirmek ve yetkili makamların taleplerini karşılamak:</strong> kanunlarda açıkça öngörülmesi ve hukuki yükümlülük (KVKK m.5/2-a, ç).</li>
@@ -54,7 +54,7 @@ Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunma
 
   <h2>4. Verilerin kimlerle paylaşıldığı</h2>
   <ul>
-    <li><strong>Çember üyeleri:</strong> Konumunuz, pil durumunuz, bulunduğunuz yer ve günlük geçmişiniz yalnızca üye olduğunuz ve paylaşımı açık tuttuğunuz çemberlerin üyeleriyle paylaşılır.</li>
+    <li><strong>Çember üyeleri:</strong> Konumunuz, pil durumunuz, bulunduğunuz yer, günlük geçmişiniz ve biten yolculuklarınızın özeti (mesafe, süre, en yüksek hız) yalnızca üye olduğunuz ve paylaşımı açık tuttuğunuz çemberlerin üyeleriyle paylaşılır.</li>
     <li><strong>Ekibimiz:</strong> Konumun ve konum geçmişin yalnızca senin ve çemberindekilerin içindir. Yönetim panelimizde konum görüntüleme yoktur; ekibimiz konumuna bakmaz, konum verini işlemez, satmaz, reklam için kullanmaz. Konum geçmişin <?= $days ?> gün sonra kendiliğinden silinir. Yönetim panelinde yalnızca hesap bilgileri (ad, e-posta, kayıt tarihi), rıza kayıtları, cihaz bilgileri ve çember üyelikleri görülebilir; bu erişim kayıt altına alınır.</li>
     <li><strong>Barındırma:</strong> Tüm veriler Türkiye'deki kendi sunucumuzda saklanır.</li>
     <li><strong>Bildirim hizmeti (yurt dışı aktarım):</strong> Telefonunuza bildirim gönderebilmek için bildirim başlığı ve metni (ör. "📍 Okul, Can vardı.") ile cihazınızın bildirim jetonu Google LLC'nin Firebase Cloud Messaging hizmeti üzerinden (ABD) ve iPhone'larda Apple Push Notification hizmeti üzerinden iletilir. Bu aktarım yalnızca ayrıca verdiğiniz açık rızaya dayanır (KVKK m.9). Rıza vermezseniz bildirimleri yalnızca uygulama açıkken görürsünüz; rızanızı ayarlardan istediğiniz an geri alabilirsiniz.</li>
@@ -67,8 +67,8 @@ Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunma
 
   <h2>6. Saklama süreleri</h2>
   <ul>
-    <li>Konum geçmişi: <?= $days ?> gün</li>
-    <li>Çember akışı (varış/ayrılış, SOS kayıtları): <?= $eventDays ?> gün</li>
+    <li>Konum geçmişi ve yolculuk özetleri: <?= $days ?> gün</li>
+    <li>Çember akışı (varış/ayrılış, sürüş özeti bildirimleri, SOS kayıtları): <?= $eventDays ?> gün</li>
     <li>Uygulama kullanım günleri ve site ziyaret istatistikleri: 400 gün</li>
     <li>Hesap bilgileri: hesabınızı silene kadar</li>
   </ul>

@@ -14,6 +14,7 @@ use AilemNerede\Core\V;
 use AilemNerede\Services\Circles;
 use AilemNerede\Services\Events;
 use AilemNerede\Services\Geo;
+use AilemNerede\Services\Yolculuk;
 
 final class LocationController
 {
@@ -120,6 +121,9 @@ final class LocationController
 
             // 4) Yer giriş/çıkış (sunucu tarafı geofence)
             self::evaluatePlaces($uid, $points);
+
+            // 5) Sürüş özeti: biten yolculuk çembere bildirilir
+            self::evaluateTrips($uid, $points);
         });
 
         return new Response([
@@ -195,6 +199,56 @@ final class LocationController
         }
     }
 
+    /** Biten yolculuğu bildirmek için en geç (sn): gecikmeli gelen eski noktalar bildirim üretmez, akışa yazılır */
+    public const TRIP_PUSH_MAX_AGE = 1800;
+
+    /** @param list<array<string,mixed>> $points kronolojik sıralı */
+    private static function evaluateTrips(int $uid, array $points): void
+    {
+        $row = Db::one('SELECT state FROM trip_progress WHERE user_id = ? FOR UPDATE', [$uid]);
+        $state = $row !== null ? json_decode((string) $row['state'], true) : null;
+        [$state, $done] = Yolculuk::ilerlet(is_array($state) ? $state : null, $points);
+        Db::run(
+            'INSERT INTO trip_progress (user_id, state) VALUES (?, ?) ON DUPLICATE KEY UPDATE state = VALUES(state)',
+            [$uid, json_encode($state)]
+        );
+        if ($done === []) {
+            return;
+        }
+        // Paylaşım hiçbir çemberde açık değilse özetin amacı yok: saklanmaz, bildirilmez
+        $circles = Circles::ofUser($uid, true);
+        if ($circles === []) {
+            return;
+        }
+        $name = (string) Auth::user()['name'];
+        foreach ($done as $t) {
+            $tripId = Db::insert('trips', [
+                'user_id' => $uid,
+                'started_at' => gmdate('Y-m-d H:i:s', $t['bas_ts']),
+                'ended_at' => gmdate('Y-m-d H:i:s', $t['bit_ts']),
+                'start_lat' => $t['bas_lat'],
+                'start_lng' => $t['bas_lng'],
+                'end_lat' => $t['bit_lat'],
+                'end_lng' => $t['bit_lng'],
+                'distance_m' => (int) $t['mesafe_m'],
+                'max_speed_kmh' => $t['en_hiz_kmh'],
+                'avg_speed_kmh' => $t['ort_kmh'],
+            ]);
+            // Bildirimde konum yok: yalnızca ad, mesafe, süre ve en yüksek hız
+            $data = [
+                'name' => $name,
+                'distance_m' => (int) $t['mesafe_m'],
+                'duration_s' => (int) $t['sure_s'],
+                'max_speed_kmh' => $t['en_hiz_kmh'],
+                'ended_at' => gmdate('Y-m-d\TH:i:s\Z', $t['bit_ts']),
+            ];
+            $fresh = $t['bit_ts'] >= time() - self::TRIP_PUSH_MAX_AGE;
+            foreach ($circles as $c) {
+                Events::emit((int) $c['id'], $uid, 'trip_completed', $data, null, $tripId, null, $fresh);
+            }
+        }
+    }
+
     /** @return list<int> */
     private static function alertRecipients(int $placeId, int $circleId, int $actorId, string $type): array
     {
@@ -248,7 +302,7 @@ final class LocationController
         $rows = Geo::thin($rows, 1500);
 
         $events = Db::all(
-            "SELECT * FROM events WHERE circle_id = ? AND actor_id = ? AND type IN ('arrive','leave','sos','battery_low')
+            "SELECT * FROM events WHERE circle_id = ? AND actor_id = ? AND type IN ('arrive','leave','sos','battery_low','trip_completed')
                AND created_at >= ? AND created_at < ? ORDER BY id",
             [$cid, $target, $from, $to]
         );

@@ -21,6 +21,8 @@ $eventsDays = (int) Config::get('retention.events_days', 90);
 
 $steps = [
     'konum geçmişi' => ['DELETE FROM locations WHERE recorded_at < UTC_TIMESTAMP() - INTERVAL ? DAY LIMIT 50000', [$historyDays]],
+    'yolculuklar (konum geçmişiyle aynı süre)' => ['DELETE FROM trips WHERE started_at < UTC_TIMESTAMP() - INTERVAL ? DAY LIMIT 50000', [$historyDays]],
+    'süren yolculuk durumu (2 gün hareketsiz)' => ['DELETE FROM trip_progress WHERE updated_at < UTC_TIMESTAMP() - INTERVAL 2 DAY', []],
     'çember akışı' => ['DELETE FROM events WHERE created_at < UTC_TIMESTAMP() - INTERVAL ? DAY LIMIT 50000', [$eventsDays]],
     'kapanmış SOS' => ["DELETE FROM sos_alerts WHERE status <> 'active' AND created_at < UTC_TIMESTAMP() - INTERVAL ? DAY", [$eventsDays]],
     'eski aktif SOS (48 saat)' => ["UPDATE sos_alerts SET status = 'resolved', resolved_at = UTC_TIMESTAMP() WHERE status = 'active' AND created_at < UTC_TIMESTAMP() - INTERVAL 48 HOUR", []],
