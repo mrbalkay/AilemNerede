@@ -127,12 +127,13 @@ jobs:
           echo "Yayımlanan: $ESKI  Bu çalıştırma: $GITHUB_SHA"
           if ! gh api "repos/$R/compare/$ESKI...$GITHUB_SHA" > cmp.json 2> /dev/null; then yayinla true 'Yayımlanan commit karşılaştırılamadı.'; fi
           DURUM="$(jq -r .status cmp.json)"
-          if [ "$DURUM" = behind ] || [ "$DURUM" = diverged ]; then yayinla false "Daha yeni bir paket zaten yayımlanmış ($DURUM)."; fi
+          # behind: bu çalıştırma geç kaldı. diverged: main yeniden yazılmış, yayımlanan commit artık dalda değil.
+          if [ "$DURUM" = behind ]; then yayinla false 'Daha yeni bir paket zaten yayımlanmış.'; fi
           if [ "$OLAY" = workflow_dispatch ]; then yayinla true 'Elle başlatıldı: zorla yenileniyor.'; fi
           if [ "$DURUM" = identical ]; then yayinla false 'Bu commit zaten yayımlanmış.'; fi
           if [ "$(jq '.files | length' cmp.json)" -ge 300 ]; then yayinla true 'Çok sayıda değişiklik.'; fi
-          if jq -r '.files[].filename' cmp.json | grep -qE '^(server/|app/|\.github/scripts/)'; then yayinla true 'Paketi etkileyen değişiklik var.'; fi
-          yayinla false 'Paketi etkileyen değişiklik yok (yalnızca araçlar ya da iş akışı).'
+          if jq -r '.files[].filename' cmp.json | grep -qE '^(server/|app/|\.github/scripts/|\.github/workflows/sunucu\.yml$)'; then yayinla true 'Paketi etkileyen değişiklik var.'; fi
+          yayinla false 'Paketi etkileyen değişiklik yok.'
       - uses: actions/download-artifact@v4
         if: steps.karar.outputs.yayinla == 'true'
         with: { name: sunucu-paketi, path: dist/sunucu }
@@ -259,3 +260,5 @@ jobs:
             Stop-Process -Id $sunucu.Id -ErrorAction SilentlyContinue
           }
           Write-Host 'Tüm güncelleyici denemeleri geçti.'
+          # Son deneme bilerek 1 ile çıkar; çalıştırıcının eklediği "exit $LASTEXITCODE" adımı düşürmesin
+          exit 0
