@@ -97,6 +97,7 @@ jobs:
     env:
       APP_VERSION: ${{ needs.denetim.outputs.surum }} (${{ github.run_number }})
       IOS_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+      APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -122,6 +123,17 @@ jobs:
         with:
           name: ios
           path: app/build/ios/ipa/*.ipa
+      - name: IPA yolu
+        if: env.IOS_CERTIFICATE_P12_BASE64 != '' && env.APP_STORE_CONNECT_API_KEY != ''
+        run: echo "IPA_PATH=$(ls "$GITHUB_WORKSPACE"/app/build/ios/ipa/*.ipa | head -1)" >> "$GITHUB_ENV"
+      - name: TestFlight'a gönder
+        if: env.IOS_CERTIFICATE_P12_BASE64 != '' && env.APP_STORE_CONNECT_API_KEY != ''
+        uses: apple-actions/upload-testflight-build@v3
+        with:
+          app-path: ${{ env.IPA_PATH }}
+          issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          api-key-id: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          api-private-key: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
 
   web:
     name: Web (/app/)

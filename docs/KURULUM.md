@@ -124,6 +124,7 @@ Depo > Settings > Secrets and variables > Actions.
 | `VPS_PORT`, `VPS_KNOWN_HOSTS` | İsteğe bağlı. `VPS_KNOWN_HOSTS` için: `ssh-keyscan alanadi` çıktısı |
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | Android sürüm imzası |
 | `IOS_CERTIFICATE_P12_BASE64`, `IOS_CERTIFICATE_PASSWORD`, `IOS_PROVISION_PROFILE_BASE64`, `IOS_TEAM_ID` | iOS imzalı IPA |
+| `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_API_KEY` | TestFlight'a otomatik gönderim |
 | `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_ANDROID_APP_ID`, `FIREBASE_IOS_APP_ID` | Bildirimler |
 
 Bir secret tanımlı değilse ilgili adım atlanır, derleme yine çalışır: Android debug anahtarıyla imzalanır, iOS imzasız derlenir, bildirimler yalnızca uygulama açıkken gelir, yayın atlanır.
@@ -178,7 +179,18 @@ Apple Developer hesabı gerekir (yıllık ücretli).
    ```
    `IOS_CERTIFICATE_PASSWORD` (p12 şifresi), `IOS_TEAM_ID` (10 karakter).
 
-İmzalı IPA, Actions çalıştırmasının `ios` artifact'ında olur. App Store Connect'e Transporter uygulamasıyla yükleyebilirsiniz.
+İmzalı IPA, Actions çalıştırmasının `ios` artifact'ında olur.
+
+### TestFlight'a otomatik gönderim
+
+1. App Store Connect > Uygulamalar > **+** > Yeni uygulama: paket kimliği `net.balkay.ailemnerede`.
+2. App Store Connect > Kullanıcılar ve Erişim > Entegrasyonlar > **App Store Connect API** > anahtar oluşturun (rol: App Manager). `.p8` dosyası yalnızca bir kez indirilebilir.
+3. Secrets:
+   - `APP_STORE_CONNECT_ISSUER_ID`: sayfanın üstündeki Issuer ID
+   - `APP_STORE_CONNECT_KEY_ID`: anahtarın Key ID değeri
+   - `APP_STORE_CONNECT_API_KEY`: `.p8` dosyasının içeriği (BEGIN/END satırlarıyla birlikte)
+
+Bu secrets ve iOS imza secrets'ı tanımlıysa her derleme TestFlight'a yüklenir. Apple'ın işlemesi 10-30 dakika sürer, sonra TestFlight uygulamasında görünür. Derleme numarası her çalıştırmada artar.
 
 ## 6. Harita sağlayıcısı
 
