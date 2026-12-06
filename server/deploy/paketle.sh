@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Sunucu paketini Hestia'ya uygun düz yerleşimde üretir: her şey public_html altında.
+#   bash server/deploy/paketle.sh HEDEF [WEB_DERLEME]
+# HEDEF/public_html/ içine: public/* (kök), src/ config/ database/ cron/ deploy/
+# WEB_DERLEME verilirse (ör. app/build/web) HEDEF/public_html/app/ olarak eklenir.
+# config/config.php, config/kurulum-*.php, config/firebase-*.php ve tests/ pakete girmez.
+set -euo pipefail
+HEDEF="${1:?Kullanım: paketle.sh HEDEF [WEB_DERLEME]}"
+WEB="${2:-}"
+KOK="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="$HEDEF/public_html"
+
+rm -rf "$OUT"
+mkdir -p "$OUT"
+cp -a "$KOK/public/." "$OUT/"
+for d in src config database cron deploy; do
+  cp -a "$KOK/$d" "$OUT/$d"
+done
+rm -f "$OUT/config/config.php" "$OUT"/config/kurulum-*.php "$OUT"/config/firebase-*.php "$OUT"/config/*.json
+rm -rf "$OUT/app"
+if [ -n "$WEB" ]; then
+  cp -a "$WEB" "$OUT/app"
+fi
+echo "Paket hazır: $OUT"

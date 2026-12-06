@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 
+// Kod kökü: depo yerleşiminde server/, düz yerleşimde public_html/
+if (!defined('AN_KOK')) {
+    define('AN_KOK', dirname(__DIR__));
+}
+
 spl_autoload_register(static function (string $class): void {
     $prefix = 'AilemNerede\\';
     if (strncmp($class, $prefix, strlen($prefix)) !== 0) {

@@ -1,3 +1,6 @@
+<?php
+// SQL migration: yalnızca Migrator tarafından okunur, doğrudan istekte çıktı vermez.
+return <<<'SQL'
 -- Ailem Nerede? — Tam paket altyapısı
 -- Sürüş raporları, kaza algılama, aile içi sohbet, premium abonelik.
 -- Tablolar hazır; özellikler feature_flags ile kapalı gelir.
@@ -113,3 +116,4 @@ CREATE TABLE subscriptions (
   CONSTRAINT fk_subs_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
   CONSTRAINT fk_subs_circle FOREIGN KEY (circle_id) REFERENCES circles (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SQL;

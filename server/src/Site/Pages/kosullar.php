@@ -1,7 +1,8 @@
 <?php
 declare(strict_types=1);
 
-require dirname(__DIR__) . '/src/bootstrap.php';
+// Yalnızca ön denetleyiciden (Site\Router) çağrılır; doğrudan istekte çıktı vermez.
+defined('AN_SAYFA') || exit;
 
 use AilemNerede\Controllers\AuthController;
 use AilemNerede\Site\Layout;

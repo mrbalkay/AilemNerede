@@ -17,7 +17,8 @@ server {
     ssl_certificate     /etc/letsencrypt/live/ailemnerede.balkay.net/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/ailemnerede.balkay.net/privkey.pem;
 
-    root /var/www/ailemnerede/server/public;
+    # Düz yerleşim (deploy/paketle.sh çıktısı): public_html. Depo yerleşiminde: server/public
+    root /var/www/ailemnerede/public_html;
     index index.php index.html;
     charset utf-8;
     client_max_body_size 2m;
@@ -30,36 +31,21 @@ server {
     # Gizli dosyalar (.git, .env, .htaccess) — .well-known hariç
     location ~ /\.(?!well-known) { deny all; }
 
-    # API → tek giriş noktası
-    location /api/ {
-        try_files $uri /api.php$is_args$args;
+    # Özel klasörler (düz yerleşimde public_html altındadır)
+    location ^~ /src/ { deny all; return 404; }
+    location ^~ /config/ { deny all; return 404; }
+    location ^~ /database/ { deny all; return 404; }
+    location ^~ /cron/ { deny all; return 404; }
+    location ^~ /deploy/ { deny all; return 404; }
+
+    # Var olan dosyalar doğrudan; geri kalan her şey ön denetleyiciye (API, sayfalar, davet, /app derin bağlantıları)
+    location / {
+        try_files $uri $uri/ /index.php?$args;
     }
 
-    # Uygulama bağlantısı dosyaları
-    location = /.well-known/assetlinks.json { rewrite ^ /well-known.php?f=assetlinks.json last; }
-    location = /.well-known/apple-app-site-association { rewrite ^ /well-known.php?f=apple-app-site-association last; }
-
-    # Davet bağlantısı
-    location ~ ^/davet/([A-Za-z0-9]{4,10})/?$ {
-        rewrite ^/davet/([A-Za-z0-9]+)/?$ /davet.php?kod=$1 last;
-    }
-
-    # Flutter web uygulaması
-    location /app/ {
-        try_files $uri $uri/ /app/index.html;
-    }
     location ~* ^/app/.*\.(js|wasm|json|png|otf|ttf|woff2)$ {
         expires 7d;
         try_files $uri =404;
-    }
-
-    # Uzantısız sayfalar: /gizlilik → gizlilik.php
-    location / {
-        try_files $uri $uri/ @php_sayfa;
-    }
-    location @php_sayfa {
-        rewrite ^/([a-z\-]+)/?$ /$1.php last;
-        return 404;
     }
 
     location ~* \.(woff2|svg|css)$ {

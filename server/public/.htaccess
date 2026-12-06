@@ -13,24 +13,14 @@ DirectoryIndex index.php index.html
   # Authorization başlığını PHP'ye ilet
   RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
-  # API
-  RewriteRule ^api/ api.php [L,QSA]
+  # Özel klasörler (ayrıca her birinde .htaccess var)
+  RewriteRule ^(src|config|database|cron|deploy|tests)(/|$) - [R=404,L]
 
-  # Uygulama bağlantıları
-  RewriteRule ^\.well-known/(assetlinks\.json|apple-app-site-association)$ well-known.php?f=$1 [L,QSA]
-
-  # Davet bağlantısı
-  RewriteRule ^davet/([A-Za-z0-9]{4,10})/?$ davet.php?kod=$1 [L,QSA]
-
-  # Flutter web uygulaması (tek sayfa)
-  RewriteCond %{REQUEST_FILENAME} !-f
-  RewriteRule ^app/ app/index.html [L]
-
-  # Uzantısız sayfalar: /gizlilik → gizlilik.php
-  RewriteCond %{REQUEST_FILENAME} !-f
-  RewriteCond %{REQUEST_FILENAME} !-d
-  RewriteCond %{DOCUMENT_ROOT}/$1.php -f
-  RewriteRule ^([a-z\-]+)/?$ $1.php [L]
+  # Var olan dosya ve klasörler doğrudan; geri kalan her şey ön denetleyiciye
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+  RewriteRule ^ index.php [L,QSA]
 </IfModule>
 
 <IfModule mod_headers.c>

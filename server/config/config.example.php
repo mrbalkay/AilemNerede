@@ -31,7 +31,8 @@ return [
     // Firebase konsolu > Proje ayarları > Hizmet hesapları > Yeni özel anahtar oluştur
     'fcm' => [
         'enabled' => false,
-        'service_account_file' => __DIR__ . '/firebase-service-account.json',
+        // İndirilen JSON'u PHP dosyasına çevirin (docs/KURULUM.md): JSON dosyası public_html altında indirilebilir olurdu
+        'service_account_file' => __DIR__ . '/firebase-hizmet-hesabi.php',
     ],
 
     // Şifre sıfırlama e-postaları. host boşsa PHP mail() kullanılır.

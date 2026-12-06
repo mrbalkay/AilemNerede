@@ -4,7 +4,8 @@ declare(strict_types=1);
 // /.well-known/assetlinks.json ve /.well-known/apple-app-site-association
 // Davet bağlantılarının (https://ailemnerede.balkay.net/davet/KOD) doğrudan uygulamada açılması için.
 
-require dirname(__DIR__) . '/src/bootstrap.php';
+// Yalnızca ön denetleyiciden (Site\Router) çağrılır; doğrudan istekte çıktı vermez.
+defined('AN_SAYFA') || exit;
 
 use AilemNerede\Core\Config;
 

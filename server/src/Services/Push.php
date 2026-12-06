@@ -108,7 +108,9 @@ final class Push
             error_log('[ailemnerede] FCM servis hesabı dosyası okunamadı');
             return null;
         }
-        $sa = json_decode((string) file_get_contents($file), true);
+        // .php: JSON metnini döndüren dosya (public_html altında web'den okunamaz); .json: eski biçim
+        $raw = str_ends_with($file, '.php') ? (require $file) : file_get_contents($file);
+        $sa = is_array($raw) ? $raw : json_decode((string) $raw, true);
         return is_array($sa) && isset($sa['client_email'], $sa['private_key'], $sa['project_id']) ? $sa : null;
     }
 

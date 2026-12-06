@@ -4,6 +4,12 @@ declare(strict_types=1);
 // Günlük çalıştırın (crontab): 15 3 * * * php /var/www/ailemnerede/server/cron/temizlik.php
 // KVKK "ölçülülük" ve "gerektiği kadar saklama" ilkeleri gereği eski verileri siler.
 
+// Yalnızca komut satırından çalışır; web isteğine 404
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 require dirname(__DIR__) . '/src/bootstrap.php';
 
 use AilemNerede\Core\Config;

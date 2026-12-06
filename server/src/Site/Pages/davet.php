@@ -4,7 +4,8 @@ declare(strict_types=1);
 // /davet/K7M2QP — davet bağlantısı. Kodu gösterir ve uygulamayı indirmeye yönlendirir.
 // Çember adı gibi bilgiler kasıtlı olarak gösterilmez (kodu bulan herkes görebilir).
 
-require dirname(__DIR__) . '/src/bootstrap.php';
+// Yalnızca ön denetleyiciden (Site\Router) çağrılır; doğrudan istekte çıktı vermez.
+defined('AN_SAYFA') || exit;
 
 use AilemNerede\Core\Config;
 use AilemNerede\Site\Layout;

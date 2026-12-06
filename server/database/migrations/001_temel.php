@@ -1,3 +1,6 @@
+<?php
+// SQL migration: yalnızca Migrator tarafından okunur, doğrudan istekte çıktı vermez.
+return <<<'SQL'
 -- Ailem Nerede? — Temel şema (v1)
 -- MySQL 8.0+ / MariaDB 10.6+ · utf8mb4 · tüm zamanlar UTC
 
@@ -217,3 +220,4 @@ CREATE TABLE rate_limits (
   hits INT UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (bucket)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SQL;
