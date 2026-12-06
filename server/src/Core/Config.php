@@ -38,6 +38,12 @@ final class Config
         }
     }
 
+    /** Kurulum sihirbazı tamamlandı mı (config/kurulum-kilidi.php) */
+    public static function installed(): bool
+    {
+        return is_file(AN_KOK . '/config/kurulum-kilidi.php');
+    }
+
     public static function get(string $key, mixed $default = null): mixed
     {
         $node = self::$data;

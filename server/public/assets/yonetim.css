@@ -1,0 +1,72 @@
+/* Ailem Nerede? — kurulum sihirbazı ve yönetim paneli. site.css değişkenlerini kullanır. */
+
+.kurulum { min-height: 100vh; padding: 0 1rem 4rem; }
+.kurulum-ust {
+  max-width: 44rem; margin: 0 auto; padding: 1.5rem 0 1rem;
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+}
+.kurulum-ust .etiket { color: var(--gri); font-weight: 600; }
+
+.adimlar-cubugu {
+  max-width: 44rem; margin: 0 auto 1rem; padding: 0; list-style: none;
+  display: grid; grid-template-columns: repeat(8, 1fr); gap: .25rem;
+  counter-reset: adim; font-size: .78rem;
+}
+.adimlar-cubugu li {
+  counter-increment: adim; padding-top: .55rem; border-top: 4px solid var(--cizgi);
+  color: var(--gri); line-height: 1.25;
+}
+.adimlar-cubugu li::before { content: counter(adim) ". "; font-weight: 700; }
+.adimlar-cubugu li.tamam { border-color: var(--turkuaz); }
+.adimlar-cubugu li.simdi { border-color: var(--deniz); color: var(--murekkep); font-weight: 700; }
+
+.kart {
+  max-width: 44rem; margin: 0 auto; background: #fff; border: 1px solid var(--cizgi);
+  border-radius: 14px; padding: clamp(1.25rem, 4vw, 2.25rem);
+}
+.kart h1 { font-family: var(--font-baslik); font-size: 1.75rem; line-height: 1.15; margin: 0 0 .75rem; }
+.kart h2 { font-family: var(--font-baslik); font-size: 1.15rem; margin: 1.75rem 0 .5rem; }
+.kart p { line-height: 1.55; }
+
+.form { margin-top: 1rem; }
+.alan { margin: 0 0 1rem; }
+.alan label { display: block; font-weight: 600; margin-bottom: .3rem; }
+.alan input[type=text], .alan input[type=password], .alan input[type=email], .alan input[type=url],
+.alan input[type=number], .alan input[type=search], .alan select, .alan textarea {
+  width: 100%; font: inherit; padding: .6rem .7rem; border: 1px solid var(--cizgi);
+  border-radius: 8px; background: #fff; color: var(--murekkep);
+}
+.alan input:focus, .alan select:focus, .alan textarea:focus { outline: 3px solid var(--turkuaz-acik); border-color: var(--turkuaz); }
+.alan.secim { display: flex; align-items: center; gap: .55rem; }
+.alan.secim label { margin: 0; font-weight: 500; }
+.alan.secim input { width: 1.15rem; height: 1.15rem; accent-color: var(--deniz); }
+.iki { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+.ipucu { color: var(--gri); font-size: .9rem; margin: .3rem 0 0; }
+.kart button.dugme { border: 0; cursor: pointer; font: inherit; }
+
+.bildiri { border-radius: 10px; padding: .75rem 1rem; margin: 0 0 1rem; }
+.bildiri ul { margin: 0; padding-left: 1.1rem; }
+.bildiri.hata { background: #FDECEC; color: #8A1C20; border: 1px solid #F4C2C3; }
+.bildiri.basarili { background: var(--turkuaz-acik); color: var(--deniz); border: 1px solid #A9DDD7; }
+
+.tablo { width: 100%; border-collapse: collapse; font-size: .94rem; }
+.tablo th, .tablo td { text-align: left; padding: .55rem .5rem; border-bottom: 1px solid var(--cizgi); vertical-align: top; }
+.tablo th { font-weight: 600; color: var(--gri); }
+.durum { display: inline-block; padding: .1rem .5rem; border-radius: 999px; font-size: .8rem; font-weight: 600; background: var(--kagit); color: var(--gri); }
+.durum.iyi { background: var(--turkuaz-acik); color: var(--deniz); }
+.durum.kotu { background: #FDECEC; color: #8A1C20; }
+.durum.orta { background: #FDF3D8; color: #6B4E00; }
+
+.kod {
+  background: var(--murekkep); color: #E6F2F0; border-radius: 8px; padding: .8rem 1rem;
+  overflow-x: auto; font-size: .85rem; line-height: 1.5; white-space: pre-wrap; word-break: break-all;
+}
+.gizli-anahtar code { font-size: 1.25rem; letter-spacing: .08em; }
+.kirp { word-break: break-all; }
+.liste { padding-left: 1.2rem; }
+.liste li { margin: .35rem 0; }
+
+@media (max-width: 560px) {
+  .iki { grid-template-columns: 1fr; }
+  .adimlar-cubugu { grid-template-columns: repeat(4, 1fr); row-gap: .6rem; }
+}

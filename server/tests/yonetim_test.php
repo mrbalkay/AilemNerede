@@ -140,7 +140,10 @@ if ($code !== 0 || !is_file("$PKG/public_html/index.php")) {
 $server = proc_open(
     [PHP_BINARY, '-S', "127.0.0.1:$PORT", '-t', "$PKG/public_html", "$PKG/public_html/index.php"],
     [0 => ['pipe', 'r'], 1 => ['file', "$TMP/an-paket-sunucu.log", 'w'], 2 => ['file', "$TMP/an-paket-sunucu.log", 'a']],
-    $pipes
+    $pipes,
+    null,
+    // Kurulum sihirbazının güvenlik adımı sunucunun kendisine istek atar: birden çok işçi gerekir
+    array_merge(getenv(), ['PHP_CLI_SERVER_WORKERS' => '4'])
 );
 register_shutdown_function(static function () use ($server) {
     proc_terminate($server);
@@ -302,6 +305,160 @@ $tests['js_yok_olasi_bot'] = static function (): void {
     $sonra = $ozet();
     check('JS onayı gelmeyen 31 dakikalık görüntüleme "olası bot" sayılır', ($sonra['olasi_bot'] ?? -1) === ($once['olasi_bot'] ?? 0) + 1, [$once, $sonra]);
     check('Özet insan/imzalı bot/olası bot/tekil alanlarını verir', isset($sonra['insan'], $sonra['imzali_bot'], $sonra['tekil'], $sonra['goruntuleme']), $sonra);
+};
+
+// --- Kurulum sihirbazı yardımcıları ---------------------------------------------------------
+
+function kurulum_dosya(string $ad): string
+{
+    global $PKG;
+    return "$PKG/public_html/config/$ad";
+}
+
+function kurulum_anahtar_uret(): array
+{
+    global $PKG;
+    exec(PHP_BINARY . ' ' . escapeshellarg("$PKG/public_html/setup.php") . ' anahtar 2>&1', $out, $code);
+    $text = implode("\n", $out);
+    preg_match('/\b([A-HJ-NP-Z2-9]{24})\b/', $text, $m);
+    return [$m[1] ?? null, $code, $text];
+}
+
+function csrf_of(string $html): string
+{
+    preg_match('/name="csrf" value="([^"]+)"/', $html, $m);
+    return $m[1] ?? '';
+}
+
+/** Sihirbaz adımına POST. @return array{0:int,1:string,2:array} */
+function kurulum_post(string $adim, array $form, array &$jar): array
+{
+    [, $html] = http('GET', "/setup.php?adim=$adim", null, [], $jar);
+    $form['csrf'] = csrf_of($html);
+    return http('POST', "/setup.php?adim=$adim", $form, ['Content-Type' => 'application/x-www-form-urlencoded'], $jar);
+}
+
+function adim_of(array $headers): string
+{
+    return preg_match('/adim=([a-z]+)/', (string) ($headers['location'] ?? ''), $m) ? $m[1] : '';
+}
+
+function tablolari_sil(): void
+{
+    $pdo = db();
+    $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+    foreach ($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $t) {
+        $pdo->exec("DROP TABLE `$t`");
+    }
+    $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+}
+
+function mysql_formu(array $over = []): array
+{
+    return $over + [
+        'host' => getenv('AN_DB_HOST') ?: '127.0.0.1', 'port' => getenv('AN_DB_PORT') ?: '3306',
+        'name' => getenv('AN_DB_NAME') ?: 'ailemnerede_test', 'user' => getenv('AN_DB_USER') ?: 'an',
+        'pass' => getenv('AN_DB_PASS') ?: 'an',
+    ];
+}
+
+/** Yeni anahtar üretir, yeni oturumla anahtarı girer ve denetim adımını geçer. */
+function kurulum_baslat(): array
+{
+    [$key] = kurulum_anahtar_uret();
+    $jar = [];
+    [$s, , $h] = kurulum_post('anahtar', ['anahtar' => strtolower((string) $key)], $jar);
+    check('Anahtar kabul edilir', $s === 302 && adim_of($h) !== 'anahtar', [$s, $h['location'] ?? '']);
+    if (adim_of($h) === 'denetim') {
+        [$s, , $h] = kurulum_post('denetim', [], $jar);
+        check('Denetim adımı geçer', $s === 302 && adim_of($h) === 'mysql', [$s, $h['location'] ?? '']);
+    }
+    return [$key, $jar];
+}
+
+$tests['totp_rfc6238'] = static function (): void {
+    $out = php_in_pkg('
+        $s = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+        echo \AilemNerede\Admin\Totp::code($s, 59), "|";
+        echo \AilemNerede\Admin\Totp::verify($s, "287082", 1, 59) ? "ok" : "no", "|";
+        echo \AilemNerede\Admin\Totp::verify($s, "287083", 1, 59) ? "ok" : "no", "|";
+        echo strlen(\AilemNerede\Admin\Totp::generateSecret()), "|";
+        echo \AilemNerede\Admin\Totp::uri("ABC", "ali");
+    ');
+    $p = explode('|', trim($out));
+    check('RFC 6238 vektörü T=59 → 287082', ($p[0] ?? '') === '287082', $out);
+    check('Doğru kod doğrulanır, yanlış kod reddedilir', ($p[1] ?? '') === 'ok' && ($p[2] ?? '') === 'no', $out);
+    check('Gizli anahtar 32 karakter base32', ($p[3] ?? '') === '32', $out);
+    check('otpauth adresi', ($p[4] ?? '') === 'otpauth://totp/Ailem%20Nerede%3F:ali?secret=ABC&issuer=Ailem%20Nerede%3F', $out);
+};
+
+$tests['kurulum_anahtarsiz_red'] = static function (): void {
+    @unlink(kurulum_dosya('kurulum-anahtari.php'));
+    @unlink(kurulum_dosya('kurulum-kilidi.php'));
+    [$s, $b] = http('GET', '/setup.php');
+    check('Anahtar yokken sihirbaz SSH talimatı gösterir', $s === 200 && str_contains($b, 'php setup.php anahtar'), [$s, substr($b, 0, 300)]);
+    [$s] = http('POST', '/setup.php?adim=mysql', mysql_formu(), ['Content-Type' => 'application/x-www-form-urlencoded']);
+    check('Anahtar yokken POST 403', $s === 403, $s);
+};
+
+$tests['yanlis_mysql'] = static function (): void {
+    @unlink(kurulum_dosya('config.php'));
+    [, $jar] = kurulum_baslat();
+    [$s, $b] = kurulum_post('mysql', mysql_formu(['pass' => 'yanlis-sifre']), $jar);
+    check('Yanlış şifre: aynı adım ve "Bağlantı kurulamadı"', $s === 200 && str_contains($b, 'Bağlantı kurulamadı'), [$s, substr(strip_tags($b), 0, 300)]);
+    check('Yanlış şifrede config.php yazılmaz', !is_file(kurulum_dosya('config.php')));
+    [$s] = http('POST', '/setup.php?adim=mysql', mysql_formu(), ['Content-Type' => 'application/x-www-form-urlencoded'], $jar);
+    check('CSRF jetonsuz POST 400', $s === 400, $s);
+};
+
+$tests['kurulum_devam'] = static function (): void {
+    tablolari_sil();
+    @unlink(kurulum_dosya('config.php'));
+    [$key, $jar] = kurulum_baslat();
+    [$s, , $h] = kurulum_post('mysql', mysql_formu(), $jar);
+    check('MySQL adımı geçer → tablolar', $s === 302 && adim_of($h) === 'tablolar', [$s, $h['location'] ?? '']);
+    check('config.php yazıldı, izin 0640', is_file(kurulum_dosya('config.php')) && (fileperms(kurulum_dosya('config.php')) & 0777) === 0640, @decoct(fileperms(kurulum_dosya('config.php')) & 0777));
+    $yeni = [];
+    [$s, , $h] = kurulum_post('anahtar', ['anahtar' => (string) $key], $yeni);
+    check('Yeni oturum aynı anahtarla tablolar adımından devam eder', $s === 302 && adim_of($h) === 'tablolar', [$s, $h['location'] ?? '']);
+    [$s] = http('GET', '/setup.php?adim=yonetici', null, [], $yeni);
+    check('Sonraki adımlara atlanamaz', $s === 302, $s);
+    php_in_pkg('\AilemNerede\Services\Migrator::apply();');
+};
+
+$tests['kurulum_tam_akis'] = static function (): void {
+    tablolari_sil();
+    @unlink(kurulum_dosya('config.php'));
+    [, $jar] = kurulum_baslat();
+    [$s, , $h] = kurulum_post('mysql', mysql_formu(), $jar);
+    $cfg = @file_get_contents(kurulum_dosya('config.php')) ?: '';
+    check('config.php test veritabanı bilgilerini içerir', str_contains($cfg, "'" . (getenv('AN_DB_NAME') ?: 'ailemnerede_test') . "'") && str_contains($cfg, "'" . (getenv('AN_DB_USER') ?: 'an') . "'"), $cfg);
+    [$s, , $h] = kurulum_post('tablolar', [], $jar);
+    $tables = db()->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+    check('Tablolar kurulur → site', $s === 302 && adim_of($h) === 'site' && in_array('users', $tables, true) && in_array('visits', $tables, true), [$s, $h['location'] ?? '', count($tables)]);
+    [$s, , $h] = kurulum_post('site', [
+        'base_url' => 'http://127.0.0.1:8090', 'controller_name' => 'Deneme Ltd.', 'controller_address' => 'İstanbul',
+        'contact_email' => 'kvkk@ornek.com', 'mail_from' => 'noreply@ornek.com', 'smtp_host' => '', 'smtp_port' => '587',
+        'smtp_user' => '', 'smtp_pass' => '', 'smtp_secure' => 'tls',
+    ], $jar);
+    check('Site adımı → yonetici', $s === 302 && adim_of($h) === 'yonetici', [$s, $h['location'] ?? '']);
+    [$s, $b] = kurulum_post('yonetici', ['username' => 'deneme_yonetici', 'password' => 'kisa-sifre1', 'password2' => 'kisa-sifre1', 'allowed_ips' => ''], $jar);
+    check('12 karakterden kısa şifre reddedilir', $s === 200 && str_contains($b, '12'), [$s, substr(strip_tags($b), 0, 200)]);
+    [$s, $b] = kurulum_post('yonetici', ['username' => 'deneme_yonetici', 'password' => 'uzun-guclu-sifre-1', 'password2' => 'uzun-guclu-sifre-1', 'allowed_ips' => '10.0.0.0/8, banana'], $jar);
+    check('Geçersiz IP listesi reddedilir', $s === 200 && str_contains($b, 'banana'), [$s, substr(strip_tags($b), 0, 200)]);
+    [$s, , $h] = kurulum_post('yonetici', ['username' => 'deneme_yonetici', 'password' => 'uzun-guclu-sifre-1', 'password2' => 'uzun-guclu-sifre-1', 'allowed_ips' => ''], $jar);
+    $admin = db()->query("SELECT * FROM admin_users WHERE username = 'deneme_yonetici'")->fetch();
+    check('Yönetici oluşur → guvenlik', $s === 302 && adim_of($h) === 'guvenlik' && $admin && password_verify('uzun-guclu-sifre-1', $admin['password_hash']), [$s, $h['location'] ?? '']);
+    [$s, $b] = kurulum_post('guvenlik', [], $jar);
+    check('Güvenlik denetimi geçer ve bitti sayfası cron satırını gösterir', $s === 200 && str_contains($b, 'cron/temizlik.php') && str_contains($b, 'setup.php'), [$s, substr(strip_tags($b), 0, 400)]);
+    check('Kilit dosyası var, anahtar dosyası yok', is_file(kurulum_dosya('kurulum-kilidi.php')) && !is_file(kurulum_dosya('kurulum-anahtari.php')));
+};
+
+$tests['kurulum_kilitli'] = static function (): void {
+    [$s, $b] = http('GET', '/setup.php');
+    check('Kilitliyken setup.php 403 ve "Kurulum tamamlandı"', $s === 403 && str_contains($b, 'Kurulum tamamlandı'), [$s, substr(strip_tags($b), 0, 200)]);
+    [, $code, $text] = kurulum_anahtar_uret();
+    check('Kilitliyken CLI anahtar çıkış kodu 1', $code === 1 && str_contains($text, 'Kurulum tamamlanmış'), [$code, $text]);
 };
 
 $tests['sayfalar_calisir'] = static function (): void {
