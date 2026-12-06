@@ -185,7 +185,33 @@ $tests['migrator_idempotent'] = static function (): void {
     check('users.suspended_at sütunu var', $col !== false);
 };
 
-$tests['sayfalar_calisir'] =static function (): void {
+$tests['askiya_alma'] = static function (): void {
+    $email = 'aski' . bin2hex(random_bytes(4)) . '@ornek.com';
+    [$s, $token, $id] = register_user($email);
+    check('Kayıt 201', $s === 201 && $token !== null, $s);
+    $out = php_in_pkg("\\AilemNerede\\Services\\Accounts::suspend($id); echo 'tamam';");
+    check('Accounts::suspend çalışır', trim($out) === 'tamam', $out);
+    [$s] = api('GET', '/me', null, $token);
+    check('Askıya alınınca eski jeton 401', $s === 401, $s);
+    [$s, $r] = api('POST', '/auth/login', ['email' => $email, 'password' => 'gizli-sifre-1']);
+    check('Askıdaki kullanıcı girişi 403 account_suspended', $s === 403 && ($r['error']['code'] ?? '') === 'account_suspended', $r);
+    [$s, $r] = api('POST', '/auth/login', ['email' => $email, 'password' => 'yanlis-sifre']);
+    check('Askıda ama şifre yanlışsa 401', $s === 401, [$s, $r]);
+    php_in_pkg("\\AilemNerede\\Services\\Accounts::unsuspend($id);");
+    [$s] = api('POST', '/auth/login', ['email' => $email, 'password' => 'gizli-sifre-1']);
+    check('Askı kalkınca giriş 200', $s === 200, $s);
+};
+
+$tests['aktiflik_gunluk_tek_satir'] = static function (): void {
+    [, $token, $id] = register_user('aktif' . bin2hex(random_bytes(4)) . '@ornek.com');
+    for ($i = 0; $i < 3; $i++) {
+        api('GET', '/me', null, $token);
+    }
+    $n = (int) db()->query("SELECT COUNT(*) FROM user_activity_days WHERE user_id = $id")->fetchColumn();
+    check('Aynı gün 3 istek → user_activity_days 1 satır', $n === 1, $n);
+};
+
+$tests['sayfalar_calisir'] = static function (): void {
     foreach (['/', '/kvkk', '/gizlilik', '/kosullar', '/hesap-silme', '/davet/ABC123'] as $p) {
         [$s, $b] = http('GET', $p);
         check("$p 200 ve HTML", $s === 200 && str_contains($b, '<html'), [$s, substr($b, 0, 200)]);

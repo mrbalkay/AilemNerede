@@ -10,6 +10,7 @@ use AilemNerede\Core\RateLimiter;
 use AilemNerede\Core\Request;
 use AilemNerede\Core\Response;
 use AilemNerede\Core\V;
+use AilemNerede\Services\Accounts;
 use AilemNerede\Services\Circles;
 use AilemNerede\Services\Mailer;
 
@@ -81,6 +82,9 @@ final class AuthController
         $user = Db::one('SELECT * FROM users WHERE email = ?', [$email]);
         if ($user === null || !password_verify($password, (string) $user['password_hash'])) {
             throw new HttpException(401, 'invalid_credentials', 'E-posta veya şifre hatalı.');
+        }
+        if ($user['suspended_at'] !== null) {
+            throw HttpException::suspended();
         }
         if (password_needs_rehash((string) $user['password_hash'], PASSWORD_DEFAULT)) {
             Db::run('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $user['id']]);
@@ -208,12 +212,7 @@ final class AuthController
         if (!password_verify($password, $hash)) {
             throw new HttpException(400, 'invalid_credentials', 'Şifre hatalı.');
         }
-        Db::transaction(static function () use ($userId) {
-            foreach (Circles::ofUser($userId) as $c) {
-                Circles::removeMember((int) $c['id'], $userId);
-            }
-            Db::run('DELETE FROM users WHERE id = ?', [$userId]); // diğer tüm tablolar CASCADE
-        });
+        Accounts::delete($userId);
         return new Response([], 204);
     }
 

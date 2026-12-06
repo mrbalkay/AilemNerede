@@ -30,6 +30,12 @@ final class HttpException extends \RuntimeException
         return new self(403, 'forbidden', $message);
     }
 
+    public static function suspended(): self
+    {
+        $mail = (string) Config::get('legal.contact_email', '');
+        return new self(403, 'account_suspended', 'Hesabın askıya alındı.' . ($mail !== '' ? " Destek için: $mail" : ''));
+    }
+
     public static function notFound(string $message = 'Kayıt bulunamadı.'): self
     {
         return new self(404, 'not_found', $message);

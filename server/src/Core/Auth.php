@@ -42,10 +42,16 @@ final class Auth
         if ($row === null) {
             throw HttpException::unauthorized('Oturumunuzun süresi doldu. Lütfen tekrar giriş yapın.');
         }
+        if ($row['suspended_at'] !== null) {
+            throw HttpException::suspended();
+        }
         self::$sessionId = (int) $row['session_id'];
         self::$deviceId = $row['device_id'] !== null ? (int) $row['device_id'] : null;
         unset($row['session_id'], $row['device_id'], $row['password_hash']);
         self::$user = $row;
+
+        // Günlük aktiflik (DAU/WAU/MAU): günde en fazla bir satır, konum içermez
+        Db::run('INSERT IGNORE INTO user_activity_days (user_id, day) VALUES (?, UTC_DATE())', [(int) $row['id']]);
 
         // Kayan süre: en fazla 10 dakikada bir güncelle
         if (strtotime((string) $row['last_used_at'] . ' UTC') < time() - 600) {
