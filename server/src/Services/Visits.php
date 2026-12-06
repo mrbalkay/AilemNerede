@@ -111,6 +111,8 @@ final class Visits
         $salt = Db::value('SELECT salt FROM visit_salts WHERE day = ?', [$day]);
         if ($salt === null) {
             Db::run('INSERT IGNORE INTO visit_salts (day, salt) VALUES (?, ?)', [$day, bin2hex(random_bytes(32))]);
+            // Gizlilik sözü cron'a bağlı kalmasın: yeni günün tuzu oluşurken eskiler silinir
+            Db::run('DELETE FROM visit_salts WHERE day < ?', [$day]);
             $salt = Db::value('SELECT salt FROM visit_salts WHERE day = ?', [$day]);
         }
         return hash('sha256', $salt . '|' . $ip . '|' . $ua);

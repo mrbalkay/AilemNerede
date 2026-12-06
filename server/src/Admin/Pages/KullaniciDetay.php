@@ -114,7 +114,7 @@ final class KullaniciDetay
                     return;
                 }
                 Accounts::delete($id);
-                AdminAuth::audit('user.delete', $target, ['email' => $u['email']]);
+                AdminAuth::audit('user.delete', $target); // silinen kişinin e-postası günlükte tutulmaz (KVKK)
                 View::redirect('/yonetim/kullanicilar?m=silindi');
                 return;
         }

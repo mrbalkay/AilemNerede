@@ -195,13 +195,15 @@ $tests['askiya_alma'] = static function (): void {
     check('Kayıt 201', $s === 201 && $token !== null, $s);
     $out = php_in_pkg("\\AilemNerede\\Services\\Accounts::suspend($id); echo 'tamam';");
     check('Accounts::suspend çalışır', trim($out) === 'tamam', $out);
-    [$s] = api('GET', '/me', null, $token);
-    check('Askıya alınınca eski jeton 401', $s === 401, $s);
+    [$s, $r] = api('GET', '/me', null, $token);
+    check('Askıya alınınca açık oturum 403 account_suspended (401 değil)', $s === 403 && ($r['error']['code'] ?? '') === 'account_suspended', [$s, $r]);
     [$s, $r] = api('POST', '/auth/login', ['email' => $email, 'password' => 'gizli-sifre-1']);
     check('Askıdaki kullanıcı girişi 403 account_suspended', $s === 403 && ($r['error']['code'] ?? '') === 'account_suspended', $r);
     [$s, $r] = api('POST', '/auth/login', ['email' => $email, 'password' => 'yanlis-sifre']);
     check('Askıda ama şifre yanlışsa 401', $s === 401, [$s, $r]);
     php_in_pkg("\\AilemNerede\\Services\\Accounts::unsuspend($id);");
+    [$s] = api('GET', '/me', null, $token);
+    check('Askı kalkınca eski oturum geçersiz (401, yeniden giriş)', $s === 401, $s);
     [$s] = api('POST', '/auth/login', ['email' => $email, 'password' => 'gizli-sifre-1']);
     check('Askı kalkınca giriş 200', $s === 200, $s);
 };
@@ -638,8 +640,8 @@ $tests['askiya_al_islem'] = static function (): void {
     [, $token, $id] = register_user($email);
     [$s, , $h] = panel_post("/yonetim/kullanicilar/$id/askiya-al", [], $jar);
     check('Askıya al 302 detaya döner', $s === 302 && str_contains($h['location'] ?? '', "/yonetim/kullanicilar/$id"), [$s, $h['location'] ?? '']);
-    [$s] = api('GET', '/me', null, $token);
-    check('Kullanıcının API jetonu 401', $s === 401, $s);
+    [$s, $r] = api('GET', '/me', null, $token);
+    check('Kullanıcının açık oturumu 403 account_suspended', $s === 403 && ($r['error']['code'] ?? '') === 'account_suspended', [$s, $r]);
     $a = (int) db()->query("SELECT COUNT(*) FROM admin_audit WHERE action = 'user.suspend' AND target = 'user:$id'")->fetchColumn();
     check('admin_audit user.suspend', $a === 1, $a);
     [, $b] = http('GET', "/yonetim/kullanicilar/$id", null, [], $jar);
@@ -661,6 +663,56 @@ $tests['sil_onaysiz_red'] = static function (): void {
     check('Doğru onayla silinir, listeye döner', $var === 0 && $s === 302 && str_contains($h['location'] ?? '', '/yonetim/kullanicilar'), [$var, $s]);
     $a = (int) db()->query("SELECT COUNT(*) FROM admin_audit WHERE action = 'user.delete' AND target = 'user:$id'")->fetchColumn();
     check('admin_audit user.delete', $a === 1, $a);
+    $kalan = (int) db()->query('SELECT COUNT(*) FROM admin_audit WHERE details LIKE ' . db()->quote('%' . $email . '%') . ' OR target LIKE ' . db()->quote('%' . $email . '%'))->fetchColumn();
+    check('Silinen kullanıcının e-postası işlem günlüğünde kalmaz', $kalan === 0, $kalan);
+};
+
+$tests['tuz_cronsuz_silinir'] = static function (): void {
+    $pdo = db();
+    $bugun = trim(php_in_pkg('echo \AilemNerede\Services\Visits::today();'));
+    $dun = date('Y-m-d', strtotime($bugun . ' -1 day'));
+    $pdo->prepare('DELETE FROM visit_salts WHERE day = ?')->execute([$bugun]);
+    $pdo->prepare('INSERT IGNORE INTO visit_salts (day, salt) VALUES (?, ?)')->execute([$dun, str_repeat('b', 64)]);
+    http('GET', '/', null, ['User-Agent' => CHROME_UA . ' tuz-' . bin2hex(random_bytes(3))]);
+    $gunler = $pdo->query('SELECT day FROM visit_salts')->fetchAll(PDO::FETCH_COLUMN);
+    check('Cron olmadan da dünkü tuz bugünün tuzu oluşunca silinir', $gunler === [$bugun], $gunler);
+};
+
+$tests['cron_uyarisi'] = static function (): void {
+    global $PKG;
+    $jar = yonetici_oturumu();
+    db()->exec("DELETE FROM system_state WHERE k = 'cron.temizlik'");
+    [$s, $b] = http('GET', '/yonetim', null, [], $jar);
+    check('Temizlik görevi hiç çalışmadıysa Özet uyarır', $s === 200 && str_contains($b, 'data-k="cron-uyari"'), [$s, substr(strip_tags($b), 0, 300)]);
+    db()->exec("REPLACE INTO system_state (k, v, updated_at) VALUES ('cron.temizlik', 'tamam', UTC_TIMESTAMP() - INTERVAL 3 DAY)");
+    [, $b] = http('GET', '/yonetim', null, [], $jar);
+    check('Son çalışma 48 saatten eskiyse Özet uyarır', str_contains($b, 'data-k="cron-uyari"'));
+    shell_exec(PHP_BINARY . ' ' . escapeshellarg("$PKG/public_html/cron/temizlik.php") . ' 2>&1');
+    [, $b] = http('GET', '/yonetim', null, [], $jar);
+    check('Temizlik görevi çalışınca uyarı kalkar', !str_contains($b, 'data-k="cron-uyari"'));
+};
+
+$tests['yonetici_sifre_oturumlar'] = static function (): void {
+    $a = yonetici_oturumu();
+    $b = [];
+    [$s] = yonetici_giris_yap('test_panel', 'panel-sifresi-uzun-1', $b);
+    check('İkinci cihazdan giriş', $s === 302, $s);
+    [$s] = panel_post('/yonetim/yoneticiler', ['islem' => 'sifre', 'current' => 'panel-sifresi-uzun-1', 'password' => 'yeni-panel-sifresi-2', 'password2' => 'yeni-panel-sifresi-2'], $a);
+    check('Şifre değişti', $s === 302, $s);
+    [$s] = http('GET', '/yonetim', null, [], $b);
+    check('Şifre değişince diğer oturum kapanır', $s === 302, $s);
+    [$s] = http('GET', '/yonetim', null, [], $a);
+    check('Şifreyi değiştiren oturum açık kalır', $s === 200, $s);
+    $c = [];
+    yonetici_giris_yap('test_panel', 'yeni-panel-sifresi-2', $c);
+    $secret = trim(php_in_pkg('echo \AilemNerede\Admin\Totp::generateSecret();'));
+    $kod = trim(php_in_pkg('echo \AilemNerede\Admin\Totp::code(' . var_export($secret, true) . ');'));
+    [$s] = panel_post('/yonetim/yoneticiler', ['islem' => 'totp-onayla', 'secret' => $secret, 'kod' => $kod], $a);
+    check('İki aşamalı doğrulama açıldı', $s === 302, $s);
+    [$s] = http('GET', '/yonetim', null, [], $c);
+    check('İki aşamalı doğrulama açılınca diğer oturum kapanır', $s === 302, $s);
+    [$s] = http('GET', '/yonetim', null, [], $a);
+    check('Açan oturum açık kalır', $s === 200, $s);
 };
 
 $tests['xss_kacis'] = static function (): void {

@@ -16,7 +16,10 @@ enum AppStatus { loading, signedOut, needsCircle, ready }
 /// Uygulamanın tek durum kaynağı: oturum, çemberler, seçili çember, yerler, akış yoklaması.
 class AppState extends ChangeNotifier {
   AppState() {
-    api.onUnauthorized = () => _signOutLocal();
+    api.onUnauthorized = (e) {
+      signOutMessage = e.isSuspended ? e.message : null;
+      _signOutLocal();
+    };
   }
 
   final Api api = Api();
@@ -33,6 +36,9 @@ class AppState extends ChangeNotifier {
   bool pushAbroadConsent = false;
   bool permissionIntroDone = false;
   String? pendingJoinCode;
+
+  /// Oturum sunucu tarafından kapatıldıysa nedeni (ör. hesap askıya alındı); karşılama ekranında görünür.
+  String? signOutMessage;
 
   Timer? _poll;
   int _lastEventId = 0;
@@ -55,6 +61,7 @@ class AppState extends ChangeNotifier {
       await _loadMe();
     } on ApiException catch (e) {
       if (e.isUnauthorized) {
+        signOutMessage = e.isSuspended ? e.message : null;
         await _signOutLocal();
       } else {
         // Çevrimdışı: son bilinen durumla devam etmek yerine yeniden dene ekranı
@@ -109,6 +116,7 @@ class AppState extends ChangeNotifier {
   Future<void> _afterAuth(Map<String, dynamic> r) async {
     final u = User.fromJson(r['user'] as Map<String, dynamic>);
     await SessionStore.save(r['token'] as String, u.id);
+    signOutMessage = null;
     await _loadMe();
   }
 

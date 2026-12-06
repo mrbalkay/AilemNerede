@@ -132,6 +132,7 @@ final class Yoneticiler
                     return;
                 }
                 Db::run('UPDATE admin_users SET password_hash = ? WHERE id = ?', [AdminAuth::hashPassword($p), $me['id']]);
+                AdminAuth::endOtherSessions((int) $me['id']);
                 AdminAuth::audit('admin.password', (string) $me['username']);
                 View::redirect('/yonetim/yoneticiler?m=sifre');
                 return;
@@ -145,6 +146,7 @@ final class Yoneticiler
                     return;
                 }
                 Db::run('UPDATE admin_users SET totp_secret = ? WHERE id = ?', [$secret, $me['id']]);
+                AdminAuth::endOtherSessions((int) $me['id']);
                 AdminAuth::audit('admin.totp_on', (string) $me['username']);
                 View::redirect('/yonetim/yoneticiler?m=totp-acik');
                 return;

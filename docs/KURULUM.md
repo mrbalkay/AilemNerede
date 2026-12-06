@@ -45,7 +45,7 @@ cp /home/KULLANICI/web/ailemnerede.balkay.net/public_html/deploy/hestia-nginx.co
 ```
 
 ```bash
-v-restart-web KULLANICI
+v-restart-web
 ```
 
 Hestia bu dosyaları alan adının nginx yapılandırmasına kendisi ekler ve panelden yapılan değişikliklerde korur. Alan adının web şablonu PHP-FPM'li `default` olmalı: bütün istekler `index.php` üzerinden yönlenir.

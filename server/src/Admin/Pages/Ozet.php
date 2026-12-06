@@ -25,6 +25,13 @@ final class Ozet
                 return '<tr><th scope="row">' . $label . '</th>' . $cells . '</tr>';
             };
             echo '<h1>Özet</h1>';
+            $cron = Stats::cronLastRun();
+            if ($cron === null || strtotime($cron . ' UTC') < time() - 48 * 3600) {
+                echo '<div class="bildiri hata" role="alert" data-k="cron-uyari"><p><strong>Gece temizlik görevi '
+                    . ($cron === null ? 'hiç çalışmadı.' : 'son 48 saattir çalışmadı (son: ' . View::dt($cron) . ').')
+                    . '</strong> Eski konum geçmişi ve ziyaret kayıtları silinmiyor; bu, gizlilik metnindeki sözlere aykırı. '
+                    . 'Hestia &gt; Cron bölümüne şu satırı ekleyin:</p><pre class="kod">15 3 * * * php ' . View::e(AN_KOK) . '/cron/temizlik.php</pre></div>';
+            }
             echo '<div class="kutucuklar">'
                 . self::tile('Kullanıcı', $t['kullanici'], View::n($t['askida']) . ' askıda · ' . View::n($t['cocuk']) . ' 18 yaş altı', '/yonetim/kullanicilar')
                 . self::tile('Çember', $t['cember'], 'aile grubu')

@@ -14,6 +14,7 @@ class WelcomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reason = context.watch<AppState>().signOutMessage;
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -22,6 +23,14 @@ class WelcomeScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Brand(),
+              if (reason != null) ...[
+                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: const Color(0xFFFDECEC), borderRadius: BorderRadius.circular(12)),
+                  child: Text(reason, style: const TextStyle(color: Color(0xFF8A1C20), fontSize: 15, height: 1.4)),
+                ),
+              ],
               const Spacer(),
               const Text(
                 'Okula vardı mı?\nSormadan bil.',

@@ -135,6 +135,12 @@ final class AdminAuth
         self::$sessionId = null;
     }
 
+    /** Bu yöneticinin şu anki dışındaki tüm oturumlarını kapatır (şifre değişince, 2FA açılınca). */
+    public static function endOtherSessions(int $adminId): void
+    {
+        Db::run('DELETE FROM admin_sessions WHERE admin_id = ? AND id <> ?', [$adminId, (int) self::$sessionId]);
+    }
+
     public static function csrf(): string
     {
         self::current();

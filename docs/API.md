@@ -11,7 +11,7 @@ Temel adres: `https://ailemnerede.balkay.net/api/v1`
 { "error": { "code": "invalid_request", "message": "Türkçe açıklama", "details": { "field": "name" } } }
 ```
 
-Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (403), `account_suspended` (403, hesap yönetim panelinden askıya alındı; oturumlar kapatılmıştır), `feature_disabled` (403), `premium_required` (402), `not_found` (404), `conflict`/`email_taken` (409), `rate_limited` (429).
+Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (403), `account_suspended` (403, hesap yönetim panelinden askıya alındı; askı kalkana kadar açık oturumla yapılan her istek bu hatayı alır, uygulama oturumu kapatıp mesajı gösterir. Askı kalkınca eski oturumlar geçersizdir, yeniden giriş gerekir), `feature_disabled` (403), `premium_required` (402), `not_found` (404), `conflict`/`email_taken` (409), `rate_limited` (429).
 
 ## Hesap
 

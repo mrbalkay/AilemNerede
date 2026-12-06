@@ -13,7 +13,11 @@ class ApiException implements Exception {
 
   ApiException(this.status, this.code, this.message);
 
-  bool get isUnauthorized => status == 401;
+  /// Oturum artık kullanılamaz: süresi doldu (401) ya da hesap askıya alındı.
+  bool get isUnauthorized => status == 401 || isSuspended;
+
+  /// Hesap yönetim panelinden askıya alındı; mesaj kullanıcıya gösterilir.
+  bool get isSuspended => code == 'account_suspended';
   bool get isNetwork => status == 0;
 
   @override
@@ -27,8 +31,8 @@ class Api {
   final http.Client _client;
   static const _timeout = Duration(seconds: 20);
 
-  /// Oturum düşerse (401) çağrılır; uygulama giriş ekranına döner.
-  void Function()? onUnauthorized;
+  /// Oturum düşerse (401 ya da askı) çağrılır; uygulama giriş ekranına döner.
+  void Function(ApiException e)? onUnauthorized;
 
   Future<Map<String, dynamic>> get(String path) => _send('GET', path);
   Future<Map<String, dynamic>> post(String path, [Map<String, dynamic>? body]) => _send('POST', path, body);
@@ -72,7 +76,7 @@ class Api {
       err?['code'] as String? ?? 'http_${res.statusCode}',
       err?['message'] as String? ?? 'Beklenmeyen bir hata oluştu (${res.statusCode}).',
     );
-    if (e.isUnauthorized && token != null) onUnauthorized?.call();
+    if (e.isUnauthorized && token != null) onUnauthorized?.call(e);
     throw e;
   }
 }

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Günlük çalıştırın (crontab): 15 3 * * * php /var/www/ailemnerede/server/cron/temizlik.php
+// Günlük çalıştırın (Hestia > Cron): 15 3 * * * php /home/KULLANICI/web/ALANADI/public_html/cron/temizlik.php
 // KVKK "ölçülülük" ve "gerektiği kadar saklama" ilkeleri gereği eski verileri siler.
 
 // Yalnızca komut satırından çalışır; web isteğine 404
@@ -41,3 +41,6 @@ foreach ($steps as $label => [$sql, $params]) {
     } while (str_contains($sql, 'LIMIT 50000') && $n === 50000);
     echo date('c') . " $label: $total kayıt\n";
 }
+
+// Yönetim panelindeki "temizlik görevi çalışmıyor" uyarısı için
+Db::run("REPLACE INTO system_state (k, v, updated_at) VALUES ('cron.temizlik', 'tamam', UTC_TIMESTAMP())");

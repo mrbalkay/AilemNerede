@@ -16,6 +16,13 @@ final class Stats
     /** created_at (UTC) → Türkiye günü */
     private const TR_DAY = 'DATE(%s + INTERVAL 3 HOUR)';
 
+    /** Gece temizlik görevinin son çalışma zamanı (UTC), hiç çalışmadıysa null */
+    public static function cronLastRun(): ?string
+    {
+        $v = Db::value("SELECT updated_at FROM system_state WHERE k = 'cron.temizlik'");
+        return $v === null ? null : (string) $v;
+    }
+
     public static function today(): string
     {
         return Visits::today();
