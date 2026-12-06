@@ -1,9 +1,15 @@
 import 'dart:async';
 
+import 'package:ailemnerede/api/api.dart';
+import 'package:ailemnerede/api/models.dart';
 import 'package:ailemnerede/services/location_service.dart';
+import 'package:ailemnerede/state/app_state.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 /// iOS konum akışını kaydeden sahte platform
 class _SahteKonum extends GeolocatorPlatform {
@@ -92,6 +98,26 @@ void main() {
     await LocationService.start();
     await LocationService.stop();
     expect(sahte.acikAkis, 0);
+    expect(await LocationService.isRunning, isFalse);
+  });
+
+  test('Oturum kapanırken uygulama öne gelirse konum akışı yeniden açılmaz', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+    final app = AppState()
+      ..status = AppStatus.ready
+      ..permissionIntroDone = true
+      ..circles = [CircleSummary(id: 1, name: 'Aile', role: 'member', sharingEnabled: true)];
+    await LocationService.start();
+    expect(sahte.acikAkis, 1);
+
+    // Sunucu oturumu bitirdi (401); çıkış sürerken kullanıcı uygulamaya geri döndü
+    app.api.onUnauthorized!(ApiException(401, 'unauthorized', 'Oturum doldu'));
+    app.setForeground(true);
+    await pumpEventQueue();
+
+    expect(app.status, AppStatus.signedOut);
+    expect(sahte.acikAkis, 0, reason: 'çıkış yapılmış hesap için konum toplanmamalı');
     expect(await LocationService.isRunning, isFalse);
   });
 }

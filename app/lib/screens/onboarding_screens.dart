@@ -109,7 +109,7 @@ class PermissionIntroScreen extends StatelessWidget {
               icon: Icons.notifications_active_rounded,
               text: android
                   ? 'Paylaşım açıkken bildirim alanında her zaman "Konumun çemberinle paylaşılıyor" yazar.'
-                  : 'Paylaşımın açık olup olmadığı haritanın üstünde ve Ben sekmesinde her zaman yazar.',
+                  : 'Paylaşım durumun Ben sekmesinde, seçili çemberdeki durumun haritanın üstünde her zaman yazar.',
             ),
             const _Bullet(icon: Icons.toggle_off_rounded, text: 'Ben sekmesinden paylaşımı istediğin an kapatabilirsin. Kapattığında çemberin bunu görür.'),
             const _Bullet(icon: Icons.delete_sweep_rounded, text: 'Konum geçmişi 30 gün sonra otomatik silinir. Reklam veya satış için kullanılmaz.'),

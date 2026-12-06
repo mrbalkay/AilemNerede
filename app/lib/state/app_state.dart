@@ -47,6 +47,9 @@ class AppState extends ChangeNotifier {
   int _lastEventId = 0;
   bool _foreground = true;
 
+  /// Çıkış sürerken (durum henüz signedOut olmadan) konum paylaşımı yeniden başlatılmasın
+  bool _cikisSuruyor = false;
+
   CircleSummary? get selectedCircle => circles.where((c) => c.id == selectedCircleId).firstOrNull;
   bool get sharingAnywhere => circles.any((c) => c.sharingEnabled);
   bool feature(String key) => features[key] ?? false;
@@ -171,16 +174,21 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _signOutLocal() async {
-    _poll?.cancel();
-    await LocationService.stop();
-    await PushService.disable();
-    await SessionStore.clear();
-    user = null;
-    circles = [];
-    detail = null;
-    places = [];
-    selectedCircleId = null;
-    _set(AppStatus.signedOut);
+    _cikisSuruyor = true;
+    try {
+      _poll?.cancel();
+      await LocationService.stop();
+      await PushService.disable();
+      await SessionStore.clear();
+      user = null;
+      circles = [];
+      detail = null;
+      places = [];
+      selectedCircleId = null;
+      _set(AppStatus.signedOut);
+    } finally {
+      _cikisSuruyor = false;
+    }
   }
 
   Future<void> markPermissionIntroDone() async {
@@ -303,7 +311,7 @@ class AppState extends ChangeNotifier {
   /// Paylaşım açık bir çember varsa ve izinler verilmişse servisi çalıştırır; yoksa durdurur.
   Future<void> syncTracking() async {
     if (!LocationService.supported || !permissionIntroDone) return;
-    if (sharingAnywhere && status == AppStatus.ready) {
+    if (sharingAnywhere && status == AppStatus.ready && !_cikisSuruyor) {
       await LocationService.start();
     } else {
       await LocationService.stop();
@@ -327,7 +335,7 @@ class AppState extends ChangeNotifier {
     if (fg) {
       _startPolling();
       refreshDetail();
-      if (sharingAnywhere && permissionIntroDone) {
+      if (sharingAnywhere && permissionIntroDone && !_cikisSuruyor) {
         // Konum izni Ayarlar'dan değiştirilmiş olabilir: iOS akışı yeni izne göre yeniden kurulur
         if (status == AppStatus.ready) unawaited(LocationService.start());
         LocationService.sendNow();

@@ -127,7 +127,7 @@ Layout::head('Ailem Nerede?', 'Ailen birbirinin nerede olduğunu görsün. Okula
     <p class="aciklama">Ailem Nerede? bir takip aracı değil, ailece paylaşma aracı. Bu yüzden kurallarımız net.</p>
     <ul class="sozler">
       <li><strong>Herkes kendi kurar</strong>Uygulama kimsenin telefonuna habersizce yüklenemez. Her üye kendi hesabıyla, davet koduyla katılır.</li>
-      <li><strong>Paylaştığını hep görür</strong>Konum paylaşılırken telefonda sürekli bir bildirim ve uygulamada açık bir uyarı durur.</li>
+      <li><strong>Paylaştığını hep görür</strong>Paylaşım durumu uygulamada her zaman yazar. Android telefonlarda paylaşım sürerken sürekli bir bildirim de durur.</li>
       <li><strong>İstediği an kapatır</strong>Paylaşımı tek dokunuşla durdurabilir. Durdurduğunda çember de bunu görür.</li>
     </ul>
     <p class="konum-sozu">Konumun ve konum geçmişin yalnızca senin ve çemberindekilerin içindir. Yönetim panelimizde konum görüntüleme yoktur; ekibimiz konumuna bakmaz, konum verini işlemez, satmaz, reklam için kullanmaz. Konum geçmişin <?= $days ?> gün sonra kendiliğinden silinir.</p>

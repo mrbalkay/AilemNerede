@@ -64,7 +64,7 @@ Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunma
   </ul>
 
   <h2>5. Toplama yöntemi</h2>
-  <p>Veriler, uygulamaya ve siteye girdiğiniz bilgiler ile telefonunuzun konum ve pil servislerinden, verdiğiniz izinler dahilinde otomatik yollarla toplanır. Konum, uygulama kapalıyken de toplanabilir; bu sırada telefonunuzda sürekli bir bildirim görünür.</p>
+  <p>Veriler, uygulamaya ve siteye girdiğiniz bilgiler ile telefonunuzun konum ve pil servislerinden, verdiğiniz izinler dahilinde otomatik yollarla toplanır. Konum, uygulama kapalıyken de toplanabilir. Bu sırada Android telefonlarda sürekli bir bildirim görünür; iPhone'da konum izni "Uygulamayı Kullanırken" ise ekranın üstünde konum göstergesi görünür, "Her zaman" izninde bu gösterge gösterilmez. Paylaşım durumunuz uygulamada her zaman yazar.</p>
 
   <h2>6. Saklama süreleri</h2>
   <ul>
