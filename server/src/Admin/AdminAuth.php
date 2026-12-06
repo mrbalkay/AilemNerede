@@ -100,13 +100,16 @@ final class AdminAuth
         }
         if ($row['totp_secret'] !== null) {
             $counter = Totp::match((string) $row['totp_secret'], (string) $totp);
-            // Aynı kod (ya da daha eskisi) ikinci kez kabul edilmez
-            if ($counter === null || ($row['totp_last_counter'] !== null && $counter <= (int) $row['totp_last_counter'])) {
+            // Aynı kod (ya da daha eskisi) ikinci kez kabul edilmez. Denetim ve kayıt tek koşullu
+            // UPDATE'tir: aynı anda gelen iki istekten yalnızca biri sayacı ilerletebilir.
+            if ($counter === null || Db::run(
+                'UPDATE admin_users SET totp_last_counter = ? WHERE id = ? AND (totp_last_counter IS NULL OR totp_last_counter < ?)',
+                [$counter, $row['id'], $counter]
+            )->rowCount() !== 1) {
                 self::$lastError = 'kod';
                 self::audit('giris.basarisiz', $user, ['neden' => 'kod']);
                 return false;
             }
-            Db::run('UPDATE admin_users SET totp_last_counter = ? WHERE id = ?', [$counter, $row['id']]);
         }
         // Başarılı giriş kullanıcı adının deneme hakkını tüketmez
         RateLimiter::reset('admin-login-user:' . $user, 900);

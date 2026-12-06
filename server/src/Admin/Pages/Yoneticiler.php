@@ -141,11 +141,12 @@ final class Yoneticiler
                 return;
             case 'totp-onayla':
                 $secret = (string) ($_POST['secret'] ?? '');
-                if (!preg_match('/^[A-Z2-7]{32}$/', $secret) || !Totp::verify($secret, (string) ($_POST['kod'] ?? ''))) {
+                $counter = preg_match('/^[A-Z2-7]{32}$/', $secret) ? Totp::match($secret, (string) ($_POST['kod'] ?? '')) : null;
+                if ($counter === null) {
                     self::show('Kod doğrulanamadı. Uygulamadaki güncel kodu girin; telefonun saatinin doğru olduğundan emin olun.', 400, preg_match('/^[A-Z2-7]{32}$/', $secret) ? ['secret' => $secret] : []);
                     return;
                 }
-                Db::run('UPDATE admin_users SET totp_secret = ?, totp_last_counter = ? WHERE id = ?', [$secret, Totp::match($secret, (string) ($_POST['kod'] ?? '')), $me['id']]);
+                Db::run('UPDATE admin_users SET totp_secret = ?, totp_last_counter = ? WHERE id = ?', [$secret, $counter, $me['id']]);
                 AdminAuth::endOtherSessions((int) $me['id']);
                 AdminAuth::audit('admin.totp_on', (string) $me['username']);
                 View::redirect('/yonetim/yoneticiler?m=totp-acik');

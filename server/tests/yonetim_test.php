@@ -463,6 +463,28 @@ $tests['kurulum_devam'] = static function (): void {
     php_in_pkg('\AilemNerede\Services\Migrator::apply();');
 };
 
+$tests['kurulum_totp_sayaci'] = static function (): void {
+    tablolari_sil();
+    @unlink(kurulum_dosya('config.php'));
+    [, $jar] = kurulum_baslat();
+    kurulum_post('mysql', mysql_formu(), $jar);
+    kurulum_post('tablolar', [], $jar);
+    kurulum_post('site', [
+        'base_url' => 'http://127.0.0.1:8090', 'controller_name' => 'Deneme Ltd.', 'controller_address' => 'İstanbul',
+        'contact_email' => 'kvkk@ornek.com', 'mail_from' => 'noreply@ornek.com', 'smtp_host' => '', 'smtp_port' => '587',
+        'smtp_user' => '', 'smtp_pass' => '', 'smtp_secure' => 'tls',
+    ], $jar);
+    kurulum_post('yonetici', ['username' => 'totp_kurulum', 'password' => 'uzun-guclu-sifre-1', 'password2' => 'uzun-guclu-sifre-1', 'allowed_ips' => '', 'totp' => '1'], $jar);
+    [, $b] = http('GET', '/setup.php?adim=yonetici', null, [], $jar);
+    preg_match('#class="gizli-anahtar"><code>([A-Z2-7 ]+)</code>#', $b, $m);
+    $secret = str_replace(' ', '', $m[1] ?? '');
+    check('Sihirbaz iki aşamalı doğrulama anahtarını gösterir', $secret !== '', substr(strip_tags($b), 0, 300));
+    $kod = trim(php_in_pkg('echo \AilemNerede\Admin\Totp::code(' . var_export($secret, true) . ');'));
+    [$s, , $h] = kurulum_post('yonetici', ['totp_kodu' => $kod], $jar);
+    $sayac = db()->query("SELECT totp_last_counter FROM admin_users WHERE username = 'totp_kurulum'")->fetchColumn();
+    check('Sihirbazda onaylanan kod kaydedilir, girişte yeniden kullanılamaz', $s === 302 && $sayac !== null && $sayac !== false, [$s, $h['location'] ?? '', $sayac]);
+};
+
 $tests['kurulum_tam_akis'] = static function (): void {
     tablolari_sil();
     @unlink(kurulum_dosya('config.php'));
@@ -834,6 +856,44 @@ $tests['totp_tekrar_kullanilamaz'] = static function (): void {
     $b = [];
     [$s, $body] = yonetici_giris_yap('totp_tekrar', 'dogru-sifre-12345', $b, $kod);
     check('Aynı kod ikinci kez kullanılamaz', $s === 401 && str_contains($body, 'Doğrulama kodu'), [$s, substr(strip_tags($body), 0, 200)]);
+};
+
+$tests['totp_eszamanli_giris'] = static function (): void {
+    global $PKG;
+    hiz_sinirini_sifirla();
+    $secret = trim(php_in_pkg('echo \AilemNerede\Admin\Totp::generateSecret();'));
+    yonetici_olustur('totp_yaris', 'dogru-sifre-12345', $secret);
+    $calistir = static function (array $kaymalar) use ($PKG, $secret): array {
+        $bas = microtime(true) + 1.5;
+        $islemler = [];
+        foreach ($kaymalar as $i => [$kayma, $gecikme]) {
+            $dosya = tempnam(sys_get_temp_dir(), 'an') . '.php';
+            file_put_contents($dosya, "<?php\nrequire '$PKG/public_html/src/bootstrap.php';\n"
+                . '$_SERVER["REMOTE_ADDR"] = "10.9.9.' . ($i + 1) . '";'
+                . '$kod = \AilemNerede\Admin\Totp::code(' . var_export($secret, true) . ', null, ' . $kayma . ');'
+                . '\AilemNerede\Core\Db::pdo();'
+                . 'while (microtime(true) < ' . ($bas + $gecikme) . ') { usleep(50); }'
+                . 'echo \AilemNerede\Admin\AdminAuth::login("totp_yaris", "dogru-sifre-12345", $kod) ? "evet" : "hayir";');
+            $islemler[] = [proc_open([PHP_BINARY, $dosya], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $borular), $borular, $dosya];
+        }
+        $sonuc = [];
+        foreach ($islemler as [$p, $borular, $dosya]) {
+            $sonuc[] = trim(stream_get_contents($borular[1]) . stream_get_contents($borular[2]));
+            proc_close($p);
+            unlink($dosya);
+        }
+        return $sonuc;
+    };
+    $sonuc = $calistir([[0, 0], [0, 0]]);
+    sort($sonuc);
+    check('Aynı kodla aynı anda iki giriş: yalnızca biri kabul edilir', $sonuc === ['evet', 'hayir'], $sonuc);
+    hiz_sinirini_sifirla();
+    db()->exec("UPDATE admin_users SET totp_last_counter = totp_last_counter - 1 WHERE username = 'totp_yaris'");
+    $once = (int) db()->query("SELECT totp_last_counter FROM admin_users WHERE username = 'totp_yaris'")->fetchColumn();
+    $calistir([[1, 0], [0, 0.03]]);
+    $sonra = (int) db()->query("SELECT totp_last_counter FROM admin_users WHERE username = 'totp_yaris'")->fetchColumn();
+    check('Eşzamanlı girişlerde kayıtlı adım geriye gitmez', $sonra === $once + 2, [$once, $sonra]);
+    hiz_sinirini_sifirla();
 };
 
 $tests['basarili_giris_sinira_sayilmaz'] = static function (): void {

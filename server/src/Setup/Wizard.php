@@ -402,10 +402,11 @@ final class Wizard
                 unset($_SESSION['yonetici_bekleyen']);
                 return [];
             }
-            if (!Totp::verify((string) $pending['secret'], (string) $_POST['totp_kodu'])) {
+            $counter = Totp::match((string) $pending['secret'], (string) $_POST['totp_kodu']);
+            if ($counter === null) {
                 return ['Kod doğrulanamadı. Kimlik doğrulayıcı uygulamadaki güncel 6 haneli kodu girin; telefonun saatinin doğru olduğundan emin olun.'];
             }
-            self::createAdmin((string) $pending['username'], (string) $pending['hash'], (string) $pending['secret'], (array) $pending['ips']);
+            self::createAdmin((string) $pending['username'], (string) $pending['hash'], (string) $pending['secret'], (array) $pending['ips'], $counter);
             unset($_SESSION['yonetici_bekleyen'], $_SESSION['ip_uyari']);
             return [];
         }
@@ -445,9 +446,10 @@ final class Wizard
     }
 
     /** @param list<string> $ips */
-    private static function createAdmin(string $username, string $hash, ?string $secret, array $ips): void
+    /** @param ?int $totpCounter onay kodunun adımı: aynı kod girişte yeniden kullanılamasın */
+    private static function createAdmin(string $username, string $hash, ?string $secret, array $ips, ?int $totpCounter = null): void
     {
-        $id = Db::insert('admin_users', ['username' => $username, 'password_hash' => $hash, 'totp_secret' => $secret]);
+        $id = Db::insert('admin_users', ['username' => $username, 'password_hash' => $hash, 'totp_secret' => $secret, 'totp_last_counter' => $totpCounter]);
         Db::insert('admin_audit', [
             'admin_id' => $id,
             'action' => 'kurulum.yonetici',

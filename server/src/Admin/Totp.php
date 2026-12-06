@@ -36,7 +36,8 @@ final class Totp
         if (!preg_match('/^\d{6}$/', $code) || $secret === '') {
             return null;
         }
-        $base = intdiv($time ?? time(), 30);
+        $time ??= time(); // saat bir kez okunur: dönen adım, eşleşen kodun adımıyla aynı olsun
+        $base = intdiv($time, 30);
         for ($i = -$window; $i <= $window; $i++) {
             if (hash_equals(self::code($secret, $time, $i), $code)) {
                 return $base + $i;
