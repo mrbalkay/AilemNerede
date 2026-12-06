@@ -5,8 +5,11 @@
 #   APP_STORE_CONNECT_API_KEY (.p8 içeriği, Admin rolü), APP_STORE_CONNECT_KEY_ID,
 #   APP_STORE_CONNECT_ISSUER_ID, IOS_TEAM_ID
 # Kullanım (depo kökünden): .github/scripts/ios-bulut.sh DERLEME_NO
+# ESKI_SERTIFIKALAR=true: önceki çalıştırmaların bıraktığı "Created via API" geliştirme sertifikalarını
+# da iptal eder (Apple'ın sertifika sınırı dolduysa bir kez; Actions > Uygulama > Run workflow).
 set -euo pipefail
 BUILD_NUMBER="${1:?derleme numarası gerekli}"
+SERT="$(cd "$(dirname "$0")" && pwd)/asc-sertifika.rb"
 
 for v in APP_STORE_CONNECT_API_KEY APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID IOS_TEAM_ID; do
   if [ -z "${!v:-}" ]; then echo "::error::$v secret'ı tanımlı değil (docs/KURULUM.md bölüm 5)"; exit 1; fi
@@ -17,6 +20,31 @@ KEY_PATH="$KEY_DIR/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
 mkdir -p "$KEY_DIR"
 printf '%s\n' "$APP_STORE_CONNECT_API_KEY" > "$KEY_PATH"
 chmod 600 "$KEY_PATH"
+export ASC_KEY_PATH="$KEY_PATH"
+
+# Xcode, anahtarı olmayan her yeni makinede "Created via API" adlı bir geliştirme sertifikası üretir.
+# Arşivden önceki liste saklanır; iş bitince (başarısız olsa da) yalnızca bu çalıştırmanın ürettiği
+# sertifikalar iptal edilir. Başka hiçbir sertifikaya dokunulmaz.
+apiSertifikalari() { ruby "$SERT" liste | awk -F'\t' '$2 == "Created via API" { print $1 }'; }
+if [ "${ESKI_SERTIFIKALAR:-}" = true ]; then
+  ESKI="$(apiSertifikalari)"
+  if [ -n "$ESKI" ]; then ruby "$SERT" iptal $ESKI; else echo 'İptal edilecek eski sertifika yok.'; fi
+fi
+ONCE="$RUNNER_TEMP/sertifikalar-once.txt"
+if ruby "$SERT" liste | cut -f1 > "$ONCE"; then
+  temizle() {
+    local yeni
+    yeni="$(apiSertifikalari | grep -vxF -f "$ONCE" || true)"
+    if [ -n "$yeni" ]; then
+      ruby "$SERT" iptal $yeni || echo "::warning::Bu çalıştırmanın geliştirme sertifikası iptal edilemedi: $yeni"
+    fi
+  }
+  trap temizle EXIT
+else
+  rm -f "$ONCE"
+  echo "::warning::Sertifikalar listelenemedi (API anahtarının rolü Admin olmalı); bu çalıştırmanın geliştirme sertifikası iptal edilmeyecek."
+fi
+
 AUTH=(-allowProvisioningUpdates
       -authenticationKeyPath "$KEY_PATH"
       -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID"

@@ -885,15 +885,23 @@ $tests['totp_eszamanli_giris'] = static function (): void {
         }
         return $sonuc;
     };
+    // Kodlar 30 sn'lik adıma bağlı: sınıra yakınsa bekle ki iki işlem aynı adımda kod üretsin
+    $sinirdanUzak = static function (): void {
+        while (30 - time() % 30 < 5) {
+            usleep(200000);
+        }
+    };
+    $sinirdanUzak();
     $sonuc = $calistir([[0, 0], [0, 0]]);
     sort($sonuc);
     check('Aynı kodla aynı anda iki giriş: yalnızca biri kabul edilir', $sonuc === ['evet', 'hayir'], $sonuc);
     hiz_sinirini_sifirla();
-    db()->exec("UPDATE admin_users SET totp_last_counter = totp_last_counter - 1 WHERE username = 'totp_yaris'");
-    $once = (int) db()->query("SELECT totp_last_counter FROM admin_users WHERE username = 'totp_yaris'")->fetchColumn();
+    $sinirdanUzak();
+    $adim = intdiv(time(), 30);
+    db()->exec('UPDATE admin_users SET totp_last_counter = ' . ($adim - 1) . " WHERE username = 'totp_yaris'");
     $calistir([[1, 0], [0, 0.03]]);
     $sonra = (int) db()->query("SELECT totp_last_counter FROM admin_users WHERE username = 'totp_yaris'")->fetchColumn();
-    check('Eşzamanlı girişlerde kayıtlı adım geriye gitmez', $sonra === $once + 2, [$once, $sonra]);
+    check('Eşzamanlı girişlerde kayıtlı adım geriye gitmez', $sonra === $adim + 1, [$adim, $sonra]);
     hiz_sinirini_sifirla();
 };
 

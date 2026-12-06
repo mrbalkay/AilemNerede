@@ -8,6 +8,11 @@ on:
   pull_request:
     paths: ['app/**', '.github/workflows/uygulama.yml', '.github/scripts/**']
   workflow_dispatch:
+    inputs:
+      eski_sertifikalari_iptal:
+        description: 'iOS: önceki CI çalıştırmalarının bıraktığı "Created via API" geliştirme sertifikalarını iptal et (Apple sertifika sınırı dolduysa)'
+        type: boolean
+        default: false
 
 env:
   FLUTTER_VERSION: '3.50.2'
@@ -94,6 +99,8 @@ jobs:
     name: iOS
     needs: denetim
     runs-on: macos-latest
+    # Bulut imzası sertifika listesine bakıp kendi ürettiğini iptal eder: iki iOS işi aynı anda çalışmasın
+    concurrency: { group: ios-imza, cancel-in-progress: false }
     env:
       APP_VERSION: ${{ needs.denetim.outputs.surum }} (${{ github.run_number }})
       IOS_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
@@ -125,6 +132,7 @@ jobs:
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          ESKI_SERTIFIKALAR: ${{ inputs.eski_sertifikalari_iptal }}
         run: .github/scripts/ios-bulut.sh ${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         if: env.IOS_CERTIFICATE_P12_BASE64 != '' || env.APP_STORE_CONNECT_API_KEY != ''
