@@ -181,6 +181,17 @@ Bu anahtarı ve şifresini güvenli bir yerde yedekleyin. Play Console'da **Play
 
 Apple Developer hesabı gerekir (yıllık ücretli).
 
+İki imza yolu var. **Önerilen: Apple bulut imzası.** Sertifika (.p12) ve profil gerekmez; anahtarı Apple tutar.
+
+1. Certificates, Identifiers & Profiles > **Identifiers** > **+** > App IDs > App. Description `Ailem Nerede`, Bundle ID **Explicit** `net.balkay.ailemnerede`. Capabilities: **Push Notifications** işaretli.
+2. App Store Connect > Uygulamalar > **+** > Yeni uygulama: platform iOS, ad `Ailem Nerede?`, birincil dil Türkçe, Bundle ID listeden `net.balkay.ailemnerede`, SKU `ailemnerede-ios`, kullanıcı erişimi Full Access.
+3. App Store Connect > Kullanıcılar ve Erişim > Entegrasyonlar > App Store Connect API > anahtar oluşturun, rol **Admin** (bulut imzası bunu ister).
+4. Secrets: `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_API_KEY` (.p8 dosyasının tüm içeriği), `IOS_TEAM_ID` (Developer sayfasında adınızın yanındaki 10 karakter).
+
+Bu dört secret varsa her derleme bulut imzasıyla IPA üretir ve TestFlight'a yükler. `.p12` secret'ları da girilirse onlar kullanılır.
+
+**Elle imza (.p12):** Mac'te Anahtar Zinciri'nden dışa aktarılabilen bir dağıtım sertifikanız varsa:
+
 1. Certificates > **Apple Distribution** sertifikası oluşturun, Anahtar Zinciri'nden `.p12` olarak dışa aktarın.
 2. Identifiers > `net.balkay.ailemnerede` (Push Notifications yeteneği açık).
 3. Profiles > **App Store** dağıtım profili.

@@ -103,31 +103,39 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
       - run: .github/scripts/dart-defines.sh app/dart-defines.json
+      # İmza yolu: .p12 + profil varsa elle imza; yoksa API anahtarı varsa Apple bulut imzası; hiçbiri yoksa imzasız
       - name: İmzasız derleme
-        if: env.IOS_CERTIFICATE_P12_BASE64 == ''
+        if: env.IOS_CERTIFICATE_P12_BASE64 == '' && env.APP_STORE_CONNECT_API_KEY == ''
         working-directory: app
         run: flutter build ios --release --no-codesign --build-number ${{ github.run_number }} --dart-define-from-file=dart-defines.json
-      - name: İmza kurulumu
+      - name: İmza kurulumu (.p12)
         if: env.IOS_CERTIFICATE_P12_BASE64 != ''
         env:
           IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
           IOS_PROVISION_PROFILE_BASE64: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
           IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
         run: .github/scripts/ios-imza.sh
-      - name: İmzalı IPA
+      - name: İmzalı IPA (.p12)
         if: env.IOS_CERTIFICATE_P12_BASE64 != ''
         working-directory: app
         run: flutter build ipa --release --build-number ${{ github.run_number }} --dart-define-from-file=dart-defines.json --export-options-plist="$EXPORT_OPTIONS"
+      - name: İmzalı IPA (Apple bulut imzası)
+        if: env.IOS_CERTIFICATE_P12_BASE64 == '' && env.APP_STORE_CONNECT_API_KEY != ''
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+        run: .github/scripts/ios-bulut.sh ${{ github.run_number }}
       - uses: actions/upload-artifact@v4
-        if: env.IOS_CERTIFICATE_P12_BASE64 != ''
+        if: env.IOS_CERTIFICATE_P12_BASE64 != '' || env.APP_STORE_CONNECT_API_KEY != ''
         with:
           name: ios
           path: app/build/ios/ipa/*.ipa
       - name: IPA yolu
-        if: env.IOS_CERTIFICATE_P12_BASE64 != '' && env.APP_STORE_CONNECT_API_KEY != ''
+        if: env.APP_STORE_CONNECT_API_KEY != ''
         run: echo "IPA_PATH=$(ls "$GITHUB_WORKSPACE"/app/build/ios/ipa/*.ipa | head -1)" >> "$GITHUB_ENV"
       - name: TestFlight'a gönder
-        if: env.IOS_CERTIFICATE_P12_BASE64 != '' && env.APP_STORE_CONNECT_API_KEY != ''
+        if: env.APP_STORE_CONNECT_API_KEY != ''
         uses: apple-actions/upload-testflight-build@v3
         with:
           app-path: ${{ env.IPA_PATH }}
