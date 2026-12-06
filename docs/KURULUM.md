@@ -19,7 +19,7 @@ Hestia > **DB** > Veritabanı ekle. Hestia ad ve kullanıcının başına hesap 
 
 ### 1.2 Paketi yükleme
 
-1. GitHub > **Actions** > `Sunucu (PHP + MySQL)` > en son yeşil çalıştırma > **Artifacts** > `sunucu-paketi` dosyasını indirin.
+1. `main` dalının son paketi hep aynı adrestedir: `https://github.com/mrbalkay/AilemNerede/releases/download/sunucu-son/public_html.zip` (hangi commit'ten derlendiği yanındaki `SURUM.txt` içinde). Diğer dallar için: GitHub > **Actions** > `Sunucu (PHP + MySQL)` > yeşil çalıştırma > **Artifacts** > `sunucu-paketi`.
 2. Zip'i açın. İçinde `public_html/` klasörü vardır: sunucu, tanıtım sitesi ve web uygulaması (`/app/`).
 3. Hestia'nın `public_html` içine koyduğu örnek `index.html` dosyasını silin, paketin `public_html/` içeriğini oraya yükleyin (SFTP veya Hestia dosya yöneticisi). Gizli dosyalar da (`.htaccess`) gitmeli.
 4. Dosyaları **Hestia kullanıcısı** olarak yükleyin, root olarak değil. PHP o kullanıcıyla çalışır ve `config/` klasörüne yazabilmelidir. Root ile yüklediyseniz: `chown -R KULLANICI:KULLANICI /home/KULLANICI/web/ailemnerede.balkay.net/public_html`
@@ -30,7 +30,9 @@ Hestia > **DB** > Veritabanı ekle. Hestia ad ve kullanıcının başına hesap 
 ├── src/  config/  database/  cron/  deploy/          (web'den açılmaz)
 ```
 
-Sonraki güncellemeleri `VPS'e yayın` iş akışı kendisi yükler (bölüm 4). Yayın, sunucudaki `config/config.php`, `config/kurulum-*.php` ve `config/firebase*` dosyalarına dokunmaz.
+**Windows'ta kolay güncelleme:** `araclar/guncelle.bat` dosyasını bir klasöre koyup çift tıklayın. O klasöre kaynak kodu (`repo\`, git kuruluysa `git pull` ile) ve son paketi (`vps\public_html\`) indirir; paket değişmediyse söyler, yeni veritabanı adımı (migration) geldiyse sunucuda `php database/migrate.php` çalıştırmanızı hatırlatır.
+
+Sonraki güncellemeleri `VPS'e yayın` iş akışı da yükleyebilir (bölüm 4). Yayın, sunucudaki `config/config.php`, `config/kurulum-*.php` ve `config/firebase*` dosyalarına dokunmaz.
 
 ### 1.3 nginx ek dosyası
 

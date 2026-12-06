@@ -2,9 +2,10 @@ name: Sunucu (PHP + MySQL)
 
 on:
   push:
-    paths: ['server/**', 'app/**', '.github/workflows/sunucu.yml', '.github/scripts/**']
+    branches: ['**']
+    paths: ['server/**', 'app/**', 'araclar/**', '.github/workflows/sunucu.yml', '.github/scripts/**']
   pull_request:
-    paths: ['server/**', 'app/**', '.github/workflows/sunucu.yml', '.github/scripts/**']
+    paths: ['server/**', 'app/**', 'araclar/**', '.github/workflows/sunucu.yml', '.github/scripts/**']
   workflow_dispatch:
 
 jobs:
@@ -95,3 +96,75 @@ jobs:
           name: sunucu-paketi
           path: dist/sunucu
           include-hidden-files: true
+
+  # main'in son paketi hep aynı adresten indirilir (araclar/guncelle.bat bunu kullanır):
+  #   https://github.com/<depo>/releases/download/sunucu-son/public_html.zip  (+ SURUM.txt)
+  # Pakette ayar dosyası ve anahtar yoktur (paket işi bunu denetler).
+  son-paket:
+    name: Son paket (sabit indirme adresi)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: paket
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    concurrency: { group: sunucu-son, cancel-in-progress: false }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      R: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: sunucu-paketi, path: dist/sunucu }
+      - name: Zip ve sürüm bilgisi
+        env:
+          MESAJ: ${{ github.event.head_commit.message }}
+        run: |
+          test -f dist/sunucu/public_html/index.php
+          (cd dist/sunucu && zip -qr ../public_html.zip public_html)
+          {
+            echo "$GITHUB_SHA"
+            echo "Derlendi: $(date -u '+%Y-%m-%d %H:%M UTC') · çalıştırma ${{ github.run_number }}"
+            printf 'Commit: %s\n' "$(printf '%s' "$MESAJ" | head -1)"
+          } > dist/SURUM.txt
+          cat dist/SURUM.txt
+      - name: Yayınla
+        run: |
+          if ! gh release view sunucu-son -R "$R" > /dev/null 2>&1; then
+            gh release create sunucu-son -R "$R" --target "$GITHUB_SHA" --prerelease \
+              --title 'Son sunucu paketi (main)' \
+              --notes "main dalının son public_html paketi. Her main güncellemesinde yenilenir. Hangi commit'ten derlendiği SURUM.txt içindedir. Kurulum: docs/KURULUM.md"
+          else
+            gh api -X PATCH "repos/$R/git/refs/tags/sunucu-son" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+          fi
+          gh release upload sunucu-son dist/public_html.zip dist/SURUM.txt --clobber -R "$R"
+
+  # Güncelleyiciyi gerçek Windows'ta, git varken ve yokken dener
+  guncelleyici:
+    name: guncelle.bat (Windows)
+    needs: son-paket
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: araclar }
+      - name: git ile, iki kez (ikincisi "Paket değişmedi" demeli)
+        shell: cmd
+        env: { AN_SESSIZ: '1' }
+        run: |
+          mkdir %RUNNER_TEMP%\a && copy araclar\guncelle.bat %RUNNER_TEMP%\a\ || exit /b 1
+          call %RUNNER_TEMP%\a\guncelle.bat || exit /b 1
+          if not exist %RUNNER_TEMP%\a\repo\.git exit /b 1
+          if not exist %RUNNER_TEMP%\a\vps\public_html\index.php exit /b 1
+          if not exist %RUNNER_TEMP%\a\vps\public_html\.htaccess exit /b 1
+          if exist %RUNNER_TEMP%\a\vps\public_html\config\config.php exit /b 1
+          call %RUNNER_TEMP%\a\guncelle.bat > %RUNNER_TEMP%\ikinci.txt || exit /b 1
+          type %RUNNER_TEMP%\ikinci.txt
+          findstr /c:"Paket de" %RUNNER_TEMP%\ikinci.txt > nul || exit /b 1
+      - name: git olmadan (zip)
+        shell: cmd
+        env: { AN_SESSIZ: '1' }
+        run: |
+          set "PATH=C:\Windows\system32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+          where git && exit /b 1
+          mkdir %RUNNER_TEMP%\b && copy araclar\guncelle.bat %RUNNER_TEMP%\b\ || exit /b 1
+          call %RUNNER_TEMP%\b\guncelle.bat || exit /b 1
+          if not exist %RUNNER_TEMP%\b\repo\README.md exit /b 1
+          if exist %RUNNER_TEMP%\b\repo\.git exit /b 1
+          if not exist %RUNNER_TEMP%\b\vps\public_html\app\index.html exit /b 1
