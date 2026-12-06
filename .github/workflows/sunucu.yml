@@ -102,9 +102,11 @@ jobs:
   # main'in son paketi hep aynı adresten indirilir (araclar/guncelle.bat bunu kullanır):
   #   https://github.com/<depo>/releases/download/sunucu-son/public_html.zip  (+ SURUM.txt)
   # Pakette ayar dosyası ve anahtar yoktur (paket işi bunu denetler).
+  # Yalnızca yayımlanandan daha yeni ve paketi etkileyen bir commit yayımlanır; değişken ya da
+  # secret değiştiyse Actions > Sunucu > Run workflow (main) paketi zorla yeniler.
   son-paket:
     name: Son paket (sabit indirme adresi)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: paket
     runs-on: ubuntu-latest
     permissions: { contents: write }
@@ -113,60 +115,147 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       R: ${{ github.repository }}
     steps:
+      - name: Yayımlanmalı mı?
+        id: karar
+        env:
+          OLAY: ${{ github.event_name }}
+        run: |
+          yayinla() { echo "yayinla=$1" >> "$GITHUB_OUTPUT"; echo "$2"; exit 0; }
+          if ! gh release view sunucu-son -R "$R" > /dev/null 2>&1; then yayinla true 'İlk yayın.'; fi
+          if ! gh release download sunucu-son -R "$R" -p SURUM.txt -O eski.txt 2> /dev/null; then yayinla true 'Önceki sürüm bilgisi yok.'; fi
+          ESKI="$(head -1 eski.txt | cut -d- -f1)"
+          echo "Yayımlanan: $ESKI  Bu çalıştırma: $GITHUB_SHA"
+          if ! gh api "repos/$R/compare/$ESKI...$GITHUB_SHA" > cmp.json 2> /dev/null; then yayinla true 'Yayımlanan commit karşılaştırılamadı.'; fi
+          DURUM="$(jq -r .status cmp.json)"
+          if [ "$DURUM" = behind ] || [ "$DURUM" = diverged ]; then yayinla false "Daha yeni bir paket zaten yayımlanmış ($DURUM)."; fi
+          if [ "$OLAY" = workflow_dispatch ]; then yayinla true 'Elle başlatıldı: zorla yenileniyor.'; fi
+          if [ "$DURUM" = identical ]; then yayinla false 'Bu commit zaten yayımlanmış.'; fi
+          if [ "$(jq '.files | length' cmp.json)" -ge 300 ]; then yayinla true 'Çok sayıda değişiklik.'; fi
+          if jq -r '.files[].filename' cmp.json | grep -qE '^(server/|app/|\.github/scripts/)'; then yayinla true 'Paketi etkileyen değişiklik var.'; fi
+          yayinla false 'Paketi etkileyen değişiklik yok (yalnızca araçlar ya da iş akışı).'
       - uses: actions/download-artifact@v4
+        if: steps.karar.outputs.yayinla == 'true'
         with: { name: sunucu-paketi, path: dist/sunucu }
       - name: Zip ve sürüm bilgisi
+        if: steps.karar.outputs.yayinla == 'true'
         env:
           MESAJ: ${{ github.event.head_commit.message }}
         run: |
           test -f dist/sunucu/public_html/index.php
           (cd dist/sunucu && zip -qr ../public_html.zip public_html)
           {
-            echo "$GITHUB_SHA"
+            echo "$GITHUB_SHA-$GITHUB_RUN_NUMBER"
             echo "Derlendi: $(date -u '+%Y-%m-%d %H:%M UTC') · çalıştırma ${{ github.run_number }}"
-            printf 'Commit: %s\n' "$(printf '%s' "$MESAJ" | head -1)"
+            if [ -n "$MESAJ" ]; then printf 'Commit: %s\n' "$(printf '%s' "$MESAJ" | head -1)"; fi
           } > dist/SURUM.txt
           cat dist/SURUM.txt
       - name: Yayınla
+        if: steps.karar.outputs.yayinla == 'true'
         run: |
           if ! gh release view sunucu-son -R "$R" > /dev/null 2>&1; then
             gh release create sunucu-son -R "$R" --target "$GITHUB_SHA" --prerelease \
               --title 'Son sunucu paketi (main)' \
-              --notes "main dalının son public_html paketi. Her main güncellemesinde yenilenir. Hangi commit'ten derlendiği SURUM.txt içindedir. Kurulum: docs/KURULUM.md"
-          else
-            gh api -X PATCH "repos/$R/git/refs/tags/sunucu-son" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+              --notes "main dalının son public_html paketi. Paketi etkileyen her main güncellemesinde yenilenir. Hangi commit'ten derlendiği SURUM.txt içindedir (etiketin gösterdiği commit değil). Kurulum: docs/KURULUM.md"
           fi
-          gh release upload sunucu-son dist/public_html.zip dist/SURUM.txt --clobber -R "$R"
+          # Önce paket, sonra sürüm: sürümü yeni gören güncelleyici yeni paketi indirir
+          gh release upload sunucu-son dist/public_html.zip --clobber -R "$R"
+          gh release upload sunucu-son dist/SURUM.txt --clobber -R "$R"
 
-  # Güncelleyiciyi gerçek Windows'ta, git varken ve yokken dener
+  # Güncelleyiciyi gerçek Windows'ta (PowerShell 5.1) dener: paket bu çalıştırmanın paketidir,
+  # yerel bir HTTP sunucusundan verilir; böylece her push'ta ve PR'da çalışır.
   guncelleyici:
     name: guncelle.bat (Windows)
-    needs: son-paket
+    needs: paket
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with: { sparse-checkout: araclar }
-      - name: git ile, iki kez (ikincisi "Paket değişmedi" demeli)
-        shell: cmd
-        env: { AN_SESSIZ: '1' }
+      - uses: actions/download-artifact@v4
+        with: { name: sunucu-paketi, path: paket }
+      - name: Dene
+        shell: powershell
         run: |
-          mkdir %RUNNER_TEMP%\a && copy araclar\guncelle.bat %RUNNER_TEMP%\a\ || exit /b 1
-          call %RUNNER_TEMP%\a\guncelle.bat || exit /b 1
-          if not exist %RUNNER_TEMP%\a\repo\.git exit /b 1
-          if not exist %RUNNER_TEMP%\a\vps\public_html\index.php exit /b 1
-          if not exist %RUNNER_TEMP%\a\vps\public_html\.htaccess exit /b 1
-          if exist %RUNNER_TEMP%\a\vps\public_html\config\config.php exit /b 1
-          call %RUNNER_TEMP%\a\guncelle.bat > %RUNNER_TEMP%\ikinci.txt || exit /b 1
-          type %RUNNER_TEMP%\ikinci.txt
-          findstr /c:"Paket de" %RUNNER_TEMP%\ikinci.txt > nul || exit /b 1
-      - name: git olmadan (zip)
-        shell: cmd
-        env: { AN_SESSIZ: '1' }
-        run: |
-          set "PATH=C:\Windows\system32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
-          where git && exit /b 1
-          mkdir %RUNNER_TEMP%\b && copy araclar\guncelle.bat %RUNNER_TEMP%\b\ || exit /b 1
-          call %RUNNER_TEMP%\b\guncelle.bat || exit /b 1
-          if not exist %RUNNER_TEMP%\b\repo\README.md exit /b 1
-          if exist %RUNNER_TEMP%\b\repo\.git exit /b 1
-          if not exist %RUNNER_TEMP%\b\vps\public_html\app\index.html exit /b 1
+          $ErrorActionPreference = 'Stop'
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          $env:AN_SESSIZ = '1'
+          $t = $env:RUNNER_TEMP
+          $srv = Join-Path $t 'srv'
+          New-Item -ItemType Directory -Force $srv | Out-Null
+          function Paket($surum, $ekMig) {
+            if ($ekMig) { Set-Content (Join-Path 'paket\public_html\database\migrations' $ekMig) '<?php return "";' }
+            Remove-Item (Join-Path $srv 'public_html.zip') -ErrorAction SilentlyContinue
+            Compress-Archive -Path 'paket\public_html' -DestinationPath (Join-Path $srv 'public_html.zip')
+            Set-Content (Join-Path $srv 'SURUM.txt') @($surum, 'Derlendi: deneme') -Encoding UTF8
+          }
+          function Calistir($dizin, $beklenenKod = 0) {
+            $cikti = cmd /c "`"$dizin\guncelle.bat`" 2>&1"
+            $kod = $LASTEXITCODE
+            $cikti | Write-Host
+            if ($kod -ne $beklenenKod) { throw "guncelle.bat çıkış kodu $kod (beklenen $beklenenKod)" }
+            return ($cikti -join "`n")
+          }
+          function Olmali($yol) { if (-not (Test-Path -LiteralPath $yol)) { throw "Yok: $yol" } }
+          function Olmamali($yol) { if (Test-Path -LiteralPath $yol) { throw "Olmamalı: $yol" } }
+          function Temiz($dizin) {
+            Olmamali "$dizin\vps\public_html.eski"; Olmamali "$dizin\repo.eski"
+            if (Get-ChildItem -LiteralPath $dizin -Force -Filter '.gecici-*') { throw "Geçici klasör kaldı: $dizin" }
+          }
+
+          Paket 'deneme-1' $null
+          $sunucu = Start-Process python -ArgumentList '-m', 'http.server', '8765', '--bind', '127.0.0.1', '--directory', $srv -PassThru -WindowStyle Hidden
+          try {
+            for ($i = 0; $i -lt 30; $i++) { try { Invoke-WebRequest 'http://127.0.0.1:8765/SURUM.txt' -UseBasicParsing | Out-Null; break } catch { Start-Sleep 1 } }
+            $env:AN_PAKET_URL = 'http://127.0.0.1:8765'
+
+            Write-Host '--- git ile, ilk çalıştırma'
+            $a = Join-Path $t 'a'
+            New-Item -ItemType Directory $a | Out-Null
+            Copy-Item araclar\guncelle.bat $a
+            $o = Calistir $a
+            Olmali "$a\repo\.git"; Olmali "$a\vps\public_html\index.php"; Olmali "$a\vps\public_html\.htaccess"
+            Olmamali "$a\vps\public_html\config\config.php"; Temiz $a
+            if ($o -notmatch 'migrate\.php') { throw 'migrate hatırlatması yok' }
+
+            Write-Host '--- ikinci çalıştırma: paket değişmedi'
+            $o = Calistir $a
+            if ($o -cnotmatch 'Paket de') { throw '"Paket degismedi" yok' }
+
+            Write-Host '--- yeni paket, yeni veritabanı adımı'
+            Paket 'deneme-2' '999_deneme.php'
+            $o = Calistir $a
+            Olmali "$a\vps\public_html\database\migrations\999_deneme.php"; Temiz $a
+            if ($o -notmatch '999_deneme\.php') { throw 'yeni veritabanı adımı bildirilmedi' }
+            if ((Get-Content "$a\vps\SURUM.txt" -Encoding UTF8)[0] -ne 'deneme-2') { throw 'SURUM.txt güncellenmedi' }
+
+            Write-Host '--- paket adresi yanlışken kaynak kod adımı yine çalışır, çıkış kodu 1'
+            $env:AN_PAKET_URL = 'http://127.0.0.1:8765/yok'
+            $o = Calistir $a 1
+            if ($o -cnotmatch 'repo g') { throw 'kaynak kod adımı çalışmadı' }
+            Olmali "$a\vps\public_html\index.php"
+            $env:AN_PAKET_URL = 'http://127.0.0.1:8765'
+
+            Write-Host "--- git olmadan (zip), kesme işaretli klasörde, iki kez"
+            $b = Join-Path $t "b'x y"
+            New-Item -ItemType Directory $b | Out-Null
+            Copy-Item araclar\guncelle.bat $b
+            $yol = $env:PATH
+            $env:PATH = 'C:\Windows\system32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0'
+            try {
+              if (Get-Command git -ErrorAction SilentlyContinue) { throw 'git PATH dışında olmalı' }
+              Calistir $b | Out-Null
+              Calistir $b | Out-Null
+            } finally { $env:PATH = $yol }
+            Olmali "$b\repo\README.md"; Olmali "$b\repo\.guncelle-zip"; Olmamali "$b\repo\.git"
+            Olmali "$b\vps\public_html\app\index.html"; Temiz $b
+            if (Get-ChildItem -LiteralPath $b -Filter 'repo-yedek-*') { throw 'zip kopyası her seferinde yedeklenmemeli' }
+
+            Write-Host '--- depo içinden çalıştırma reddedilir'
+            $c = Join-Path $t 'c'
+            New-Item -ItemType Directory "$c\.git", "$c\araclar" | Out-Null
+            Copy-Item araclar\guncelle.bat "$c\araclar"
+            $o = Calistir "$c\araclar" 1
+            Olmamali "$c\araclar\repo"; Olmamali "$c\araclar\vps"
+          } finally {
+            Stop-Process -Id $sunucu.Id -ErrorAction SilentlyContinue
+          }
+          Write-Host 'Tüm güncelleyici denemeleri geçti.'

@@ -30,7 +30,9 @@ Hestia > **DB** > Veritabanı ekle. Hestia ad ve kullanıcının başına hesap 
 ├── src/  config/  database/  cron/  deploy/          (web'den açılmaz)
 ```
 
-**Windows'ta kolay güncelleme:** `araclar/guncelle.bat` dosyasını bir klasöre koyup çift tıklayın. O klasöre kaynak kodu (`repo\`, git kuruluysa `git pull` ile) ve son paketi (`vps\public_html\`) indirir; paket değişmediyse söyler, yeni veritabanı adımı (migration) geldiyse sunucuda `php database/migrate.php` çalıştırmanızı hatırlatır.
+**Windows'ta kolay güncelleme:** `araclar/guncelle.bat` dosyasını depo dışında kendi klasörüne (ör. `C:\...\PROJELER\AilemNerede`) kopyalayıp çift tıklayın. O klasöre kaynak kodu (`repo\`; git kuruluysa `git pull` ile, değilse zip olarak her seferinde yenilenir) ve son paketi (`vps\public_html\`) indirir; paket değişmediyse söyler. Paketi sunucuya yükledikten sonra her seferinde `php database/migrate.php` çalıştırın: yalnızca eksik veritabanı adımlarını uygular, gerek yoksa "Veritabanı güncel." der.
+
+Son paket yalnızca paketi etkileyen main güncellemelerinde yenilenir. GitHub değişkenlerini ya da secret'larını değiştirdiyseniz paketi yenilemek için: Actions → Sunucu (PHP + MySQL) → Run workflow (main).
 
 Sonraki güncellemeleri `VPS'e yayın` iş akışı da yükleyebilir (bölüm 4). Yayın, sunucudaki `config/config.php`, `config/kurulum-*.php` ve `config/firebase*` dosyalarına dokunmaz.
 
