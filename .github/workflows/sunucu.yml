@@ -138,8 +138,19 @@ jobs:
           if [ "$OLAY" = workflow_dispatch ]; then yayinla true 'Elle başlatıldı: zorla yenileniyor.'; fi
           if [ "$DURUM" = identical ]; then yayinla false 'Bu commit zaten yayımlanmış.'; fi
           if [ "$(jq '.files | length' cmp.json)" -ge 300 ]; then yayinla true 'Çok sayıda değişiklik.'; fi
-          if jq -r '.files[].filename' cmp.json | grep -qE '^(server/|app/|\.github/scripts/|\.github/workflows/sunucu\.yml$)'; then yayinla true 'Paketi etkileyen değişiklik var.'; fi
-          yayinla false 'Paketi etkileyen değişiklik yok.'
+          # Pakete giren dosyalar: sunucu (testler hariç), web uygulaması derlemesi, derleme ayarları
+          if jq -r '.files[].filename' cmp.json | grep -qE '^(server/(public|src|config|database|cron|deploy)/|app/(lib|web|assets)/|app/pubspec\.(yaml|lock)$|\.github/scripts/dart-defines\.sh$)'; then
+            yayinla true 'Paketi etkileyen değişiklik var.'
+          fi
+          # Bu iş akışı değiştiyse yalnızca "paket" işinin tanımı (yorumlar hariç) değiştiğinde yenilenir
+          if jq -r '.files[].filename' cmp.json | grep -qx '.github/workflows/sunucu.yml'; then
+            blok() {
+              gh api "repos/$R/contents/.github/workflows/sunucu.yml?ref=$1" -H 'Accept: application/vnd.github.raw' \
+                | awk '/^  paket:/{f=1} /^  son-paket:/{f=0} f' | grep -v '^[[:space:]]*#'
+            }
+            if [ "$(blok "$ESKI")" != "$(blok "$GITHUB_SHA")" ]; then yayinla true 'Paket derleme tanımı değişti.'; fi
+          fi
+          yayinla false 'Paketi etkileyen değişiklik yok (yalnızca test, iOS/Android ya da iş akışı).'
       - uses: actions/download-artifact@v4
         if: steps.karar.outputs.yayinla == 'true'
         with: { name: sunucu-paketi, path: dist/sunucu }
