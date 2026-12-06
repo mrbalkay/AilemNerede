@@ -2,6 +2,15 @@
 
 Arka planda konum kullanan uygulamalar Google Play ve App Store'da ek incelemeden geçer. Bu belgedeki metinler başvuru formlarına doğrudan kopyalanabilir. Uygulamanın gerçek davranışıyla örtüşürler; uygulama değişirse metinleri de güncelleyin.
 
+## Mağaza adları
+
+| | Mağazada görünen ad | Telefonda görünen ad |
+|---|---|---|
+| App Store | `Ailem Nerede: Aile Konumu` ("Ailem Nerede?" adı App Store'da başka bir geliştiricide) | `Ailem Nerede?` |
+| Google Play | `Ailem Nerede? Aile Konumu` | `Ailem Nerede?` |
+
+App Store'da mağaza adı benzersiz olmalı, en çok 30 karakter. Telefondaki ad (`CFBundleDisplayName`) ondan ayrıdır ve değişmez. Alt başlık önerisi (30 karakter): `Okula vardı mı? Sormadan bil`.
+
 ## Temel ilke
 
 Ailem Nerede? bir **aile konum paylaşım** uygulamasıdır, gizli takip uygulaması değildir:
