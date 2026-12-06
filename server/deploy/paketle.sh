@@ -21,7 +21,8 @@ rm -f "$OUT/config/config.php" "$OUT"/config/kurulum-*.php "$OUT"/config/firebas
 rm -rf "$OUT/app"
 # Sürüm bilgisi (CI verir): /api/v1/health ve yönetim paneli gösterir
 if [ -n "${AN_SURUM:-}" ]; then
-  temiz() { printf '%s' "$1" | tr -cd 'A-Za-z0-9 .:()+_-'; }
+  # PHP dizgesini bozabilecek tırnak, ters bölü ve satır sonları atılır (Türkçe harfler kalır)
+  temiz() { printf '%s' "$1" | tr -d "'\\\\\n\r"; }
   printf "<?php\nreturn ['surum' => '%s', 'commit' => '%s', 'derlendi' => '%s'];\n" \
     "$(temiz "$AN_SURUM")" "$(temiz "${AN_COMMIT:-}")" "$(temiz "${AN_DERLENDI:-}")" > "$OUT/config/surum.php"
 fi

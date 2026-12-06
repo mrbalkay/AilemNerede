@@ -265,6 +265,8 @@ final class AuthController
             $out[$type] = V::bool($b, $type);
         }
         Db::transaction(static function () use ($uid, $out, $req): void {
+            // Konum yüklemesiyle aynı kilit (LocationController::upload): yarışta yolculuk yeniden oluşmasın
+            Db::one('SELECT id FROM users WHERE id = ? FOR UPDATE', [$uid]);
             foreach ($out as $type => $granted) {
                 Db::insert('consents', [
                     'user_id' => $uid,
@@ -277,9 +279,12 @@ final class AuthController
             if (($out['push_abroad'] ?? true) === false) {
                 Db::run('UPDATE devices SET push_token = NULL WHERE user_id = ?', [$uid]);
             }
+            if (array_key_exists('trip_summary', $out)) {
+                // Verilirken de silinir: rızadan önce başlamış yarım yolculuk özetlenmez
+                Db::run('DELETE FROM trip_progress WHERE user_id = ?', [$uid]);
+            }
             if (($out['trip_summary'] ?? true) === false) {
                 Db::run('DELETE FROM trips WHERE user_id = ?', [$uid]);
-                Db::run('DELETE FROM trip_progress WHERE user_id = ?', [$uid]);
                 Db::run("DELETE FROM events WHERE actor_id = ? AND type = 'trip_completed'", [$uid]);
             }
         });

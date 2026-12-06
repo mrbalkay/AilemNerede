@@ -73,6 +73,10 @@ final class LocationController
         $latest = $points[count($points) - 1];
 
         Db::transaction(static function () use ($uid, $points, $latest, $battery, $charging) {
+            // Kullanıcı satırı kilidi: rıza değişikliği (AuthController::updateConsents) ile aynı kullanıcının
+            // yüklemeleri sırayla işlenir; geri alınan rızayla yolculuk yeniden oluşmaz. İlk okuma bu kilit
+            // olduğu için işlemin sonraki okumaları rıza değişikliğinin sonucunu görür.
+            Db::one('SELECT id FROM users WHERE id = ? FOR UPDATE', [$uid]);
             // 1) Geçmişe yaz (çoklu satır)
             $vals = [];
             $params = [];
@@ -205,8 +209,14 @@ final class LocationController
     /** @param list<array<string,mixed>> $points kronolojik sıralı */
     private static function evaluateTrips(int $uid, array $points): void
     {
-        // Yolculuk özeti ayrı, isteğe bağlı açık rızaya bağlıdır: rıza yoksa yolculuk izlenmez bile
-        if (!AuthController::hasConsent($uid, 'trip_summary')) {
+        // Yolculuk özeti ayrı, isteğe bağlı açık rızaya bağlıdır: rıza yoksa yolculuk izlenmez bile.
+        // Rızadan önce kalmış yarım yolculuk durumu da silinir (rıza verilince yayımlanmasın).
+        $riza = Db::value(
+            "SELECT granted FROM consents WHERE user_id = ? AND type = 'trip_summary' ORDER BY id DESC LIMIT 1 LOCK IN SHARE MODE",
+            [$uid]
+        );
+        if (!$riza) {
+            Db::run('DELETE FROM trip_progress WHERE user_id = ?', [$uid]);
             return;
         }
         $row = Db::one('SELECT state FROM trip_progress WHERE user_id = ? FOR UPDATE', [$uid]);

@@ -282,6 +282,8 @@ class AppState extends ChangeNotifier {
   Future<void> setTripSummaryConsent(bool granted) async {
     await api.put('/me/consents', {'trip_summary': granted});
     tripSummaryConsent = granted;
+    // Geri alınınca sunucu akıştaki özetleri siler: akış yeniden yüklensin
+    if (!granted) feedVersion++;
     notifyListeners();
   }
 
