@@ -25,6 +25,8 @@ $steps = [
     'kapanmış SOS' => ["DELETE FROM sos_alerts WHERE status <> 'active' AND created_at < UTC_TIMESTAMP() - INTERVAL ? DAY", [$eventsDays]],
     'eski aktif SOS (48 saat)' => ["UPDATE sos_alerts SET status = 'resolved', resolved_at = UTC_TIMESTAMP() WHERE status = 'active' AND created_at < UTC_TIMESTAMP() - INTERVAL 48 HOUR", []],
     'süresi dolmuş oturumlar' => ['DELETE FROM sessions WHERE expires_at < UTC_TIMESTAMP()', []],
+    'süresi dolmuş yönetici oturumları' => ['DELETE FROM admin_sessions WHERE expires_at < UTC_TIMESTAMP()', []],
+    'yönetim işlem günlüğü (730 gün)' => ['DELETE FROM admin_audit WHERE created_at < UTC_TIMESTAMP() - INTERVAL 730 DAY LIMIT 50000', []],
     'şifre sıfırlama kodları' => ['DELETE FROM password_resets WHERE expires_at < UTC_TIMESTAMP() - INTERVAL 1 DAY', []],
     'hız sınırı kayıtları' => ['DELETE FROM rate_limits WHERE window_start < UNIX_TIMESTAMP() - 172800', []],
     'ziyaret tuzları (bugünden eski)' => ['DELETE FROM visit_salts WHERE day < ?', [Visits::today()]],

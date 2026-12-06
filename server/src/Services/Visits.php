@@ -39,7 +39,14 @@ final class Visits
     }
 
     /** Sayfa görüntülemesini kaydeder; görüntüleme kimliğini döndürür (kayıt yapılmadıysa null). */
-    public static function record(string $path, bool $jsConfirmed = false): ?string
+    /** Web uygulaması kabuğundan aynı ziyaretçinin bir günde açabileceği en çok kayıt */
+    private const APP_DAILY_CAP = 100;
+
+    /**
+     * @param ?string $referrer işaretçinin bildirdiği gelinen sayfa (yalnızca web uygulaması; yoksa Referer başlığı)
+     * @param ?string $utm işaretçinin bildirdiği utm_source (yoksa sorgu dizesi)
+     */
+    public static function record(string $path, bool $jsConfirmed = false, ?string $referrer = null, ?string $utm = null): ?string
     {
         if (self::optedOut()) {
             return null;
@@ -53,14 +60,18 @@ final class Visits
             $ua = substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 512);
             $c = self::classify($ua);
             $viewId = bin2hex(random_bytes(16));
+            $hash = self::visitorHash((string) ($_SERVER['REMOTE_ADDR'] ?? ''), $ua);
+            if ($referrer !== null && (int) Db::value("SELECT COUNT(*) FROM visits WHERE day = ? AND visitor_hash = ? AND path LIKE '/app%'", [self::today(), $hash]) >= self::APP_DAILY_CAP) {
+                return null; // işaretçi kötüye kullanılarak sayılar şişirilemesin
+            }
+            $utm ??= isset($_GET['utm_source']) && is_string($_GET['utm_source']) ? $_GET['utm_source'] : null;
             Db::insert('visits', [
                 'day' => self::today(),
-                'visitor_hash' => self::visitorHash((string) ($_SERVER['REMOTE_ADDR'] ?? ''), $ua),
+                'visitor_hash' => $hash,
                 'view_id' => $viewId,
                 'path' => mb_substr($path, 0, 255),
-                'referrer_host' => self::referrerHost((string) ($_SERVER['HTTP_REFERER'] ?? '')),
-                'utm_source' => isset($_GET['utm_source']) && is_string($_GET['utm_source']) && $_GET['utm_source'] !== ''
-                    ? mb_substr($_GET['utm_source'], 0, 80) : null,
+                'referrer_host' => self::referrerHost($referrer ?? (string) ($_SERVER['HTTP_REFERER'] ?? '')),
+                'utm_source' => $utm !== null && trim($utm) !== '' ? mb_substr(trim($utm), 0, 80) : null,
                 'device' => $c['device'],
                 'browser' => $c['browser'],
                 'os' => $c['os'],
@@ -96,7 +107,9 @@ final class Visits
             if (is_string($v) && $v !== '') {
                 self::confirm($v);
             } elseif (is_string($p) && ($p === '/app' || str_starts_with($p, '/app/')) && strlen($p) <= 255) {
-                self::record($p, true);
+                $r = $_POST['r'] ?? '';
+                $u = $_POST['u'] ?? '';
+                self::record($p, true, is_string($r) ? substr($r, 0, 512) : '', is_string($u) && $u !== '' ? $u : null);
             }
         } catch (\Throwable $e) {
             error_log('Ziyaret onayı yazılamadı: ' . $e->getMessage());

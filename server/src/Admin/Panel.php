@@ -10,6 +10,8 @@ final class Panel
 {
     public static function dispatch(string $method, string $path): void
     {
+        // Sayfa yarıda hata verirse yarım çıktı gönderilmesin
+        ob_start();
         try {
             AdminAuth::guardIp();
             $sub = '/' . trim(substr($path, strlen('/yonetim')), '/');
@@ -29,7 +31,15 @@ final class Panel
             self::route($method, $sub);
         } catch (Halt) {
             // yanıt gönderildi
+        } catch (\Throwable $e) {
+            error_log('Yönetim paneli: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+            while (ob_get_level() > 1) {
+                ob_end_clean();
+            }
+            ob_clean();
+            View::message('Beklenmeyen bir hata oluştu', 'İşlem tamamlanamadı. Ayrıntı sunucu hata günlüğüne yazıldı. Sorun sürerse veritabanı bağlantısını ve son yayını denetleyin.', 500);
         }
+        ob_end_flush();
     }
 
     private static function route(string $method, string $sub): void

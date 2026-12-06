@@ -9,7 +9,7 @@ Her şey alan adının `public_html` klasörüne kurulur; üst klasöre yazma ye
 Gerekenler:
 
 - PHP 8.1 veya üstü (Hestia > Web > alan adı > PHP sürümü), eklentiler: `pdo_mysql`, `curl`, `openssl`, `mbstring`
-- MySQL 8 veya MariaDB 10.6+
+- MySQL 5.7.8+ veya MariaDB 10.2.7+ (JSON desteği gerekir; önerilen MySQL 8 ya da MariaDB 10.6+)
 - Let's Encrypt sertifikası (Hestia > Web > alan adı > SSL'i etkinleştir)
 - SSH erişimi
 
@@ -87,7 +87,7 @@ Yeni yönetici eklemek, şifre değiştirmek ve iki adımlı doğrulamayı açma
 
 ### 1.6 Cron
 
-KVKK gereği eski konum geçmişi (30 gün), akış kayıtları (90 gün) ve ziyaret istatistikleri (400 gün) her gece silinir; ziyaretçi sayımında kullanılan günlük anahtar da gün bitince silinir. Hestia > **Cron** > İş ekle:
+KVKK gereği eski konum geçmişi (30 gün), akış kayıtları (90 gün) ve ziyaret istatistikleri (400 gün) her gece silinir; ziyaretçi sayımında kullanılan günlük anahtar da gün bitince silinir. Yönetim paneli işlem günlüğü 730 gün tutulur, süresi dolan yönetici oturumları da silinir. Hestia > **Cron** > İş ekle:
 
 | Dakika | Saat | Gün | Ay | Haftanın günü | Komut |
 |---|---|---|---|---|---|

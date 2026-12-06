@@ -145,7 +145,7 @@ final class Yoneticiler
                     self::show('Kod doğrulanamadı. Uygulamadaki güncel kodu girin; telefonun saatinin doğru olduğundan emin olun.', 400, preg_match('/^[A-Z2-7]{32}$/', $secret) ? ['secret' => $secret] : []);
                     return;
                 }
-                Db::run('UPDATE admin_users SET totp_secret = ? WHERE id = ?', [$secret, $me['id']]);
+                Db::run('UPDATE admin_users SET totp_secret = ?, totp_last_counter = ? WHERE id = ?', [$secret, Totp::match($secret, (string) ($_POST['kod'] ?? '')), $me['id']]);
                 AdminAuth::endOtherSessions((int) $me['id']);
                 AdminAuth::audit('admin.totp_on', (string) $me['username']);
                 View::redirect('/yonetim/yoneticiler?m=totp-acik');
@@ -155,7 +155,7 @@ final class Yoneticiler
                     $err('Şifre hatalı.');
                     return;
                 }
-                Db::run('UPDATE admin_users SET totp_secret = NULL WHERE id = ?', [$me['id']]);
+                Db::run('UPDATE admin_users SET totp_secret = NULL, totp_last_counter = NULL WHERE id = ?', [$me['id']]);
                 AdminAuth::audit('admin.totp_off', (string) $me['username']);
                 View::redirect('/yonetim/yoneticiler?m=totp-kapali');
                 return;

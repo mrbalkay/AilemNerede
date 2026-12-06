@@ -27,4 +27,10 @@ final class RateLimiter
             throw HttpException::tooMany();
         }
     }
+
+    /** Kovanın sayacını sıfırlar (ör. başarılı girişten sonra). */
+    public static function reset(string $bucket, int $windowSeconds): void
+    {
+        Db::run('DELETE FROM rate_limits WHERE bucket = ?', [substr(hash('sha256', $bucket), 0, 40) . ':' . $windowSeconds]);
+    }
 }

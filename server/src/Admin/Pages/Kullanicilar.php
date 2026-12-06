@@ -28,7 +28,7 @@ final class Kullanicilar
             // utf8mb4_unicode_ci: Türkçe harflerde büyük/küçük duyarsız
             $where[] = '(u.name LIKE ? OR u.email LIKE ?)';
             $params[] = $like;
-            $params[] = '%' . addcslashes(mb_strtolower($q), '%_\\') . '%';
+            $params[] = $like;
         }
         $where[] = match ($filter) {
             'pro' => Stats::proSql(),

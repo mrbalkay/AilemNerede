@@ -30,6 +30,8 @@ final class Wizard
     private const KEY_TTL = 7200;
     private const KEY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     private const PRIVATE_PROBES = ['/src/bootstrap.php', '/config/config.php', '/database/migrations/001_temel.php', '/cron/temizlik.php'];
+    /** PHP olmayan bir özel dosya: nginx ek dosyası (deploy/hestia-nginx.conf) kurulmadıysa düz metin sunulur */
+    private const STATIC_PROBE = '/deploy/hestia-nginx.conf';
 
     // -----------------------------------------------------------------------------------------
     // Komut satırı
@@ -86,7 +88,7 @@ final class Wizard
             self::render('Sihirbaz çalıştırılamadı', null, '<h1>Sihirbaz çalıştırılamadı</h1><p>Sunucu şu hatayı verdi:</p>'
                 . '<pre class="kod">' . self::e($e->getMessage()) . '</pre>'
                 . '<p>Sık nedenler:</p><ul class="liste">'
-                . '<li>Dosyalar ya da <code>php setup.php anahtar</code> komutu root ile çalıştırıldı. SSH ile: <code>chown -R ' . self::e(self::hestiaNames()[0]) . ':' . self::e(self::hestiaNames()[0]) . ' ' . self::e(AN_KOK) . '</code></li>'
+                . '<li>Dosyalar ya da <code>php setup.php anahtar</code> komutu root ile çalıştırıldı. SSH ile: <code>chown -R KULLANICI:KULLANICI /home/KULLANICI/web/' . self::e(self::host()) . '/public_html</code></li>'
                 . '<li>Paketin bir kısmı yüklenmedi (<code>src/</code>, <code>config/</code> klasörleri <code>setup.php</code> ile aynı yerde olmalı).</li>'
                 . '</ul><p><a class="dugme" href="setup.php">Yeniden dene</a></p>');
         }
@@ -471,35 +473,59 @@ final class Wizard
         if ($unknown !== [] && empty($_POST['elle_denetledim'])) {
             return ['Sunucu kendi adresine bağlanamadı, bu yüzden denetim yapılamadı. Adresleri tarayıcıdan açıp 404 aldığınızı doğrulayın, sonra onay kutusunu işaretleyin.'];
         }
+        $nginxMissing = self::fetch(self::STATIC_PROBE)['acik'];
         self::writePhp(self::lockFile(), ['tamamlandi' => gmdate('c')]);
         @unlink(self::keyFile());
         $_SESSION = [];
         session_destroy();
-        self::render('Kurulum tamamlandı', 'bitti', self::doneHtml());
+        self::render('Kurulum tamamlandı', 'bitti', self::doneHtml($nginxMissing));
         return null;
     }
 
     /** @return list<array{yol:string, durum:string, ayrinti:string}> */
     private static function probe(): array
     {
-        $base = rtrim((string) Config::get('app.base_url'), '/');
         $out = [];
         foreach (self::PRIVATE_PROBES as $path) {
-            $ch = curl_init($base . $path);
-            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_FOLLOWLOCATION => false, CURLOPT_USERAGENT => 'AilemNerede-Kurulum']);
-            $body = curl_exec($ch);
-            $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-            $err = curl_error($ch);
-            curl_close($ch);
-            if ($body === false || $status === 0) {
-                $out[] = ['yol' => $path, 'durum' => 'bilinmiyor', 'ayrinti' => 'Bağlanılamadı: ' . $err];
-            } elseif (!in_array($status, [403, 404], true) && trim((string) $body) !== '') {
-                $out[] = ['yol' => $path, 'durum' => 'acik', 'ayrinti' => "HTTP $status, içerik döndü"];
+            $r = self::fetch($path);
+            if ($r['status'] === 0) {
+                $out[] = ['yol' => $path, 'durum' => 'bilinmiyor', 'ayrinti' => 'Bağlanılamadı: ' . $r['hata']];
+            } elseif ($r['acik']) {
+                $out[] = ['yol' => $path, 'durum' => 'acik', 'ayrinti' => 'HTTP ' . $r['status'] . ', içerik döndü'];
             } else {
-                $out[] = ['yol' => $path, 'durum' => 'kapali', 'ayrinti' => "HTTP $status" . (trim((string) $body) === '' ? ', içerik yok' : '')];
+                $out[] = ['yol' => $path, 'durum' => 'kapali', 'ayrinti' => 'HTTP ' . $r['status'] . ($r['bos'] ? ', içerik yok' : '')];
             }
         }
         return $out;
+    }
+
+    /** @return array{status:int, acik:bool, bos:bool, hata:string} Sitenin kendi adresine istek */
+    private static function fetch(string $path): array
+    {
+        $ch = curl_init(rtrim((string) Config::get('app.base_url'), '/') . $path);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_FOLLOWLOCATION => false, CURLOPT_USERAGENT => 'AilemNerede-Kurulum']);
+        $body = curl_exec($ch);
+        $status = $body === false ? 0 : (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+        $empty = trim((string) $body) === '';
+        return ['status' => $status, 'acik' => $status !== 0 && !in_array($status, [403, 404], true) && !$empty, 'bos' => $empty, 'hata' => $err];
+    }
+
+    /** İstekteki alan adı (yalnızca harf, rakam, nokta, tire); yoksa yer tutucu */
+    private static function host(): string
+    {
+        $h = strtolower(explode(':', (string) ($_SERVER['HTTP_HOST'] ?? ''))[0]);
+        return preg_match('/^[a-z0-9.-]{1,190}$/', $h) ? $h : 'ALANADI';
+    }
+
+    /** @return string nginx ek dosyasını (HTTPS ve HTTP) kuran komut */
+    private static function nginxCommand(): string
+    {
+        [$user, $domain] = self::hestiaNames();
+        $src = AN_KOK . '/deploy/hestia-nginx.conf';
+        $dir = "/home/$user/conf/web/$domain";
+        return "cp $src $dir/nginx.ssl.conf_ailemnerede\ncp $src $dir/nginx.conf_ailemnerede\nv-restart-web";
     }
 
     // -----------------------------------------------------------------------------------------
@@ -651,23 +677,23 @@ final class Wizard
 
     private static function nginxHelpHtml(): string
     {
-        [$user, $domain] = self::hestiaNames();
         $conf = (string) @file_get_contents(AN_KOK . '/deploy/hestia-nginx.conf');
-        $cmd = 'cp ' . AN_KOK . "/deploy/hestia-nginx.conf /home/$user/conf/web/$domain/nginx.ssl.conf_ailemnerede && sudo systemctl reload nginx";
-        return '<h2>nginx ayarı</h2><p>SSH ile root olarak şu komutu çalıştır (Hestia\'da <code>systemctl reload nginx</code> yerine <code>v-restart-web</code> de olur):</p>'
-            . '<pre class="kod">' . self::e($cmd) . '</pre><details><summary>Dosyanın içeriği</summary><pre class="kod">' . self::e($conf) . '</pre></details>';
+        return '<h2>nginx ayarı</h2><p>SSH ile root olarak şu komutları çalıştır:</p>'
+            . '<pre class="kod">' . self::e(self::nginxCommand()) . '</pre><details><summary>Dosyanın içeriği</summary><pre class="kod">' . self::e($conf) . '</pre></details>';
     }
 
-    private static function doneHtml(): string
+    private static function doneHtml(bool $nginxMissing = false): string
     {
-        [$user, $domain] = self::hestiaNames();
         $cron = '15 3 * * * php ' . AN_KOK . '/cron/temizlik.php';
-        $nginx = 'cp ' . AN_KOK . "/deploy/hestia-nginx.conf /home/$user/conf/web/$domain/nginx.ssl.conf_ailemnerede && sudo systemctl reload nginx";
-        return '<h1>Kurulum tamamlandı</h1><p>Sihirbaz kilitlendi ve kurulum anahtarı silindi.</p>
+        $nginx = self::nginxCommand();
+        $warn = $nginxMissing
+            ? '<div class="bildiri hata" role="alert" data-k="nginx-uyari"><p><strong>nginx ek dosyası etkin değil.</strong> <code>' . self::e(self::STATIC_PROBE) . '</code> web\'den okunabiliyor. PHP dosyaları güvende, ama özel klasörlere konan başka türden bir dosya (ör. bir JSON anahtar) indirilebilir. Aşağıdaki 2. adımı uygulayın.</p></div>'
+            : '';
+        return '<h1>Kurulum tamamlandı</h1><p>Sihirbaz kilitlendi ve kurulum anahtarı silindi.</p>' . $warn . '
 <h2>Son adımlar (SSH)</h2>
 <ol class="liste">
 <li><p>Eski verileri silen günlük görevi ekle. Hestia: <b>Cron → Ekle</b>, ya da <code>crontab -e</code>:</p><pre class="kod">' . self::e($cron) . '</pre></li>
-<li><p>Henüz eklemediysen özel klasörleri nginx\'te kapat:</p><pre class="kod">' . self::e($nginx) . '</pre></li>
+<li><p>Henüz eklemediysen özel klasörleri nginx\'te kapat (root olarak):</p><pre class="kod">' . self::e($nginx) . '</pre></li>
 <li><p>Güvenlik için sihirbazı sil:</p><pre class="kod">rm ' . self::e(AN_KOK) . '/setup.php</pre></li>
 </ol>
 <p><a class="dugme" href="/yonetim">Yönetim paneline git</a></p>';
@@ -678,9 +704,10 @@ final class Wizard
         return '<h1>Kurulum anahtarı gerekli</h1>'
             . ($expired ? '<p class="bildiri hata">Anahtarın süresi doldu. Yeni bir anahtar üret.</p>' : '')
             . '<p>Kurulumu yalnızca sunucuya erişimi olan kişi başlatabilir. SSH ile bağlanıp site klasöründe şu komutu çalıştır:</p>
-<pre class="kod">cd ' . self::e(AN_KOK) . "\nphp setup.php anahtar</pre>
-<p>Komutu sitenin sahibi olan kullanıcıyla çalıştır (Hestia kullanıcısı). Root isen: <code>sudo -u ' . self::e(self::hestiaNames()[0]) . ' php setup.php anahtar</code></p>
-<p>Ekrana basılan anahtarla bu sayfayı yenile. Anahtar 2 saat geçerlidir.</p>";
+<pre class="kod">cd /home/KULLANICI/web/' . self::e(self::host()) . '/public_html
+php setup.php anahtar</pre>
+<p>Komutu sitenin sahibi olan kullanıcıyla (Hestia kullanıcısı) çalıştır. Root isen: <code>sudo -u KULLANICI php setup.php anahtar</code></p>
+<p>Ekrana basılan anahtarla bu sayfayı yenile. Anahtar 2 saat geçerlidir.</p>';
     }
 
     /** @return array{0:string,1:string} Hestia kullanıcı ve alan adı (bilinmiyorsa yer tutucu) */
@@ -789,7 +816,7 @@ final class Wizard
             return null;
         }
         if (!is_readable($file)) {
-            throw new \RuntimeException('Kurulum anahtarı dosyası okunamıyor (' . $file . '). Anahtar büyük olasılıkla root ile üretildi; sitenin kullanıcısıyla yeniden üretin ya da dosyanın sahibini değiştirin.');
+            throw new \RuntimeException('Kurulum anahtarı dosyası okunamıyor (config/kurulum-anahtari.php). Anahtar büyük olasılıkla root ile üretildi; sitenin kullanıcısıyla yeniden üretin ya da dosyanın sahibini değiştirin.');
         }
         if (function_exists('opcache_invalidate')) {
             @opcache_invalidate($file, true);
@@ -814,9 +841,13 @@ final class Wizard
         if ($tmp === false) {
             throw new \RuntimeException('config klasörüne yazılamıyor.');
         }
-        file_put_contents($tmp, "<?php\n// Kurulum sihirbazı dosyası: doğrudan istendiğinde çıktı vermez.\nreturn " . var_export($data, true) . ";\n");
-        chmod($tmp, 0640);
-        rename($tmp, $file);
+        $ok = file_put_contents($tmp, "<?php\n// Kurulum sihirbazı dosyası: doğrudan istendiğinde çıktı vermez.\nreturn " . var_export($data, true) . ";\n") !== false
+            && chmod($tmp, 0640)
+            && @rename($tmp, $file);
+        if (!$ok) {
+            @unlink($tmp);
+            throw new \RuntimeException('config/' . basename($file) . ' yazılamadı. config/ klasörünün sahibini ve iznini denetleyin.');
+        }
         if (function_exists('opcache_invalidate')) {
             @opcache_invalidate($file, true);
         }

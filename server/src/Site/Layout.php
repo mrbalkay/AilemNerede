@@ -78,7 +78,7 @@ final class Layout
   </div>
 </footer>
 <?php if (self::$viewId !== null): ?>
-<script src="/assets/z.js" data-v="<?= self::e(self::$viewId) ?>" defer></script>
+<script src="/assets/z.js?v=2" data-v="<?= self::e(self::$viewId) ?>" defer></script>
 <?php endif; ?>
 </body>
 </html>

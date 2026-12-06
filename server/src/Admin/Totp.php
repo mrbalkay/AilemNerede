@@ -26,16 +26,23 @@ final class Totp
     /** Saat kaymasına karşı ±$window adım kabul edilir. */
     public static function verify(string $secret, string $code, int $window = 1, ?int $time = null): bool
     {
+        return self::match($secret, $code, $window, $time) !== null;
+    }
+
+    /** Kodun eşleştiği zaman adımı (sayaç); eşleşmezse null. Tekrar kullanımı önlemek için saklanır. */
+    public static function match(string $secret, string $code, int $window = 1, ?int $time = null): ?int
+    {
         $code = preg_replace('/\s+/', '', $code) ?? '';
         if (!preg_match('/^\d{6}$/', $code) || $secret === '') {
-            return false;
+            return null;
         }
+        $base = intdiv($time ?? time(), 30);
         for ($i = -$window; $i <= $window; $i++) {
             if (hash_equals(self::code($secret, $time, $i), $code)) {
-                return true;
+                return $base + $i;
             }
         }
-        return false;
+        return null;
     }
 
     public static function uri(string $secret, string $username): string

@@ -90,7 +90,7 @@ final class AdminAuth
         RateLimiter::hit('admin-login-ip:' . self::ip(), 10, 900, true);
         RateLimiter::hit('admin-login-user:' . $user, 5, 900, true);
 
-        $row = Db::one('SELECT id, username, password_hash, totp_secret FROM admin_users WHERE username = ? AND disabled = 0', [$user]);
+        $row = Db::one('SELECT id, username, password_hash, totp_secret, totp_last_counter FROM admin_users WHERE username = ? AND disabled = 0', [$user]);
         // Kullanıcı yoksa da aynı sürede yanıt ver
         $hash = $row['password_hash'] ?? '$2y$10$hsVPlKK62Hu5BW6NEslJi..ekmwaJcPKarIDKHYkTKMXxuNVcb5lC';
         if (!password_verify($pass, (string) $hash) || $row === null) {
@@ -98,11 +98,18 @@ final class AdminAuth
             self::audit('giris.basarisiz', $user);
             return false;
         }
-        if ($row['totp_secret'] !== null && !Totp::verify((string) $row['totp_secret'], (string) $totp)) {
-            self::$lastError = 'kod';
-            self::audit('giris.basarisiz', $user, ['neden' => 'kod']);
-            return false;
+        if ($row['totp_secret'] !== null) {
+            $counter = Totp::match((string) $row['totp_secret'], (string) $totp);
+            // Aynı kod (ya da daha eskisi) ikinci kez kabul edilmez
+            if ($counter === null || ($row['totp_last_counter'] !== null && $counter <= (int) $row['totp_last_counter'])) {
+                self::$lastError = 'kod';
+                self::audit('giris.basarisiz', $user, ['neden' => 'kod']);
+                return false;
+            }
+            Db::run('UPDATE admin_users SET totp_last_counter = ? WHERE id = ?', [$counter, $row['id']]);
         }
+        // Başarılı giriş kullanıcı adının deneme hakkını tüketmez
+        RateLimiter::reset('admin-login-user:' . $user, 900);
         if (password_needs_rehash((string) $row['password_hash'], PASSWORD_DEFAULT)) {
             Db::run('UPDATE admin_users SET password_hash = ? WHERE id = ?', [self::hashPassword($pass), $row['id']]);
         }

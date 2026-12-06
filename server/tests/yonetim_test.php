@@ -432,6 +432,8 @@ $tests['kurulum_anahtarsiz_red'] = static function (): void {
     @unlink(kurulum_dosya('kurulum-kilidi.php'));
     [$s, $b] = http('GET', '/setup.php');
     check('Anahtar yokken sihirbaz SSH talimatı gösterir', $s === 200 && str_contains($b, 'php setup.php anahtar'), [$s, substr($b, 0, 300)]);
+    global $PKG;
+    check('Anahtar yokken sayfa sunucudaki gerçek yolu göstermez', !str_contains($b, "$PKG/public_html"), substr(strip_tags($b), 0, 400));
     [$s] = http('POST', '/setup.php?adim=mysql', mysql_formu(), ['Content-Type' => 'application/x-www-form-urlencoded']);
     check('Anahtar yokken POST 403', $s === 403, $s);
 };
@@ -487,6 +489,8 @@ $tests['kurulum_tam_akis'] = static function (): void {
     [$s, $b] = kurulum_post('guvenlik', [], $jar);
     check('Güvenlik denetimi geçer ve bitti sayfası cron satırını gösterir', $s === 200 && str_contains($b, 'cron/temizlik.php') && str_contains($b, 'setup.php'), [$s, substr(strip_tags($b), 0, 400)]);
     check('Kilit dosyası var, anahtar dosyası yok', is_file(kurulum_dosya('kurulum-kilidi.php')) && !is_file(kurulum_dosya('kurulum-anahtari.php')));
+    check('Özel klasördeki PHP dışı dosya sunuluyorsa bitti sayfası nginx ek dosyası uyarısı verir', str_contains($b, 'data-k="nginx-uyari"'), substr(strip_tags($b), 0, 600));
+    check('nginx komutu hem HTTPS hem HTTP dosyasını kurar', str_contains($b, 'nginx.ssl.conf_ailemnerede') && str_contains($b, '/nginx.conf_ailemnerede'), substr(strip_tags($b), 0, 600));
 };
 
 $tests['kurulum_kilitli'] = static function (): void {
@@ -817,6 +821,96 @@ $tests['konum_sozu_yayinda'] = static function (): void {
     }
     [, $b] = http('GET', '/gizlilik', null, ['DNT' => '1']);
     check('/gizlilik ziyaret istatistiğini açıklar ("IP adresini saklamayız")', str_contains($b, 'IP adresini saklamayız') && str_contains($b, '400 gün'), '');
+};
+
+$tests['totp_tekrar_kullanilamaz'] = static function (): void {
+    hiz_sinirini_sifirla();
+    $secret = trim(php_in_pkg('echo \AilemNerede\Admin\Totp::generateSecret();'));
+    yonetici_olustur('totp_tekrar', 'dogru-sifre-12345', $secret);
+    $kod = trim(php_in_pkg('echo \AilemNerede\Admin\Totp::code(' . var_export($secret, true) . ');'));
+    $a = [];
+    [$s] = yonetici_giris_yap('totp_tekrar', 'dogru-sifre-12345', $a, $kod);
+    check('Kodla ilk giriş 302', $s === 302, $s);
+    $b = [];
+    [$s, $body] = yonetici_giris_yap('totp_tekrar', 'dogru-sifre-12345', $b, $kod);
+    check('Aynı kod ikinci kez kullanılamaz', $s === 401 && str_contains($body, 'Doğrulama kodu'), [$s, substr(strip_tags($body), 0, 200)]);
+};
+
+$tests['basarili_giris_sinira_sayilmaz'] = static function (): void {
+    hiz_sinirini_sifirla();
+    yonetici_olustur('cok_giris', 'dogru-sifre-12345');
+    $durumlar = [];
+    for ($i = 0; $i < 7; $i++) {
+        $j = [];
+        [$durumlar[]] = yonetici_giris_yap('cok_giris', 'dogru-sifre-12345', $j);
+    }
+    check('Art arda 7 başarılı giriş hız sınırına takılmaz', array_unique($durumlar) === [302], $durumlar);
+    hiz_sinirini_sifirla();
+};
+
+$tests['migration_yarim_kalmis'] = static function (): void {
+    global $PKG;
+    db()->exec("DELETE FROM schema_migrations WHERE version = '003_yonetim'");
+    exec(PHP_BINARY . ' ' . escapeshellarg("$PKG/public_html/database/migrate.php") . ' 2>&1', $out, $code);
+    $var = (int) db()->query("SELECT COUNT(*) FROM schema_migrations WHERE version = '003_yonetim'")->fetchColumn();
+    check('Tabloları zaten kurulmuş migration yeniden çalışınca takılmaz, kaydı yazılır', $code === 0 && $var === 1, [$code, implode("\n", $out)]);
+};
+
+$tests['kilit_yazilamazsa_hata'] = static function (): void {
+    $hedef = kurulum_dosya('yazilamaz-' . bin2hex(random_bytes(3)) . '.php');
+    mkdir($hedef);
+    $out = php_in_pkg('$m = new ReflectionMethod(\AilemNerede\Setup\Wizard::class, "writePhp"); $m->setAccessible(true);'
+        . ' try { $m->invoke(null, ' . var_export($hedef, true) . ', ["a" => 1]); echo "sessiz"; } catch (Throwable $e) { echo "hata"; }');
+    @rmdir($hedef);
+    foreach (glob(dirname($hedef) . '/.kurulum-*') ?: [] as $f) {
+        @unlink($f);
+    }
+    check('Kurulum dosyası yazılamazsa sessizce geçilmez', trim($out) === 'hata', $out);
+};
+
+$tests['panel_hata_sayfasi'] = static function (): void {
+    $jar = yonetici_oturumu();
+    db()->exec('RENAME TABLE system_state TO system_state_yedek');
+    [$s, $b] = http('GET', '/yonetim', null, [], $jar);
+    db()->exec('RENAME TABLE system_state_yedek TO system_state');
+    check('Paneldeki beklenmeyen hata 500 ve panel düzeninde ileti', $s === 500 && str_contains($b, 'Beklenmeyen bir hata') && !str_contains($b, 'SQLSTATE'), [$s, substr(strip_tags($b), 0, 300)]);
+};
+
+$tests['z_isaretci_sinir_ve_kaynak'] = static function (): void {
+    $ua = CHROME_UA . ' isaret-' . bin2hex(random_bytes(3));
+    $once = son_ziyaret_id();
+    [$s] = http('POST', '/z', ['p' => '/app/', 'r' => 'https://www.google.com/search?q=aile', 'u' => 'kampanya'], ['User-Agent' => $ua, 'Content-Type' => 'application/x-www-form-urlencoded']);
+    $rows = ziyaretler_sonra($once);
+    check('/app ziyaretinde gelinen site ve utm_source işaretçiden alınır', count($rows) === 1 && $rows[0]['referrer_host'] === 'www.google.com' && $rows[0]['utm_source'] === 'kampanya', $rows);
+    for ($i = 0; $i < 105; $i++) {
+        http('POST', '/z', ['p' => '/app/x'], ['User-Agent' => $ua, 'Content-Type' => 'application/x-www-form-urlencoded']);
+    }
+    $n = count(ziyaretler_sonra($once));
+    check('Aynı ziyaretçi günde en çok 100 web uygulaması kaydı açabilir', $n === 100, $n);
+};
+
+$tests['yonetim_kayit_saklama'] = static function (): void {
+    global $PKG;
+    $pdo = db();
+    $pdo->exec("INSERT INTO admin_audit (admin_id, action, target, details, ip, created_at) VALUES (NULL, 'eski.kayit', 'x', NULL, '127.0.0.1', UTC_TIMESTAMP() - INTERVAL 800 DAY)");
+    $pdo->exec("INSERT INTO admin_audit (admin_id, action, target, details, ip, created_at) VALUES (NULL, 'yeni.kayit', 'x', NULL, '127.0.0.1', UTC_TIMESTAMP() - INTERVAL 10 DAY)");
+    $aid = (int) $pdo->query("SELECT id FROM admin_users ORDER BY id LIMIT 1")->fetchColumn();
+    $pdo->prepare("INSERT INTO admin_sessions (admin_id, token_hash, csrf, expires_at) VALUES (?, ?, ?, UTC_TIMESTAMP() - INTERVAL 1 DAY)")
+        ->execute([$aid, hash('sha256', 'eski-' . bin2hex(random_bytes(4))), bin2hex(random_bytes(8))]);
+    shell_exec(PHP_BINARY . ' ' . escapeshellarg("$PKG/public_html/cron/temizlik.php") . ' 2>&1');
+    $eski = (int) $pdo->query("SELECT COUNT(*) FROM admin_audit WHERE action = 'eski.kayit'")->fetchColumn();
+    $yeni = (int) $pdo->query("SELECT COUNT(*) FROM admin_audit WHERE action = 'yeni.kayit'")->fetchColumn();
+    $oturum = (int) $pdo->query('SELECT COUNT(*) FROM admin_sessions WHERE expires_at < UTC_TIMESTAMP()')->fetchColumn();
+    check('İşlem günlüğü 730 günden eskiyse silinir, yenisi durur', $eski === 0 && $yeni >= 1, [$eski, $yeni]);
+    check('Süresi dolmuş yönetici oturumları silinir', $oturum === 0, $oturum);
+};
+
+$tests['eposta_aramasi_turkce_buyuk_i'] = static function (): void {
+    $jar = yonetici_oturumu();
+    $email = tek_eposta('irem');
+    register_user($email, 'Deneme Kişi');
+    [$s, $b] = http('GET', '/yonetim/kullanicilar?q=' . rawurlencode('İREM'), null, [], $jar);
+    check("E-posta aramasında 'İREM' irem@ adresini bulur", $s === 200 && str_contains($b, $email), [$s, substr(strip_tags($b), 0, 300)]);
 };
 
 $tests['sayfalar_calisir'] = static function (): void {
