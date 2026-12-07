@@ -2,8 +2,11 @@ import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/dil.dart';
+import 'yasam_dongusu.dart';
 
 /// Uygulama içi (yerel) bildirimler. Push gelmediğinde veya uygulama açıkken kullanılır.
 class LocalNotifications {
@@ -65,6 +68,31 @@ class LocalNotifications {
       await android?.createNotificationChannel(c);
     }
     _kanalDili = Dil.kod;
+  }
+
+  static const _kIzinSoruldu = 'an_notif_perm_asked';
+
+  /// Bildirim izni konum izninden bağımsız olarak bir kez sorulur: yalnızca izleyen (konum
+  /// paylaşmayan) aile üyeleri de varış/ayrılış bildirimi alabilsin. Daha önce karar verildiyse
+  /// (izin verildi ya da kalıcı reddedildi) ya da bu uygulama zaten sorduysa bir şey yapmaz.
+  /// Uygulama etkin değilse (arka planda açılış, başsız motor) iOS pencereyi göstermeyebilir:
+  /// o zaman sorulmaz ve "soruldu" diye işaretlenmez. Soruldu ise true döner.
+  static Future<bool> izniBirKezIste() async {
+    if (kIsWeb || !YasamDongusu.kesinOnPlanda) return false;
+    try {
+      final prefs = SharedPreferencesAsync();
+      if (await prefs.getBool(_kIzinSoruldu) == true) return true;
+      final durum = await Permission.notification.status;
+      // Durum okunurken arka plana geçildiyse pencere görünmez: sonra yeniden denenir
+      if (!YasamDongusu.kesinOnPlanda) return false;
+      // iOS'ta "denied" henüz sorulmamış demektir; Android 13+'ta da ilk soruştan önce denied döner
+      if (durum.isDenied) await Permission.notification.request();
+      await prefs.setBool(_kIzinSoruldu, true);
+      return true;
+    } catch (e) {
+      debugPrint('Bildirim izni sorulamadı: $e');
+      return false;
+    }
   }
 
   static Future<void> show({required int id, required String title, required String body, String channel = 'alerts'}) async {

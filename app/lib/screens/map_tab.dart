@@ -31,10 +31,16 @@ class MapTab extends StatefulWidget {
 class _MapTabState extends State<MapTab> {
   MapLibreMapController? _c;
   bool _hazir = false;
-  bool _didFit = false;
-  int? _fittedCircle;
   bool _ucb = true;
   double _yon = 0;
+
+  /// Kamera konumlar değiştikçe herkesi (ya da seçilen üyeyi) izler; kullanıcı haritayı elle
+  /// oynatınca bırakır, "Herkesi göster" / "Beni göster" ya da üyeye dokunmak yeniden başlatır.
+  final _takip = HaritaTakibi();
+  int? _takipCemberi;
+
+  /// Uygulama öne gelince harita, gelen ilk yeni veriyle yeniden sığdırılır
+  late final AppLifecycleListener _yasamDongusu;
 
   // Haritaya en son verilen veriler: değişmediyse yeniden gönderilmez
   Object? _sonUyeler;
@@ -42,14 +48,31 @@ class _MapTabState extends State<MapTab> {
   Future<void> _sira = Future.value();
 
   @override
+  void initState() {
+    super.initState();
+    // Hemen yeniden çizilmez: eldeki (eski) konumlarla bir sığdırma, ardından öne gelme turunun
+    // getirdiği yeni konumlarla ikinci bir sığdırma olmasın. Sıradaki veri (AppState öne gelince
+    // hemen yeniler) kamerayı bir kez ayarlar.
+    _yasamDongusu = AppLifecycleListener(onResume: _takip.yenidenBasla);
+  }
+
+  @override
   void dispose() {
+    _yasamDongusu.dispose();
     _c?.onFeatureTapped.remove(_dokunuldu);
+    _c?.removeListener(_kameraDinle);
     super.dispose();
   }
 
   void _haritaHazir(MapLibreMapController c) {
     _c = c;
     c.onFeatureTapped.add(_dokunuldu);
+    c.addListener(_kameraDinle);
+  }
+
+  /// Kullanıcı haritayı parmağıyla kaydırdı/yakınlaştırdı: kendiliğinden izleme ona karışmaz
+  void _kameraDinle() {
+    if (_c?.cameraMoveReason == CameraMoveReason.gesture) _takip.elleOynatildi();
   }
 
   Future<void> _stilHazir() async {
@@ -63,9 +86,8 @@ class _MapTabState extends State<MapTab> {
     await HaritaKatmani.yerleriEkle(c, app.places);
     await HaritaKatmani.uyeleriEkle(c, uyeler);
     if (!mounted) return;
+    // İlk sığdırma build'deki izleme kararıyla yapılır
     setState(() => _hazir = true);
-    final d = app.detail;
-    if (d != null) _fitAll(d);
   }
 
   /// Uygulama verisi yenilendikçe haritadaki işaretler güncellenir (istekler sırayla gider)
@@ -103,13 +125,42 @@ class _MapTabState extends State<MapTab> {
     noktalaraSigdir(c, pts, bosluk: const EdgeInsets.fromLTRB(60, 140, 60, 320), tekNoktaYakinlik: 15.5);
   }
 
+  /// Herkesi göster: izleme herkese döner
+  void _herkesiGoster(CircleDetail d) {
+    _takip.herkesiGoster(d.members);
+    _fitAll(d);
+  }
+
+  /// Üyeye odaklanır ve o üye hareket ettikçe kamera onu izler
   void _focus(Member m) {
     final l = m.location;
     final c = _c;
     if (l == null || c == null) return;
+    // Odaklanma hemen yapılıyor: aynı konumlar için ikinci bir kamera hareketi (yakınlaşmayı yarıda keser) olmasın
+    _takip.uyeyiIzle(m.id, context.read<AppState>().detail?.members);
     c.animateCamera(CameraUpdate.newCameraPosition(
       CameraPosition(target: LatLng(l.lat, l.lng), zoom: 16.5, tilt: _ucb ? _egim : 0, bearing: c.cameraPosition?.bearing ?? 0),
     ));
+  }
+
+  /// Konumlar değişince izleme kararı uygulanır (bir sonraki karede)
+  void _izle(CircleDetail d) {
+    if (_takipCemberi != d.id) {
+      _takipCemberi = d.id;
+      _takip.herkesiGoster();
+    }
+    final h = _takip.konumlarGeldi(d.members);
+    if (h == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final hedef = h.uyeKonumu;
+      if (hedef == null) {
+        _fitAll(d);
+      } else {
+        // Yakınlık, eğim ve yön korunur; yalnızca merkez üyeye kayar
+        _c?.animateCamera(CameraUpdate.newLatLng(hedef));
+      }
+    });
   }
 
   void _ucbDegistir() {
@@ -136,11 +187,7 @@ class _MapTabState extends State<MapTab> {
     final app = context.watch<AppState>();
     final d = app.detail;
 
-    if (d != null && _hazir && (!_didFit || _fittedCircle != d.id)) {
-      _didFit = true;
-      _fittedCircle = d.id;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _fitAll(d));
-    }
+    if (d != null && _hazir) _izle(d);
     _senkronla(app);
 
     final sosMembers = d?.members.where((m) => m.sosId != null && !m.isMe).toList() ?? [];
@@ -197,7 +244,7 @@ class _MapTabState extends State<MapTab> {
               ),
               const SizedBox(height: 10),
             ],
-            _RoundButton(icon: Icons.groups_rounded, tooltip: tx('Herkesi göster', 'Show everyone'), onTap: d == null ? null : () => _fitAll(d)),
+            _RoundButton(icon: Icons.groups_rounded, tooltip: tx('Herkesi göster', 'Show everyone'), onTap: d == null ? null : () => _herkesiGoster(d)),
             const SizedBox(height: 10),
             _RoundButton(
               icon: Icons.my_location_rounded,
@@ -279,6 +326,72 @@ class _MapTabState extends State<MapTab> {
       _uyeAciliyor = false;
     }
   }
+}
+
+/// Haritanın kendiliğinden izleme kararı (saf Dart: test edilir).
+/// Konumlar değiştikçe kamera herkesi ya da seçilen üyeyi izler; kullanıcı haritayı elle
+/// oynatınca bırakır ve yeniden başlatılana kadar kameraya dokunmaz.
+class HaritaTakibi {
+  /// Kullanıcı haritayı parmağıyla oynattı
+  bool kullaniciOynatti = false;
+
+  /// İzlenen üye; null ise herkes
+  int? izlenen;
+
+  String? _sonImza;
+
+  void elleOynatildi() => kullaniciOynatti = true;
+
+  /// [uyeler] verilirse kamera bu konumlara şimdi ayarlanıyor demektir; aynı konumlar için
+  /// [konumlarGeldi] yeniden hareket istemez.
+  void herkesiGoster([List<Member>? uyeler]) {
+    kullaniciOynatti = false;
+    izlenen = null;
+    _sonImza = uyeler == null ? null : konumImzasi(uyeler);
+  }
+
+  void uyeyiIzle(int uyeId, [List<Member>? uyeler]) {
+    kullaniciOynatti = false;
+    izlenen = uyeId;
+    _sonImza = uyeler == null ? null : konumImzasi(uyeler);
+  }
+
+  /// Uygulama öne geldi: elle oynatma unutulur, bir sonraki veriyle kamera yeniden ayarlanır
+  void yenidenBasla() {
+    kullaniciOynatti = false;
+    _sonImza = null;
+  }
+
+  /// Üye listesi geldi. Konumlar değiştiyse yapılacak kamera hareketi; değişmediyse ya da
+  /// kullanıcı haritayı oynattıysa null.
+  TakipHareketi? konumlarGeldi(List<Member> uyeler) {
+    final imza = konumImzasi(uyeler);
+    if (imza == _sonImza) return null;
+    _sonImza = imza;
+    if (kullaniciOynatti) return null;
+    final id = izlenen;
+    if (id != null) {
+      final l = uyeler.where((m) => m.id == id).firstOrNull?.location;
+      if (l != null) return TakipHareketi(LatLng(l.lat, l.lng));
+      // İzlenen üye artık görünmüyor: herkese dönülür
+      izlenen = null;
+    }
+    if (!uyeler.any((m) => m.location != null)) return null;
+    return const TakipHareketi(null);
+  }
+
+  /// Konumların özeti (~1 m hassasiyet): yalnızca biri yer değiştirince kamera oynar
+  static String konumImzasi(List<Member> uyeler) => [
+        for (final m in uyeler)
+          if (m.location != null) '${m.id}:${m.location!.lat.toStringAsFixed(5)},${m.location!.lng.toStringAsFixed(5)}',
+      ].join(';');
+}
+
+/// İzleme hareketi: [uyeKonumu] null ise herkese sığdır, değilse o konuma kay
+class TakipHareketi {
+  const TakipHareketi(this.uyeKonumu);
+
+  final LatLng? uyeKonumu;
 }
 
 class _CirclePicker extends StatelessWidget {

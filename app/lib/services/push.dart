@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -40,9 +42,46 @@ Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
 /// rızası vermemişse devre dışı kalır; uygulama açıkken akış yoklamasıyla bildirim gösterilir.
 class PushService {
   static bool _initialized = false;
-  static bool active = false;
 
-  static bool get available => _options() != null;
+  /// Push çalışıyor: jeton BU süreçte sunucuya başarıyla kaydedildi (POST /devices). Açılışta,
+  /// her kayıt/jeton yenileme hatasında ve [disable] ile false olur; kayıt yeniden başarılı
+  /// olunca yeniden true. Değişiklikler [degisti] ile duyurulur (arka plan yoklaması buna bağlı).
+  static bool get active => degisti.value;
+
+  /// [active] değiştiğinde haber verir
+  static final degisti = ValueNotifier<bool>(false);
+
+  static void _aktif(bool v) => degisti.value = v;
+
+  /// [enable] çağrıldı ve [disable] edilmedi (rıza bu süreçte açık)
+  static bool get acik => _acik;
+  static bool _acik = false;
+
+  static StreamSubscription<String>? _jetonYenileme;
+  static StreamSubscription<RemoteMessage>? _onPlanMesaj;
+
+  /// Kayıt başarısızsa yeniden deneme (artan aralıkla)
+  static Timer? _yenidenDeneme;
+  static int _denemeSayisi = 0;
+  static const ilkYenidenDeneme = Duration(seconds: 30);
+  static const enUzunYenidenDeneme = Duration(minutes: 30);
+
+  /// Son başarısız kayıttan sonra yeniden denemek için kullanılan istemci
+  static Api? _api;
+
+  /// Rıza geri alındı / çıkış yapıldı: süren işlemler sonuçlarını uygulamaz
+  static int _nesil = 0;
+
+  /// Testler için Firebase yerine geçen işlemler
+  @visibleForTesting
+  static PushArka? arka;
+
+  /// Sunucudaki jetonun geçersiz olduğu biliniyor (yenilenen jeton kaydedilemedi):
+  /// kaçırılan olaylar push ile gelmemiştir, uygulama içinden gösterilmeli.
+  /// Başarılı bir kayıtta ya da disable() ile temizlenir.
+  static bool sunucuJetonuGecersiz = false;
+
+  static bool get available => arka != null || _options() != null;
 
   static Future<void> initFirebase() async {
     final opts = _options();
@@ -56,33 +95,108 @@ class PushService {
     }
   }
 
-  /// Rıza verildiyse jetonu sunucuya kaydeder ve dinleyicileri kurar.
-  static Future<void> enable(Api api) async {
-    if (!_initialized) await initFirebase();
-    if (!_initialized) return;
+  static PushArka get _arka => arka ?? const _FirebaseArka();
+
+  /// Rıza verildiyse jetonu sunucuya kaydeder ve dinleyicileri (bir kez) kurar. Başarısızsa
+  /// [active] false olur ve artan aralıkla yeniden denenir.
+  /// [izinIste]: bildirim izni penceresi (yalnızca uygulama ekrandayken; başsız motorda false).
+  static Future<void> enable(Api api, {bool izinIste = true}) async {
+    _acik = true;
+    _api = api;
+    if (arka == null) {
+      if (!_initialized) await initFirebase();
+      if (!_initialized) return;
+    }
+    final nesil = _nesil;
     try {
-      final fm = FirebaseMessaging.instance;
-      await fm.requestPermission(alert: true, badge: true, sound: true);
-      // Klasik FCM kayıt jetonu (sunucu HTTP v1 'token' alanıyla gönderir)
-      // ignore: deprecated_member_use
-      final token = await fm.getToken();
-      if (token != null) await _register(api, token);
-      // ignore: deprecated_member_use
-      fm.onTokenRefresh.listen((t) => _register(api, t));
-      FirebaseMessaging.onMessage.listen(_onForeground);
-      active = true;
+      if (izinIste) await _arka.izinIste();
+      final token = await _arka.jeton();
+      if (nesil != _nesil) return;
+      _dinleyicileriKur(api);
+      // Jeton yok (ör. APNs kaydı henüz yok) ya da kayıt başarısız: yeniden denenir
+      if (token != null && await _kaydet(api, token, nesil)) return;
+      _basarisiz(api, nesil);
     } catch (e) {
       debugPrint('Bildirim jetonu alınamadı: $e');
+      _basarisiz(api, nesil);
     }
   }
 
+  /// Bekleyen bir yeniden deneme varsa hemen dener (ör. uygulama öne geldi, ağ değişmiş olabilir).
+  static void yenidenDene() {
+    final api = _api;
+    if (_yenidenDeneme == null || api == null || !_acik) return;
+    _yenidenDeneme!.cancel();
+    _yenidenDeneme = null;
+    unawaited(enable(api, izinIste: false));
+  }
+
+  static void _basarisiz(Api api, int nesil) {
+    if (nesil != _nesil) return;
+    _aktif(false);
+    _yenidenDenePlanla(api);
+  }
+
+  static void _dinleyicileriKur(Api api) {
+    if (arka != null) return;
+    // ignore: deprecated_member_use
+    _jetonYenileme ??= FirebaseMessaging.instance.onTokenRefresh.listen((t) async {
+      final nesil = _nesil;
+      // Yeni jeton kaydedilemedi: sunucudaki eskisi artık geçersiz
+      if (!await _kaydet(api, t, nesil)) {
+        if (nesil == _nesil) sunucuJetonuGecersiz = true;
+        _basarisiz(api, nesil);
+      }
+    });
+    _onPlanMesaj ??= FirebaseMessaging.onMessage.listen(_onForeground);
+  }
+
+  static void _yenidenDenePlanla(Api api) {
+    _yenidenDeneme?.cancel();
+    final carpan = 1 << _denemeSayisi.clamp(0, 10);
+    var bekle = ilkYenidenDeneme * carpan;
+    if (bekle > enUzunYenidenDeneme) bekle = enUzunYenidenDeneme;
+    _denemeSayisi++;
+    final nesil = _nesil;
+    _yenidenDeneme = Timer(bekle, () {
+      _yenidenDeneme = null;
+      if (nesil == _nesil) unawaited(enable(api, izinIste: false));
+    });
+  }
+
   static Future<void> disable() async {
-    active = false;
-    if (!_initialized) return;
+    _nesil++;
+    _acik = false;
+    _api = null;
+    _aktif(false);
+    sunucuJetonuGecersiz = false;
+    _yenidenDeneme?.cancel();
+    _yenidenDeneme = null;
+    _denemeSayisi = 0;
+    await _jetonYenileme?.cancel();
+    _jetonYenileme = null;
+    await _onPlanMesaj?.cancel();
+    _onPlanMesaj = null;
+    if (arka == null && !_initialized) return;
     try {
-      // ignore: deprecated_member_use
-      await FirebaseMessaging.instance.deleteToken();
+      await _arka.jetonuSil();
     } catch (_) {}
+  }
+
+  static Future<bool> _kaydet(Api api, String token, int nesil) async {
+    try {
+      await _register(api, token);
+      if (nesil != _nesil) return true;
+      _aktif(true);
+      sunucuJetonuGecersiz = false;
+      _denemeSayisi = 0;
+      _yenidenDeneme?.cancel();
+      _yenidenDeneme = null;
+      return true;
+    } catch (e) {
+      debugPrint('Bildirim jetonu sunucuya kaydedilemedi: $e');
+      return false;
+    }
   }
 
   static Future<void> _register(Api api, String token) async {
@@ -92,6 +206,20 @@ class PushService {
       'push_token': token,
       'app_version': AppConfig.appVersion,
     });
+  }
+
+  /// Testler arasında durumu sıfırlar
+  @visibleForTesting
+  static void testIcinSifirla() {
+    sunucuJetonuGecersiz = false;
+    _nesil++;
+    _acik = false;
+    _api = null;
+    _aktif(false);
+    _yenidenDeneme?.cancel();
+    _yenidenDeneme = null;
+    _denemeSayisi = 0;
+    arka = null;
   }
 
   /// Uygulama ön plandayken Android bildirimi kendiliğinden göstermez
@@ -109,4 +237,31 @@ class PushService {
       channel: m.data['channel']?.toString() ?? 'alerts',
     );
   }
+}
+
+/// Push'un platform tarafı (testte sahtesi kullanılır)
+abstract class PushArka {
+  const PushArka();
+
+  Future<void> izinIste();
+  Future<String?> jeton();
+  Future<void> jetonuSil();
+}
+
+class _FirebaseArka extends PushArka {
+  const _FirebaseArka();
+
+  @override
+  Future<void> izinIste() => FirebaseMessaging.instance.requestPermission(alert: true, badge: true, sound: true);
+
+  // Klasik FCM kayıt jetonu (sunucu HTTP v1 'token' alanıyla gönderir)
+  @override
+  Future<String?> jeton() =>
+      // ignore: deprecated_member_use
+      FirebaseMessaging.instance.getToken();
+
+  @override
+  Future<void> jetonuSil() =>
+      // ignore: deprecated_member_use
+      FirebaseMessaging.instance.deleteToken();
 }

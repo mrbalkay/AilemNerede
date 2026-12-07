@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
@@ -8,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api/models.dart';
 import '../l10n/dil.dart';
 import '../map/aile_haritasi.dart';
+import '../services/yasam_dongusu.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -32,10 +35,49 @@ class _MemberScreenState extends State<MemberScreen> {
   bool _loading = true;
   String? _error;
 
+  /// Sayfa açıkken bugünün rotası ve olayları kendiliğinden yenilenir
+  static const yenilemeAraligi = Duration(seconds: 30);
+  Timer? _yenileme;
+  late final AppLifecycleListener _yasamDongusu;
+
+  /// Haritadaki üye işaretinin en son gösterilen hali
+  Member? _sonUye;
+  bool _uyeKatmani = false;
+
+  /// Kullanıcı haritayı elle oynattı: sessiz yenilemeler kamerayı oynatmaz
+  bool _elleOynatildi = false;
+
   @override
   void initState() {
     super.initState();
     _load();
+    _yenileme = Timer.periodic(yenilemeAraligi, (_) => _sessizYenile());
+    _yasamDongusu = AppLifecycleListener(onResume: _sessizYenile);
+  }
+
+  @override
+  void dispose() {
+    _yenileme?.cancel();
+    _yasamDongusu.dispose();
+    _c?.removeListener(_kameraDinle);
+    super.dispose();
+  }
+
+  bool get _bugun => DateUtils.isSameDay(_day, DateTime.now());
+
+  /// Bugüne bakılıyorsa rota ve olaylar yeniden yüklenir (eski günler değişmez)
+  void _sessizYenile() {
+    if (!mounted || !_bugun || !YasamDongusu.onPlanda) return;
+    _load(sessiz: true);
+  }
+
+  void _haritaOlustu(MapLibreMapController c) {
+    _c = c;
+    c.addListener(_kameraDinle);
+  }
+
+  void _kameraDinle() {
+    if (_c?.cameraMoveReason == CameraMoveReason.gesture) _elleOynatildi = true;
   }
 
   String get _dayStr => DateFormat('yyyy-MM-dd').format(_day);
@@ -43,12 +85,16 @@ class _MemberScreenState extends State<MemberScreen> {
   // Gün hızlı değiştirilirse yalnızca son isteğin yanıtı gösterilir
   int _istek = 0;
 
-  Future<void> _load() async {
+  /// [sessiz]: arka planda yenileme; yükleniyor göstergesi çıkmaz, hata olursa eldeki rota kalır.
+  Future<void> _load({bool sessiz = false}) async {
     final no = ++_istek;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    if (!sessiz) {
+      _elleOynatildi = false;
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     List<HistoryPoint> points = [];
     List<FeedEvent> events = [];
     String? error;
@@ -60,6 +106,7 @@ class _MemberScreenState extends State<MemberScreen> {
       error = e.toString();
     }
     if (!mounted || no != _istek) return;
+    if (sessiz && error != null) return;
     setState(() {
       _points = points;
       _events = events;
@@ -67,20 +114,24 @@ class _MemberScreenState extends State<MemberScreen> {
       _loading = false;
     });
     // Yüklenemediyse de haritada önceki günün rotası kalmaz
-    _rotayiGoster();
+    _rotayiGoster(sigdir: !sessiz || !_elleOynatildi);
   }
 
   Future<void> _stilHazir() async {
     final c = _c;
     if (c == null) return;
     await HaritaKatmani.rotaEkle(c, _points);
+    // Üyenin şu anki konumu (haritadaki ile aynı işaret)
+    final m = _sonUye;
+    await HaritaKatmani.uyeleriEkle(c, [?m]);
+    _uyeKatmani = true;
     _hazir = true;
     // Stil yüklenirken gün değiştiyse son rota verilir
     await _rotayiGoster();
   }
 
   /// Yeni günün rotası haritaya verilir (harita hazır değilse hazır olunca verilir)
-  Future<void> _rotayiGoster() async {
+  Future<void> _rotayiGoster({bool sigdir = true}) async {
     final c = _c;
     if (c == null || !_hazir || !mounted) return;
     try {
@@ -88,20 +139,41 @@ class _MemberScreenState extends State<MemberScreen> {
     } catch (e) {
       debugPrint('Rota gösterilemedi: $e');
     }
-    _fit();
+    if (sigdir) _fit();
   }
 
   void _fit() {
     final c = _c;
-    if (_points.isEmpty || c == null) return;
-    noktalaraSigdir(c, _points.map((p) => LatLng(p.lat, p.lng)).toList(), tekNoktaYakinlik: 15);
+    if (c == null) return;
+    final l = _bugun ? _sonUye?.location : null;
+    final pts = [..._points.map((p) => LatLng(p.lat, p.lng)), if (l != null) LatLng(l.lat, l.lng)];
+    if (pts.isEmpty) return;
+    noktalaraSigdir(c, pts, tekNoktaYakinlik: 15);
+  }
+
+  /// Üyenin konumu değişti: işaret taşınır, bugüne bakılıyorsa rota da yenilenir
+  void _uyeDegisti(Member m) {
+    final once = _sonUye;
+    _sonUye = m;
+    if (once == null) return;
+    final eskiKonum = once.location;
+    final yeniKonum = m.location;
+    final konumDegisti = eskiKonum?.lat != yeniKonum?.lat || eskiKonum?.lng != yeniKonum?.lng || eskiKonum?.recordedAt != yeniKonum?.recordedAt;
+    final c = _c;
+    if (c != null && _uyeKatmani && (konumDegisti || once.sosId != m.sosId)) {
+      HaritaKatmani.uyeleriGuncelle(c, [m]).catchError((Object e) => debugPrint('Üye işareti güncellenemedi: $e'));
+    }
+    if (konumDegisti && _bugun) _load(sessiz: true);
   }
 
   Future<void> _ping(AppState app) async {
     try {
       await app.api.post('/circles/${widget.circleId}/members/${widget.memberId}/ping');
       if (mounted) showInfo(context, tx('İstek gönderildi. Telefonu açıksa konumu birazdan güncellenir.', 'Request sent. If their phone is on, their location will update shortly.'));
-      Future.delayed(const Duration(seconds: 20), app.refreshDetail);
+      Future.delayed(const Duration(seconds: 20), () async {
+        await app.refreshDetail();
+        if (mounted) _load(sessiz: true);
+      });
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -122,6 +194,12 @@ class _MemberScreenState extends State<MemberScreen> {
     final m = app.detail?.members.where((x) => x.id == widget.memberId).firstOrNull;
     if (m == null) {
       return Scaffold(appBar: AppBar(), body: Center(child: Text(tx('Üye bulunamadı.', 'Member not found.'))));
+    }
+    if (!identical(m, _sonUye)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _uyeDegisti(m);
+      });
+      _sonUye ??= m;
     }
     final days = List.generate(7, (i) => DateTime.now().subtract(Duration(days: i)));
     final canSee = m.isMe || m.sharingEnabled;
@@ -228,7 +306,7 @@ class _MemberScreenState extends State<MemberScreen> {
                         target: m.location != null ? LatLng(m.location!.lat, m.location!.lng) : const LatLng(39, 35),
                         zoom: m.location != null ? 14 : 5,
                       ),
-                      onMapCreated: (c) => _c = c,
+                      onMapCreated: _haritaOlustu,
                       onStyleLoaded: _stilHazir,
                       kaydirmaIcinde: true,
                     ),
