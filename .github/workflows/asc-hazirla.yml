@@ -1,0 +1,34 @@
+name: App Store Connect hazırlığı
+
+# Sürümü incelemeye hazırlar: build seçimi, yaş derecelendirmesi, fiyat/ülkeler, içerik hakları,
+# inceleme bilgisi. İncelemeye GÖNDERMEZ. Betik: .github/scripts/asc_hazirla.py
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Uygulama (Android, iOS, Web)']
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main, 'claude/**']
+    paths: ['.github/scripts/asc_hazirla.py', '.github/workflows/asc-hazirla.yml', 'app/magaza/metadata/review_information/**']
+
+concurrency: { group: magaza, cancel-in-progress: false }
+
+jobs:
+  hazirla:
+    name: Sürümü incelemeye hazırla
+    runs-on: ubuntu-latest
+    env:
+      ASC_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      DEMO_REVIEW_PASSWORD: ${{ secrets.DEMO_REVIEW_PASSWORD }}
+      REVIEW_FIRST_NAME: ${{ secrets.REVIEW_FIRST_NAME }}
+      REVIEW_LAST_NAME: ${{ secrets.REVIEW_LAST_NAME }}
+      REVIEW_PHONE: ${{ secrets.REVIEW_PHONE }}
+      REVIEW_EMAIL: ${{ secrets.REVIEW_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet 'pyjwt[crypto]' requests
+      - run: python3 .github/scripts/asc_hazirla.py

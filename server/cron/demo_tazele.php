@@ -19,7 +19,7 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 use AilemNerede\Core\Db;
 
 // database/demo_seed.php ile aynı hesaplar ve pil formülü
-const DEMO_UYELER = ['emma.demo@ailemnerede.balkay.net' => 0, 'leo.demo@ailemnerede.balkay.net' => 4];
+const DEMO_UYELER = ['review.emma@ailemnerede.balkay.net' => 0, 'review.leo@ailemnerede.balkay.net' => 4];
 
 function demoPil(int $ts, int $faz): array
 {

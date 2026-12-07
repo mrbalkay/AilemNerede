@@ -119,7 +119,7 @@ Uygulama aileler içindir. 13 yaş altı çocuklar **hedef kitle olarak seçilme
 >
 Güncel inceleme notu `app/magaza/metadata/review_information/notes.txt` dosyasındadır ve iş akışıyla yüklenir.
 
-Demo hesap canlı sunucuda kuruludur: `review@ailemnerede.balkay.net` (Alex), "Demo Family" çemberinde Emma (`emma.demo@ailemnerede.balkay.net`) ve Leo (`leo.demo@ailemnerede.balkay.net`) ile birlikte; Home, School ve Work yerleri İstanbul'dadır. Bu üç hesabı silmeyin; şifre depoda tutulmaz. Emma ve Leo'nun şifresi rastgeledir, yalnızca Alex ile giriş yapılır.
+Demo hesap canlı sunucuda kuruludur: `review@ailemnerede.balkay.net` (Alex), "Demo Family" çemberinde Emma (`review.emma@ailemnerede.balkay.net`) ve Leo (`review.leo@ailemnerede.balkay.net`) ile birlikte; Home, School ve Work yerleri İstanbul'dadır. Bu üç hesabı silmeyin; şifre depoda tutulmaz. Emma ve Leo'nun şifresi rastgeledir, yalnızca Alex ile giriş yapılır.
 
 ### Göndermeden önce kontrol listesi
 
