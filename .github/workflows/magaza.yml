@@ -1,0 +1,61 @@
+name: Mağaza (App Store Connect)
+
+# App Store Connect'teki sürüm sayfasını depodaki metin ve görsellerle doldurur:
+# ad, alt başlık, açıklama, anahtar kelimeler, bağlantılar, ekran görüntüleri, inceleme notları.
+# İncelemeye GÖNDERMEZ; gönderim App Store Connect'te elle yapılır.
+# Kaynak: app/magaza/ (metadata/<dil>/*.txt, screenshots/<dil>/*.png)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['app/magaza/**', '.github/workflows/magaza.yml']
+
+concurrency: { group: magaza, cancel-in-progress: false }
+
+jobs:
+  app-store:
+    name: App Store metinleri ve görselleri
+    runs-on: macos-latest
+    env:
+      # Adlar bilerek APP_STORE_CONNECT_* değil: fastlane o adları kendi seçenekleri olarak okur
+      ASC_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      # İsteğe bağlı: inceleme için demo hesabın şifresi (depo herkese açık olduğundan dosyada tutulmaz)
+      DEMO_REVIEW_PASSWORD: ${{ secrets.DEMO_REVIEW_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Anahtar
+        run: |
+          if [ -z "$ASC_P8" ]; then echo "::error::APP_STORE_CONNECT_API_KEY secret'ı tanımlı değil"; exit 1; fi
+          ruby -rjson -e 'File.write(ARGV[0], JSON.generate(key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], key: ENV["ASC_P8"], in_house: false))' "$RUNNER_TEMP/asc.json"
+          chmod 600 "$RUNNER_TEMP/asc.json"
+          if [ -n "$DEMO_REVIEW_PASSWORD" ]; then printf '%s' "$DEMO_REVIEW_PASSWORD" > app/magaza/metadata/review_information/demo_password.txt; fi
+      - name: App Store Connect'e yükle
+        env:
+          FASTLANE_SKIP_UPDATE_CHECK: '1'
+          FASTLANE_HIDE_CHANGELOG: '1'
+          CI: 'true'
+          FASTLANE_OPT_OUT_USAGE: '1'
+        run: |
+          SURUM="$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//')"
+          # deliver, yapılandırma dosyası yoksa etkileşimli kurulum sorar; boş bir Deliverfile yeterli
+          mkdir -p "$RUNNER_TEMP/deliver/fastlane" && : > "$RUNNER_TEMP/deliver/fastlane/Deliverfile"
+          KOK="$GITHUB_WORKSPACE/app/magaza"
+          cd "$RUNNER_TEMP/deliver"
+          fastlane deliver \
+            --api_key_path "$RUNNER_TEMP/asc.json" \
+            --app_identifier net.balkay.ailemnerede \
+            --platform ios \
+            --app_version "$SURUM" \
+            --metadata_path "$KOK/metadata" \
+            --screenshots_path "$KOK/screenshots" \
+            --skip_binary_upload true \
+            --overwrite_screenshots true \
+            --force true \
+            --submit_for_review false \
+            --run_precheck_before_submit false
+      - name: Temizlik
+        if: always()
+        run: rm -f "$RUNNER_TEMP/asc.json" app/magaza/metadata/review_information/demo_password.txt

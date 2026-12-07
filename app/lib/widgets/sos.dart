@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../api/models.dart';
+import '../l10n/dil.dart';
 import '../services/location_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -45,7 +46,7 @@ class _SosButtonState extends State<SosButton> with SingleTickerProviderStateMix
         if (pos != null) 'accuracy': pos.accuracy,
       });
       await app.refreshDetail();
-      if (mounted) showInfo(context, 'SOS gönderildi. Çemberindeki herkese bildirim gitti.');
+      if (mounted) showInfo(context, tx('SOS gönderildi. Çemberindeki herkese bildirim gitti.', 'SOS sent. Everyone in your circle has been notified.'));
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -55,12 +56,12 @@ class _SosButtonState extends State<SosButton> with SingleTickerProviderStateMix
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'SOS. Göndermek için 2 saniye basılı tutun.',
+      label: tx('SOS. Göndermek için 2 saniye basılı tutun.', 'SOS. Press and hold for 2 seconds to send.'),
       child: GestureDetector(
         onTapDown: (_) => _hold.forward(),
         onTapUp: (_) => _hold.reverse(),
         onTapCancel: () => _hold.reverse(),
-        onTap: () => showInfo(context, 'SOS için butonu 2 saniye basılı tut.'),
+        onTap: () => showInfo(context, tx('SOS için butonu 2 saniye basılı tut.', 'Press and hold the button for 2 seconds to send an SOS.')),
         child: AnimatedBuilder(
           animation: _hold,
           builder: (_, _) => Stack(alignment: Alignment.center, children: [
@@ -121,19 +122,19 @@ class _SosCountdownState extends State<_SosCountdown> {
   Widget build(BuildContext context) {
     return AlertDialog(
       backgroundColor: Renk.sos,
-      title: const Text('SOS gönderiliyor', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+      title: Text(tx('SOS gönderiliyor', 'Sending SOS'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         Text('$_left', style: const TextStyle(color: Colors.white, fontSize: 72, fontWeight: FontWeight.w900)),
-        const Text('Çemberlerindeki herkese acil bildirim ve konumun gidecek.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white)),
+        Text(tx('Çemberlerindeki herkese acil bildirim ve konumun gidecek.', 'Everyone in your circles will get an emergency alert with your location.'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
         const SizedBox(height: 8),
-        const Text('Hayati tehlikede önce 112\'yi ara.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+        Text(tx('Hayati tehlikede önce 112\'yi ara.', 'If your life is in danger, call your local emergency number first.'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
       ]),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Hemen gönder', style: TextStyle(color: Colors.white))),
+        TextButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tx('Hemen gönder', 'Send now'), style: const TextStyle(color: Colors.white))),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Renk.sos, minimumSize: const Size(120, 48)),
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('İptal'),
+          child: Text(tx('İptal', 'Cancel')),
         ),
       ],
     );
@@ -160,19 +161,19 @@ class SosBanner extends StatelessWidget {
           const Icon(Icons.warning_amber_rounded, color: Colors.white),
           const SizedBox(width: 10),
           Expanded(
-            child: Text('${member.name} yardım istiyor!', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+            child: Text(tx('${member.name} yardım istiyor!', '${member.name} needs help!'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
           ),
-          TextButton(onPressed: onShow, child: const Text('Göster', style: TextStyle(color: Colors.white))),
+          TextButton(onPressed: onShow, child: Text(tx('Göster', 'Show'), style: const TextStyle(color: Colors.white))),
           TextButton(
             onPressed: () async {
               final ok = await showDialog<bool>(
                 context: context,
                 builder: (c) => AlertDialog(
-                  title: const Text('SOS kapatılsın mı?'),
-                  content: Text('${member.name} ile ilgilendiğini çemberin görecek.'),
+                  title: Text(tx('SOS kapatılsın mı?', 'Close this SOS?')),
+                  content: Text(tx('${member.name} ile ilgilendiğini çemberin görecek.', 'Your circle will see that you\'re helping ${member.name}.')),
                   actions: [
-                    TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
-                    FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('İlgileniyorum')),
+                    TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tx('Vazgeç', 'Cancel'))),
+                    FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tx('İlgileniyorum', 'I\'m on it'))),
                   ],
                 ),
               );
@@ -184,7 +185,7 @@ class SosBanner extends StatelessWidget {
                 if (context.mounted) showError(context, e);
               }
             },
-            child: const Text('İlgileniyorum', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+            child: Text(tx('İlgileniyorum', 'I\'m on it'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
           ),
         ]),
       ),
@@ -210,7 +211,7 @@ class MySosBanner extends StatelessWidget {
         child: Row(children: [
           const Icon(Icons.sos_rounded, color: Renk.sos),
           const SizedBox(width: 10),
-          const Expanded(child: Text('SOS uyarın aktif', style: TextStyle(fontWeight: FontWeight.w800, color: Renk.sos))),
+          Expanded(child: Text(tx('SOS uyarın aktif', 'Your SOS alert is active'), style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.sos))),
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
             onPressed: () async {
@@ -221,7 +222,7 @@ class MySosBanner extends StatelessWidget {
                 if (context.mounted) showError(context, e);
               }
             },
-            child: const Text('Güvendeyim'),
+            child: Text(tx('Güvendeyim', 'I\'m safe')),
           ),
         ]),
       ),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace AilemNerede\Services;
 
 use AilemNerede\Core\Db;
+use AilemNerede\Core\Dil;
 use AilemNerede\Core\HttpException;
 
 final class Circles
@@ -22,7 +23,7 @@ final class Circles
             [$circleId, $userId]
         );
         if ($m === null) {
-            throw HttpException::notFound('Çember bulunamadı.');
+            throw HttpException::notFound(Dil::t('Çember bulunamadı.', 'Circle not found.'));
         }
         return $m;
     }
@@ -32,7 +33,7 @@ final class Circles
     {
         $m = self::requireMember($circleId, $userId);
         if ($m['role'] !== 'admin') {
-            throw HttpException::forbidden('Bu işlemi yalnızca çember yöneticisi yapabilir.');
+            throw HttpException::forbidden(Dil::t('Bu işlemi yalnızca çember yöneticisi yapabilir.', 'Only a circle admin can do this.'));
         }
         return $m;
     }
@@ -66,7 +67,9 @@ final class Circles
     public static function ofUser(int $userId, bool $onlySharing = false): array
     {
         return Db::all(
-            'SELECT c.id, c.name, cm.role, cm.sharing_enabled FROM circle_members cm
+            'SELECT c.id, c.name, cm.role, cm.sharing_enabled,
+                    (SELECT COUNT(*) FROM circle_members x WHERE x.circle_id = c.id) AS member_count
+               FROM circle_members cm
                JOIN circles c ON c.id = cm.circle_id
               WHERE cm.user_id = ?' . ($onlySharing ? ' AND cm.sharing_enabled = 1' : '') . '
               ORDER BY cm.joined_at',

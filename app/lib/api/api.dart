@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
+import '../l10n/dil.dart';
 import '../state/session_store.dart';
 
 class ApiException implements Exception {
@@ -44,6 +45,8 @@ class Api {
     final token = await SessionStore.token();
     final req = http.Request(method, Uri.parse('${AppConfig.apiBase}$path'));
     req.headers['Accept'] = 'application/json';
+    // Sunucu hata mesajlarını, akış metinlerini ve bildirimleri bu dile göre yazar
+    req.headers['Accept-Language'] = Dil.kod;
     if (token != null) req.headers['Authorization'] = 'Bearer $token';
     if (body != null) {
       req.headers['Content-Type'] = 'application/json';
@@ -54,9 +57,9 @@ class Api {
     try {
       res = await http.Response.fromStream(await _client.send(req).timeout(_timeout));
     } on TimeoutException {
-      throw ApiException(0, 'timeout', 'Sunucu yanıt vermedi. İnternet bağlantınızı kontrol edin.');
+      throw ApiException(0, 'timeout', tx('Sunucu yanıt vermedi. İnternet bağlantınızı kontrol edin.', 'The server didn\'t respond. Check your internet connection.'));
     } catch (_) {
-      throw ApiException(0, 'network', 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.');
+      throw ApiException(0, 'network', tx('Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.', 'Couldn\'t reach the server. Check your internet connection.'));
     }
 
     Map<String, dynamic> json = const {};
@@ -74,7 +77,7 @@ class Api {
     final e = ApiException(
       res.statusCode,
       err?['code'] as String? ?? 'http_${res.statusCode}',
-      err?['message'] as String? ?? 'Beklenmeyen bir hata oluştu (${res.statusCode}).',
+      err?['message'] as String? ?? tx('Beklenmeyen bir hata oluştu (${res.statusCode}).', 'An unexpected error occurred (${res.statusCode}).'),
     );
     if (e.isUnauthorized && token != null) onUnauthorized?.call(e);
     throw e;

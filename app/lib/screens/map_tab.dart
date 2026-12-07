@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../api/models.dart';
+import '../l10n/dil.dart';
 import '../map/aile_haritasi.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -183,22 +184,22 @@ class _MapTabState extends State<MapTab> {
         bottom: 250,
         child: HaritaUstu(
           child: Column(children: [
-            _RoundButton(icon: Icons.view_in_ar_rounded, tooltip: _ucb ? 'Düz görünüm' : '3B görünüm', secili: _ucb, onTap: _hazir ? _ucbDegistir : null),
+            _RoundButton(icon: Icons.view_in_ar_rounded, tooltip: _ucb ? tx('Düz görünüm', 'Flat view') : tx('3B görünüm', '3D view'), secili: _ucb, onTap: _hazir ? _ucbDegistir : null),
             const SizedBox(height: 10),
             if (_yon.abs() > 0.5) ...[
               _RoundButton(
                 icon: Icons.navigation_rounded,
-                tooltip: 'Kuzeye çevir',
+                tooltip: tx('Kuzeye çevir', 'Face north'),
                 donme: -_yon,
                 onTap: _kuzey,
               ),
               const SizedBox(height: 10),
             ],
-            _RoundButton(icon: Icons.groups_rounded, tooltip: 'Herkesi göster', onTap: d == null ? null : () => _fitAll(d)),
+            _RoundButton(icon: Icons.groups_rounded, tooltip: tx('Herkesi göster', 'Show everyone'), onTap: d == null ? null : () => _fitAll(d)),
             const SizedBox(height: 10),
             _RoundButton(
               icon: Icons.my_location_rounded,
-              tooltip: 'Beni göster',
+              tooltip: tx('Beni göster', 'Show me'),
               onTap: d?.me?.location == null ? null : () => _focus(d!.me!),
             ),
             const SizedBox(height: 14),
@@ -237,7 +238,7 @@ class _MapTabState extends State<MapTab> {
                   for (final m in d.members)
                     ListTile(
                       leading: MemberAvatar(name: m.name, color: m.avatarColor, stale: m.location == null || isStale(m.location!.recordedAt), sos: m.sosId != null),
-                      title: Text(m.isMe ? '${m.name} (sen)' : m.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      title: Text(m.isMe ? tx('${m.name} (sen)', '${m.name} (you)') : m.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: Text(memberStatus(m)),
                       trailing: m.batteryLevel != null ? BatteryBadge(level: m.batteryLevel!, charging: m.batteryCharging) : null,
                       onTap: () {
@@ -251,7 +252,7 @@ class _MapTabState extends State<MapTab> {
                       child: OutlinedButton.icon(
                         onPressed: () => showInviteSheet(context, d),
                         icon: const Icon(Icons.person_add_alt_1_rounded),
-                        label: const Text('Aileni davet et'),
+                        label: Text(tx('Aileni davet et', 'Invite your family')),
                       ),
                     ),
                 ],
@@ -291,7 +292,7 @@ class _CirclePicker extends StatelessWidget {
       shadowColor: const Color(0x33000000),
       shape: const StadiumBorder(),
       child: PopupMenuButton<int>(
-        tooltip: 'Çember değiştir',
+        tooltip: tx('Çember değiştir', 'Switch circle'),
         onSelected: (id) {
           if (id == -1) {
             Navigator.of(context).pushNamed('/cember-ekle');
@@ -310,14 +311,14 @@ class _CirclePicker extends StatelessWidget {
               ]),
             ),
           const PopupMenuDivider(),
-          const PopupMenuItem(value: -1, child: Row(children: [Icon(Icons.add, size: 18), SizedBox(width: 10), Text('Çember ekle veya katıl')])),
+          PopupMenuItem(value: -1, child: Row(children: [const Icon(Icons.add, size: 18), const SizedBox(width: 10), Text(tx('Çember ekle veya katıl', 'Add or join a circle'))])),
         ],
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(children: [
             Expanded(
               child: Text(
-                app.selectedCircle?.name ?? 'Çember',
+                app.selectedCircle?.name ?? tx('Çember', 'Circle'),
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Renk.deniz),
               ),
@@ -352,7 +353,7 @@ class _SharingChip extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(on ? Icons.location_on_rounded : Icons.location_off_rounded, size: 18, color: on ? Renk.simit : Renk.gri),
             const SizedBox(width: 6),
-            Text(on ? 'Paylaşıyorsun' : 'Paylaşım kapalı',
+            Text(on ? tx('Paylaşıyorsun', 'Sharing') : tx('Paylaşım kapalı', 'Sharing off'),
                 style: TextStyle(color: on ? Colors.white : Renk.gri, fontWeight: FontWeight.w700, fontSize: 13.5)),
           ]),
         ),
@@ -402,19 +403,21 @@ Future<void> showSharingSheet(BuildContext context) {
     builder: (ctx) => Consumer<AppState>(
       builder: (ctx, app, _) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text('Konum paylaşımı', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.deniz)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text(tx('Konum paylaşımı', 'Location sharing'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.deniz)),
           ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text('Kapattığın çemberdekiler son konumunu ve geçmişini göremez. Paylaşımı kapattığını görürler.',
-                style: TextStyle(color: Renk.gri)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text(
+                tx('Kapattığın çemberdekiler son konumunu ve geçmişini göremez. Paylaşımı kapattığını görürler.',
+                    "People in a circle you turn off can't see your last location or history. They can see that you turned sharing off."),
+                style: const TextStyle(color: Renk.gri)),
           ),
           for (final c in app.circles)
             SwitchListTile(
               title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(c.sharingEnabled ? 'Konumun paylaşılıyor' : 'Paylaşım kapalı'),
+              subtitle: Text(c.sharingEnabled ? tx('Konumun paylaşılıyor', 'Your location is being shared') : tx('Paylaşım kapalı', 'Sharing off')),
               value: c.sharingEnabled,
               onChanged: (v) async {
                 try {

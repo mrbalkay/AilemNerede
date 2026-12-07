@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'l10n/dil.dart';
 import 'screens/auth_screens.dart';
 import 'screens/home_screen.dart';
 import 'screens/onboarding_screens.dart';
@@ -9,17 +10,46 @@ import 'state/app_state.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
 
-class AilemNeredeApp extends StatelessWidget {
+class AilemNeredeApp extends StatefulWidget {
   const AilemNeredeApp({super.key});
 
   @override
+  State<AilemNeredeApp> createState() => _AilemNeredeAppState();
+}
+
+class _AilemNeredeAppState extends State<AilemNeredeApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Telefonun dili değişti: kullanıcı bir dil sabitlememişse uygulama da onu izler.
+  @override
+  void didChangeLocales(List<Locale>? locales) => Dil.sistemDegisti();
+
+  @override
   Widget build(BuildContext context) {
+    // Metinler build sırasında seçildiği için dil değişince bütün ağaç yeniden kurulur
+    return ValueListenableBuilder<String>(
+      valueListenable: Dil.degisim,
+      builder: (context, dil, _) => KeyedSubtree(key: ValueKey(dil), child: _uygulama()),
+    );
+  }
+
+  Widget _uygulama() {
     return MaterialApp(
       title: 'Ailem Nerede?',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
-      locale: const Locale('tr', 'TR'),
-      supportedLocales: const [Locale('tr', 'TR')],
+      locale: Dil.yerel,
+      supportedLocales: const [Locale('tr', 'TR'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       // Material'e henüz geçmemiş paketler için tema/yerelleştirme köprüsü
       // ignore: deprecated_member_use

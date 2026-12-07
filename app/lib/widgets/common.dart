@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/api.dart';
 import '../api/models.dart';
+import '../l10n/dil.dart';
 import '../theme.dart';
 
 /// Üye avatarı: renkli daire + baş harf. Konumu eskiyse soluk görünür.
@@ -59,20 +60,20 @@ class BatteryBadge extends StatelessWidget {
     final color = low ? Renk.sos : Renk.gri;
     return Row(mainAxisSize: MainAxisSize.min, children: [
       Icon(icon, size: 16, color: color),
-      Text('%$level', style: TextStyle(fontSize: 12.5, color: color, fontWeight: low ? FontWeight.w700 : FontWeight.w500)),
+      Text(tx('%$level', '$level%'), style: TextStyle(fontSize: 12.5, color: color, fontWeight: low ? FontWeight.w700 : FontWeight.w500)),
     ]);
   }
 }
 
 /// "şimdi", "5 dk önce", "2 sa önce", "dün", "3 gün önce"
 String timeAgo(DateTime? t) {
-  if (t == null) return 'bilinmiyor';
+  if (t == null) return tx('bilinmiyor', 'unknown');
   final d = DateTime.now().difference(t);
-  if (d.inSeconds < 60) return 'şimdi';
-  if (d.inMinutes < 60) return '${d.inMinutes} dk önce';
-  if (d.inHours < 24) return '${d.inHours} sa önce';
-  if (d.inDays == 1) return 'dün';
-  return '${d.inDays} gün önce';
+  if (d.inSeconds < 60) return tx('şimdi', 'now');
+  if (d.inMinutes < 60) return tx('${d.inMinutes} dk önce', '${d.inMinutes} min ago');
+  if (d.inHours < 24) return tx('${d.inHours} sa önce', '${d.inHours} hr ago');
+  if (d.inDays == 1) return tx('dün', 'yesterday');
+  return tx('${d.inDays} gün önce', '${d.inDays} days ago');
 }
 
 bool isStale(DateTime? t) => t == null || DateTime.now().difference(t).inMinutes > 60;
@@ -89,31 +90,32 @@ IconData placeIcon(String icon) => switch (icon) {
       _ => Icons.place_rounded,
     };
 
-const placeIconLabels = {
-  'home': 'Ev',
-  'school': 'Okul',
-  'work': 'İş',
-  'gym': 'Spor',
-  'shop': 'Alışveriş',
-  'family': 'Akraba',
-  'park': 'Park',
-  'hospital': 'Sağlık',
-  'pin': 'Diğer',
-};
+/// Getter: dil değişince etiketler de değişsin
+Map<String, String> get placeIconLabels => {
+      'home': tx('Ev', 'Home'),
+      'school': tx('Okul', 'School'),
+      'work': tx('İş', 'Work'),
+      'gym': tx('Spor', 'Gym'),
+      'shop': tx('Alışveriş', 'Shopping'),
+      'family': tx('Akraba', 'Relatives'),
+      'park': tx('Park', 'Park'),
+      'hospital': tx('Sağlık', 'Health'),
+      'pin': tx('Diğer', 'Other'),
+    };
 
 /// Üyenin durum satırı: "📍 Okul · 5 dk önce" / "Hareket halinde · şimdi"
 String memberStatus(Member m) {
-  if (!m.sharingEnabled && !m.isMe) return 'Konum paylaşımı kapalı';
+  if (!m.sharingEnabled && !m.isMe) return tx('Konum paylaşımı kapalı', 'Location sharing off');
   final loc = m.location;
-  if (loc == null) return 'Henüz konum yok';
+  if (loc == null) return tx('Henüz konum yok', 'No location yet');
   final when = timeAgo(loc.recordedAt);
   if (m.place != null) return '${m.place!.name} · $when';
-  if (loc.moving) return 'Hareket halinde · $when';
-  return 'Güncellendi: $when';
+  if (loc.moving) return tx('Hareket halinde · $when', 'On the move · $when');
+  return tx('Güncellendi: $when', 'Updated: $when');
 }
 
 void showError(BuildContext context, Object e) {
-  final msg = e is ApiException ? e.message : 'Bir hata oluştu. Lütfen tekrar deneyin.';
+  final msg = e is ApiException ? e.message : tx('Bir hata oluştu. Lütfen tekrar deneyin.', 'Something went wrong. Please try again.');
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating));

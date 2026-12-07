@@ -5,6 +5,7 @@ namespace AilemNerede\Controllers;
 
 use AilemNerede\Core\Auth;
 use AilemNerede\Core\Db;
+use AilemNerede\Core\Dil;
 use AilemNerede\Core\HttpException;
 use AilemNerede\Core\Request;
 use AilemNerede\Core\Response;
@@ -35,7 +36,7 @@ final class PlaceController
         $cid = $req->intParam('id');
         Circles::requireMember($cid, Auth::id());
         if ((int) Db::value('SELECT COUNT(*) FROM places WHERE circle_id = ?', [$cid]) >= self::MAX_PLACES) {
-            throw HttpException::conflict('too_many_places', 'Bir çemberde en fazla ' . self::MAX_PLACES . ' yer tanımlanabilir.');
+            throw HttpException::conflict('too_many_places', Dil::t('Bir çemberde en fazla ' . self::MAX_PLACES . ' yer tanımlanabilir.', 'A circle can have up to ' . self::MAX_PLACES . ' places.'));
         }
         $b = $req->body;
         $id = Db::insert('places', [
@@ -106,7 +107,7 @@ final class PlaceController
     {
         $p = Db::one('SELECT * FROM places WHERE id = ?', [$pid]);
         if ($p === null) {
-            throw HttpException::notFound('Yer bulunamadı.');
+            throw HttpException::notFound(Dil::t('Yer bulunamadı.', 'Place not found.'));
         }
         Circles::requireMember((int) $p['circle_id'], Auth::id());
         return $p;

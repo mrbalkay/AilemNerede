@@ -5,6 +5,7 @@ namespace AilemNerede\Controllers;
 
 use AilemNerede\Core\Auth;
 use AilemNerede\Core\Db;
+use AilemNerede\Core\Dil;
 use AilemNerede\Core\HttpException;
 use AilemNerede\Core\RateLimiter;
 use AilemNerede\Core\Request;
@@ -32,7 +33,7 @@ final class SafetyController
 
         $circles = Circles::ofUser($uid);
         if ($circles === []) {
-            throw HttpException::conflict('no_circle', 'SOS göndermek için önce bir çembere katılın.');
+            throw HttpException::conflict('no_circle', Dil::t('SOS göndermek için önce bir çembere katılın.', 'Join a circle first to send an SOS.'));
         }
 
         $id = Db::transaction(static function () use ($uid, $lat, $lng, $acc, $msg, $circles) {

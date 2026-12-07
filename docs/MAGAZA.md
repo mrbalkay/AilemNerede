@@ -11,6 +11,26 @@ Arka planda konum kullanan uygulamalar Google Play ve App Store'da ek incelemede
 
 App Store'da mağaza adı benzersiz olmalı, en çok 30 karakter. Telefondaki ad (`CFBundleDisplayName`) ondan ayrıdır ve değişmez. Alt başlık önerisi (30 karakter): `Okula vardı mı? Sormadan bil`.
 
+## Diller ve cihazlar
+
+- Uygulama **Türkçe ve İngilizce**dir. Telefonun dili Türkçeyse Türkçe, diğer bütün dillerde İngilizce açılır; Ben > Dil'den sabitlenebilir. Sunucu hata mesajlarını ve akışı isteğin diline, bildirimleri alıcının kayıtlı diline göre üretir.
+- iOS sürümü **yalnızca iPhone**'dur (iPad ekran görüntüsü gerekmez).
+- Mağaza metinleri iki dilde `app/magaza/metadata/tr` ve `app/magaza/metadata/en-US` altındadır; İngilizce (ABD) sayfa, Türkçe dışındaki bütün ülkelerde gösterilir.
+
+| | Türkçe | İngilizce |
+|---|---|---|
+| Destek URL'si | `https://ailemnerede.balkay.net/destek` | `https://ailemnerede.balkay.net/en/support` |
+| Gizlilik politikası | `https://ailemnerede.balkay.net/gizlilik` | `https://ailemnerede.balkay.net/en/privacy` |
+| Tanıtım sitesi | `https://ailemnerede.balkay.net` | `https://ailemnerede.balkay.net/en` |
+
+## App Store Connect'e yükleme
+
+**Mağaza (App Store Connect)** iş akışı (`.github/workflows/magaza.yml`) `app/magaza/` altındaki metinleri ve ekran görüntülerini App Store Connect'teki sürüm sayfasına yükler. `app/magaza/**` değişince kendiliğinden, ya da Actions > Mağaza > Run workflow ile çalışır. İncelemeye **göndermez**.
+
+- Ekran görüntüleri: `app/magaza/screenshots/<dil>/1.png` … `5.png`, 6,9 inç (1320×2868). App Store aramasında ilk üçü görünür.
+- İnceleme notları ve demo kullanıcı adı: `app/magaza/metadata/review_information/`. Demo şifresi depoda tutulmaz (depo herkese açık): ya App Store Connect'te elle girilir ya da `DEMO_REVIEW_PASSWORD` secret'ı tanımlanır.
+- İş akışının dolduramadıkları (App Store Connect'te elle): yaş derecelendirmesi, App Privacy etiketleri (aşağıdaki tablo), inceleme iletişim bilgisi (ad, telefon, e-posta), derleme seçimi, fiyat ve ülkeler.
+
 ## Temel ilke
 
 Ailem Nerede? bir **aile konum paylaşım** uygulamasıdır, gizli takip uygulaması değildir:
@@ -76,9 +96,9 @@ Uygulama aileler içindir. 13 yaş altı çocuklar **hedef kitle olarak seçilme
 
 > Ailem Nerede? is a family location sharing app. Each family member installs the app on their own phone and joins the family circle with an invite code; nobody can be added or tracked without installing the app themselves. Background location is used so that family members get "arrived at school" / "left home" notifications for places they define. The app always shows the sharing status: overall on the "Ben" tab and for the selected circle at the top of the map. Each member can pause sharing per circle at any time. With While Using permission iOS shows the background location indicator; with Always permission the app does not request it (showsBackgroundLocationIndicator is off).
 >
-> Demo account: [e-posta] / [şifre]. The account is already in a circle with a second demo member so that the map, places and feed are populated.
+Güncel inceleme notu `app/magaza/metadata/review_information/notes.txt` dosyasındadır ve iş akışıyla yüklenir.
 
-İnceleme için iki demo hesabı kurun, ikisini aynı çembere ekleyin ve birkaç yer tanımlayın.
+Demo hesap canlı sunucuda kuruludur: `review@ailemnerede.balkay.net` (Alex), "Demo Family" çemberinde Emma ve Leo ile birlikte; Home, School ve Work yerleri İstanbul'dadır. Bu üç hesabı silmeyin; şifre depoda tutulmaz.
 
 ### App Privacy (Gizlilik etiketleri)
 

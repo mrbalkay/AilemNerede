@@ -1,0 +1,1 @@
+konum,aile,çocuk,harita,güvenlik,sos,okul,nerede,paylaşım,bildirim,ebeveyn,pil,çember,bul,gps

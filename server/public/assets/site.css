@@ -210,3 +210,40 @@ a:hover { color: var(--turkuaz); }
   padding: .9rem 1.1rem; margin: 1.25rem 0; line-height: 1.55; max-width: 46rem;
 }
 .seffaf .konum-sozu { background: rgba(255, 255, 255, .08); border-left-color: var(--simit); color: #fff; font-size: 1.08rem; margin: 2rem 0 1.5rem; }
+
+/* Dil bağlantısı (TR ↔ EN): mobilde de görünür */
+.ust nav a.dil {
+  font-size: 0.85rem; font-weight: 700; letter-spacing: 0.04em; line-height: 1;
+  padding: 0.45rem 0.6rem; border: 1.5px solid var(--cizgi); border-radius: 999px;
+}
+.ust nav a.dil:hover { border-color: var(--turkuaz); }
+.marka, .ust nav a { white-space: nowrap; }
+.marka { flex-shrink: 0; }
+@media (max-width: 420px) {
+  .ust { gap: 0.5rem; }
+  .ust nav { gap: 0.6rem; }
+  .marka span { font-size: 1.15rem; }
+}
+
+/* Çeviri notu (İngilizce yasal sayfalar) ve destek sayfası */
+.ceviri-notu {
+  font-size: 0.95rem; color: var(--gri); border: 1px solid var(--cizgi); border-radius: 10px;
+  padding: 0.7rem 0.95rem; margin: 0 0 2rem;
+}
+.belge .tarih + .ceviri-notu { margin-top: -1.25rem; }
+.belge h3 { font: 680 1.15rem/1.3 var(--font-baslik); color: var(--deniz); margin: 2.25rem 0 0.5rem; scroll-margin-top: 1rem; }
+.belge .kutu p { margin: 0; }
+.belge .kutu p + p { margin-top: 0.75rem; }
+.belge .kutu .not { color: var(--gri); }
+.icindekiler { list-style: none; padding: 0 !important; margin: 1rem 0 0; border-top: 1px solid var(--cizgi); }
+.icindekiler li { margin: 0 !important; border-bottom: 1px solid var(--cizgi); }
+.icindekiler a { display: block; padding: 0.65rem 0.1rem; text-decoration: none; font-weight: 600; }
+.icindekiler a:hover { text-decoration: underline; }
+@media (max-width: 359px) {
+  .ust nav { gap: 0.4rem; }
+  .marka { gap: 0.4rem; }
+  .marka svg { width: 28px; height: 28px; }
+  .marka span { font-size: 1rem; }
+  .ust nav a.dil { padding: 0.4rem 0.45rem; }
+  .ust .dugme.kucuk { padding: 0.5rem 0.7rem; font-size: 0.85rem; }
+}

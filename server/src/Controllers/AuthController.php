@@ -5,6 +5,7 @@ namespace AilemNerede\Controllers;
 
 use AilemNerede\Core\Auth;
 use AilemNerede\Core\Db;
+use AilemNerede\Core\Dil;
 use AilemNerede\Core\HttpException;
 use AilemNerede\Core\RateLimiter;
 use AilemNerede\Core\Request;
@@ -32,17 +33,17 @@ final class AuthController
 
         $consents = is_array($b['consents'] ?? null) ? $b['consents'] : [];
         if (($consents['kvkk_notice'] ?? false) !== true) {
-            throw HttpException::badRequest('KVKK aydınlatma metnini okuduğunuzu onaylamalısınız.', ['field' => 'consents.kvkk_notice']);
+            throw HttpException::badRequest(Dil::t('KVKK aydınlatma metnini okuduğunuzu onaylamalısınız.', 'Please confirm that you have read the privacy notice.'), ['field' => 'consents.kvkk_notice']);
         }
         if (($consents['location'] ?? false) !== true) {
-            throw HttpException::badRequest('Konum verilerinizin çemberinizle paylaşılmasına açık rıza vermelisiniz.', ['field' => 'consents.location']);
+            throw HttpException::badRequest(Dil::t('Konum verilerinizin çemberinizle paylaşılmasına açık rıza vermelisiniz.', 'Please give your explicit consent to sharing your location with your circle.'), ['field' => 'consents.location']);
         }
         if ($ageGroup === 'minor' && ($consents['guardian'] ?? false) !== true) {
-            throw HttpException::badRequest('18 yaşından küçükler için veli/vasi onayı gereklidir.', ['field' => 'consents.guardian']);
+            throw HttpException::badRequest(Dil::t('18 yaşından küçükler için veli/vasi onayı gereklidir.', 'Users under 18 need the consent of a parent or guardian.'), ['field' => 'consents.guardian']);
         }
 
         if (Db::value('SELECT 1 FROM users WHERE email = ?', [$email])) {
-            throw HttpException::conflict('email_taken', 'Bu e-posta adresiyle zaten bir hesap var.');
+            throw HttpException::conflict('email_taken', Dil::t('Bu e-posta adresiyle zaten bir hesap var.', 'An account with this email address already exists.'));
         }
 
         [$userId, $token] = Db::transaction(static function () use ($name, $email, $password, $ageGroup, $consents, $req, $b) {
@@ -52,6 +53,7 @@ final class AuthController
                 'name' => $name,
                 'avatar_color' => self::COLORS[random_int(0, count(self::COLORS) - 1)],
                 'age_group' => $ageGroup,
+                'lang' => Dil::kod(),
             ]);
             foreach (['kvkk_notice', 'location', 'guardian', 'push_abroad', 'trip_summary'] as $type) {
                 if (array_key_exists($type, $consents)) {
@@ -81,13 +83,18 @@ final class AuthController
 
         $user = Db::one('SELECT * FROM users WHERE email = ?', [$email]);
         if ($user === null || !password_verify($password, (string) $user['password_hash'])) {
-            throw new HttpException(401, 'invalid_credentials', 'E-posta veya şifre hatalı.');
+            throw new HttpException(401, 'invalid_credentials', Dil::t('E-posta veya şifre hatalı.', 'Incorrect email or password.'));
         }
         if ($user['suspended_at'] !== null) {
             throw HttpException::suspended();
         }
         if (password_needs_rehash((string) $user['password_hash'], PASSWORD_DEFAULT)) {
             Db::run('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $user['id']]);
+        }
+        // Giriş yapılan uygulamanın dili: bildirimler ve e-postalar bu dilde gider
+        if (($user['lang'] ?? null) !== Dil::kod()) {
+            Db::run('UPDATE users SET lang = ? WHERE id = ?', [Dil::kod(), $user['id']]);
+            $user['lang'] = Dil::kod();
         }
         $deviceId = self::upsertDevice((int) $user['id'], is_array($b['device'] ?? null) ? $b['device'] : null);
         $token = Auth::issue((int) $user['id'], $deviceId);
@@ -111,7 +118,7 @@ final class AuthController
         $email = V::email($req->body);
         RateLimiter::hit('forgot:' . $req->ip, 10, 3600);
         RateLimiter::hit('forgot:' . $email, 3, 3600);
-        $user = Db::one('SELECT id, name FROM users WHERE email = ?', [$email]);
+        $user = Db::one('SELECT id, name, lang FROM users WHERE email = ?', [$email]);
         if ($user !== null) {
             $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
             Db::run('UPDATE password_resets SET used_at = UTC_TIMESTAMP() WHERE user_id = ? AND used_at IS NULL', [$user['id']]);
@@ -120,10 +127,16 @@ final class AuthController
                 'code_hash' => hash('sha256', $code),
                 'expires_at' => gmdate('Y-m-d H:i:s', time() + 1800),
             ]);
+            // E-posta, isteği yapan cihazın değil hesabın kayıtlı dilinde gider
+            $lang = Dil::gecerli($user['lang']);
             Mailer::send(
                 $email,
-                'Ailem Nerede? şifre sıfırlama kodunuz',
-                "Merhaba {$user['name']},\n\nŞifre sıfırlama kodunuz: $code\n\nKod 30 dakika geçerlidir. Bu isteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz.\n\nAilem Nerede?"
+                Dil::t('Ailem Nerede? şifre sıfırlama kodunuz', 'Your Ailem Nerede? password reset code', $lang),
+                Dil::t(
+                    "Merhaba {$user['name']},\n\nŞifre sıfırlama kodunuz: $code\n\nKod 30 dakika geçerlidir. Bu isteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz.\n\nAilem Nerede?",
+                    "Hi {$user['name']},\n\nYour password reset code: $code\n\nThe code is valid for 30 minutes. If you didn't request this, you can safely ignore this email.\n\nAilem Nerede?",
+                    $lang
+                )
             );
         }
         // Hesabın var olup olmadığını açığa vurmamak için her durumda aynı yanıt
@@ -145,11 +158,11 @@ final class AuthController
             [$email]
         );
         if ($row === null || (int) $row['attempts'] >= 5) {
-            throw HttpException::badRequest('Kod geçersiz veya süresi dolmuş.');
+            throw HttpException::badRequest(Dil::t('Kod geçersiz veya süresi dolmuş.', 'The code is invalid or has expired.'));
         }
         if (!hash_equals((string) $row['code_hash'], hash('sha256', $code))) {
             Db::run('UPDATE password_resets SET attempts = attempts + 1 WHERE id = ?', [$row['id']]);
-            throw HttpException::badRequest('Kod geçersiz veya süresi dolmuş.');
+            throw HttpException::badRequest(Dil::t('Kod geçersiz veya süresi dolmuş.', 'The code is invalid or has expired.'));
         }
         Db::transaction(static function () use ($row, $password) {
             Db::run('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $row['user_id']]);
@@ -175,6 +188,7 @@ final class AuthController
                 'name' => $c['name'],
                 'role' => $c['role'],
                 'sharing_enabled' => (bool) $c['sharing_enabled'],
+                'member_count' => (int) $c['member_count'],
             ], Circles::ofUser(Auth::id())),
         ]);
     }
@@ -193,7 +207,7 @@ final class AuthController
             $current = (string) V::str($b, 'current_password', 1, 128);
             $hash = (string) Db::value('SELECT password_hash FROM users WHERE id = ?', [Auth::id()]);
             if (!password_verify($current, $hash)) {
-                throw new HttpException(400, 'invalid_credentials', 'Mevcut şifre hatalı.');
+                throw new HttpException(400, 'invalid_credentials', Dil::t('Mevcut şifre hatalı.', 'Your current password is incorrect.'));
             }
             $fields['password_hash'] = password_hash((string) V::str($b, 'password', 8, 128), PASSWORD_DEFAULT);
         }
@@ -214,7 +228,7 @@ final class AuthController
         $userId = Auth::id();
         $hash = (string) Db::value('SELECT password_hash FROM users WHERE id = ?', [$userId]);
         if (!password_verify($password, $hash)) {
-            throw new HttpException(400, 'invalid_credentials', 'Şifre hatalı.');
+            throw new HttpException(400, 'invalid_credentials', Dil::t('Şifre hatalı.', 'Incorrect password.'));
         }
         Accounts::delete($userId);
         return new Response([], 204);
@@ -258,7 +272,7 @@ final class AuthController
         $b = $req->body;
         $types = array_values(array_filter(['push_abroad', 'trip_summary'], static fn ($t) => array_key_exists($t, $b)));
         if ($types === []) {
-            throw HttpException::badRequest("'push_abroad' ya da 'trip_summary' alanı zorunludur.");
+            throw HttpException::badRequest(Dil::t("'push_abroad' ya da 'trip_summary' alanı zorunludur.", "'push_abroad' or 'trip_summary' is required."));
         }
         $out = [];
         foreach ($types as $type) {
@@ -330,12 +344,12 @@ final class AuthController
         }
         $installId = V::str($d, 'install_id', 36, 36);
         if (!preg_match('/^[0-9a-fA-F-]{36}$/', (string) $installId)) {
-            throw HttpException::badRequest('install_id UUID olmalıdır.');
+            throw HttpException::badRequest(Dil::t('install_id UUID olmalıdır.', 'install_id must be a UUID.'));
         }
         $platform = V::oneOf($d, 'platform', ['android', 'ios', 'web']);
         $pushToken = V::str($d, 'push_token', 10, 512, false);
         if ($pushToken !== null && !preg_match('/^[\x21-\x7E]+$/', $pushToken)) {
-            throw HttpException::badRequest('push_token geçersiz.');
+            throw HttpException::badRequest(Dil::t('push_token geçersiz.', 'push_token is invalid.'));
         }
         if ($pushToken !== null && !self::hasConsent($userId, 'push_abroad')) {
             $pushToken = null; // yurt dışı aktarım rızası yoksa bildirim jetonu saklanmaz
@@ -379,6 +393,7 @@ final class AuthController
             'email' => $u['email'],
             'avatar_color' => $u['avatar_color'],
             'age_group' => $u['age_group'],
+            'lang' => Dil::gecerli($u['lang'] ?? null),
             'created_at' => Circles::iso((string) $u['created_at']),
         ];
     }

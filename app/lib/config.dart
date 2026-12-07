@@ -1,3 +1,5 @@
+import 'l10n/dil.dart';
+
 /// Derleme zamanı ayarları. GitHub Actions bunları --dart-define ile verir.
 class AppConfig {
   static const apiBase = String.fromEnvironment(
@@ -19,8 +21,15 @@ class AppConfig {
 
   static const mapAttribution = String.fromEnvironment(
     'MAP_ATTRIBUTION',
-    defaultValue: 'OpenFreeMap · OpenMapTiles · OpenStreetMap katkıcıları',
+    defaultValue: _varsayilanAtif,
   );
+
+  static const _varsayilanAtif = 'OpenFreeMap · OpenMapTiles · OpenStreetMap katkıcıları';
+
+  /// Ekranda gösterilecek atıf: varsayılan metin geçerli dile göre, özel metin olduğu gibi.
+  static String get mapAttributionText => mapAttribution == _varsayilanAtif
+      ? tx(_varsayilanAtif, 'OpenFreeMap · OpenMapTiles · OpenStreetMap contributors')
+      : mapAttribution;
 
   static const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.0');
 

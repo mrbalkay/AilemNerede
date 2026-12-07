@@ -1,0 +1,4 @@
+/* Ailem Nerede? izin açıklamaları (Türkçe) */
+"CFBundleDisplayName" = "Ailem Nerede?";
+"NSLocationWhenInUseUsageDescription" = "Konumunu aile çemberinle paylaşmak ve haritada göstermek için kullanılır. Konumunu yalnızca çemberindekiler görür.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Uygulama kapalıyken de konumunu çemberinle paylaşmak ve okula veya eve vardığında ailene bildirim göndermek için kullanılır. Paylaşımı uygulamadan istediğin an kapatabilirsin.";

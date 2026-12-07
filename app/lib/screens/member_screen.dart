@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api/models.dart';
+import '../l10n/dil.dart';
 import '../map/aile_haritasi.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -99,7 +100,7 @@ class _MemberScreenState extends State<MemberScreen> {
   Future<void> _ping(AppState app) async {
     try {
       await app.api.post('/circles/${widget.circleId}/members/${widget.memberId}/ping');
-      if (mounted) showInfo(context, 'İstek gönderildi. Telefonu açıksa konumu birazdan güncellenir.');
+      if (mounted) showInfo(context, tx('İstek gönderildi. Telefonu açıksa konumu birazdan güncellenir.', 'Request sent. If their phone is on, their location will update shortly.'));
       Future.delayed(const Duration(seconds: 20), app.refreshDetail);
     } catch (e) {
       if (mounted) showError(context, e);
@@ -120,7 +121,7 @@ class _MemberScreenState extends State<MemberScreen> {
     final app = context.watch<AppState>();
     final m = app.detail?.members.where((x) => x.id == widget.memberId).firstOrNull;
     if (m == null) {
-      return Scaffold(appBar: AppBar(), body: const Center(child: Text('Üye bulunamadı.')));
+      return Scaffold(appBar: AppBar(), body: Center(child: Text(tx('Üye bulunamadı.', 'Member not found.'))));
     }
     final days = List.generate(7, (i) => DateTime.now().subtract(Duration(days: i)));
     final canSee = m.isMe || m.sharingEnabled;
@@ -151,7 +152,7 @@ class _MemberScreenState extends State<MemberScreen> {
                   child: OutlinedButton.icon(
                     onPressed: () => _ping(app),
                     icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Konumunu güncelle'),
+                    label: Text(tx('Konumunu güncelle', 'Request location update')),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -159,20 +160,23 @@ class _MemberScreenState extends State<MemberScreen> {
                   child: OutlinedButton.icon(
                     onPressed: m.location == null ? null : () => _directions(m),
                     icon: const Icon(Icons.directions_rounded),
-                    label: const Text('Yol tarifi'),
+                    label: Text(tx('Yol tarifi', 'Directions')),
                   ),
                 ),
               ]),
             ),
           if (!canSee)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text('Bu üye konum paylaşımını kapattı. Konumunu ve geçmişini göremezsin.', style: TextStyle(fontSize: 16)),
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                  tx('Bu üye konum paylaşımını kapattı. Konumunu ve geçmişini göremezsin.',
+                      "This member has turned off location sharing. You can't see their location or history."),
+                  style: const TextStyle(fontSize: 16)),
             )
           else ...[
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 24, 16, 8),
-              child: Text('Günlük geçmiş', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.deniz)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+              child: Text(tx('Günlük geçmiş', 'Daily history'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.deniz)),
             ),
             SizedBox(
               height: 44,
@@ -193,7 +197,7 @@ class _MemberScreenState extends State<MemberScreen> {
                       ),
                     ),
                   IconButton(
-                    tooltip: 'Tarih seç',
+                    tooltip: tx('Tarih seç', 'Pick a date'),
                     icon: const Icon(Icons.calendar_month_rounded),
                     onPressed: () async {
                       final picked = await showDatePicker(
@@ -236,13 +240,13 @@ class _MemberScreenState extends State<MemberScreen> {
             if (!_loading && _points.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(16),
-                child: Text(_error ?? 'Bu gün için konum kaydı yok.', style: const TextStyle(color: Renk.gri)),
+                child: Text(_error ?? tx('Bu gün için konum kaydı yok.', 'No location records for this day.'), style: const TextStyle(color: Renk.gri)),
               ),
             if (_points.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                 child: Text(
-                  '${DateFormat.Hm('tr').format(_points.first.recordedAt!)} – ${DateFormat.Hm('tr').format(_points.last.recordedAt!)} · ${_points.length} nokta',
+                  '${DateFormat.Hm(Dil.kod).format(_points.first.recordedAt!)} – ${DateFormat.Hm(Dil.kod).format(_points.last.recordedAt!)} · ${tx('${_points.length} nokta', _points.length == 1 ? '1 point' : '${_points.length} points')}',
                   style: const TextStyle(color: Renk.gri),
                 ),
               ),
@@ -250,7 +254,7 @@ class _MemberScreenState extends State<MemberScreen> {
               ListTile(
                 leading: Icon(eventIcon(e.type), color: e.type == 'sos' ? Renk.sos : Renk.turkuaz),
                 title: Text(e.display),
-                trailing: Text(e.createdAt == null ? '' : DateFormat.Hm('tr').format(e.createdAt!), style: const TextStyle(color: Renk.gri)),
+                trailing: Text(e.createdAt == null ? '' : DateFormat.Hm(Dil.kod).format(e.createdAt!), style: const TextStyle(color: Renk.gri)),
               ),
           ],
         ],
@@ -260,9 +264,9 @@ class _MemberScreenState extends State<MemberScreen> {
 
   String _dayLabel(DateTime d) {
     final now = DateTime.now();
-    if (DateUtils.isSameDay(d, now)) return 'Bugün';
-    if (DateUtils.isSameDay(d, now.subtract(const Duration(days: 1)))) return 'Dün';
-    return DateFormat('d MMM E', 'tr').format(d);
+    if (DateUtils.isSameDay(d, now)) return tx('Bugün', 'Today');
+    if (DateUtils.isSameDay(d, now.subtract(const Duration(days: 1)))) return tx('Dün', 'Yesterday');
+    return DateFormat(tx('d MMM E', 'E, MMM d'), Dil.kod).format(d);
   }
 }
 
