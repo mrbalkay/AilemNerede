@@ -98,7 +98,10 @@ class _MeTabState extends State<MeTab> {
           ListTile(
             leading: const Icon(Icons.groups_rounded),
             title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text('${tx('${c.memberCount} üye', c.memberCount == 1 ? '1 member' : '${c.memberCount} members')} · ${c.isAdmin ? tx('Yönetici', 'Admin') : tx('Üye', 'Member')}'),
+            subtitle: Text([
+              if (c.memberCount > 0) tx('${c.memberCount} üye', c.memberCount == 1 ? '1 member' : '${c.memberCount} members'),
+              c.isAdmin ? tx('Yönetici', 'Admin') : tx('Üye', 'Member'),
+            ].join(' · ')),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CircleManageScreen(circleId: c.id))),
           ),

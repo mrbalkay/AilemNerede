@@ -131,6 +131,8 @@ check('Davet kodu 6 karakter', strlen($code) === 6, $r);
 check('Yanlış kod 404', $s === 404, $r);
 [$s, $r] = call('POST', '/circles/join', ['code' => strtolower(substr($code, 0, 3) . '-' . substr($code, 3))], $B);
 check('Kodla katılım 201', $s === 201 && count($r['members'] ?? []) === 2, $r);
+[$s, $r] = call('GET', '/me', null, $A);
+check('/me çemberin üye sayısını verir', $s === 200 && ($r['circles'][0]['member_count'] ?? null) === 2, $r);
 [$s, $r] = call('GET', "/circles/$cid", null, $A);
 $child = array_values(array_filter($r['members'] ?? [], fn ($m) => $m['id'] === $bId))[0] ?? null;
 check('Çember detayı: çocuk görünüyor, henüz konum yok', $s === 200 && $child !== null && $child['location'] === null, $r);
