@@ -18,17 +18,18 @@ jobs:
     name: App Store metinleri ve görselleri
     runs-on: macos-latest
     env:
-      APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
-      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      # Adlar bilerek APP_STORE_CONNECT_* değil: fastlane o adları kendi seçenekleri olarak okur
+      ASC_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
       # İsteğe bağlı: inceleme için demo hesabın şifresi (depo herkese açık olduğundan dosyada tutulmaz)
       DEMO_REVIEW_PASSWORD: ${{ secrets.DEMO_REVIEW_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - name: Anahtar
         run: |
-          if [ -z "$APP_STORE_CONNECT_API_KEY" ]; then echo "::error::APP_STORE_CONNECT_API_KEY secret'ı tanımlı değil"; exit 1; fi
-          ruby -rjson -e 'File.write(ARGV[0], JSON.generate(key_id: ENV["APP_STORE_CONNECT_KEY_ID"], issuer_id: ENV["APP_STORE_CONNECT_ISSUER_ID"], key: ENV["APP_STORE_CONNECT_API_KEY"], in_house: false))' "$RUNNER_TEMP/asc.json"
+          if [ -z "$ASC_P8" ]; then echo "::error::APP_STORE_CONNECT_API_KEY secret'ı tanımlı değil"; exit 1; fi
+          ruby -rjson -e 'File.write(ARGV[0], JSON.generate(key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], key: ENV["ASC_P8"], in_house: false))' "$RUNNER_TEMP/asc.json"
           chmod 600 "$RUNNER_TEMP/asc.json"
           if [ -n "$DEMO_REVIEW_PASSWORD" ]; then printf '%s' "$DEMO_REVIEW_PASSWORD" > app/magaza/metadata/review_information/demo_password.txt; fi
       - name: App Store Connect'e yükle
