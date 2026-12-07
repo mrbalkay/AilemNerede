@@ -41,8 +41,8 @@ use AilemNerede\Services\Circles;
 const DEMO_CEMBER = 'Demo Family';
 const DEMO_KULLANICILAR = [
     'alex' => ['email' => 'review@ailemnerede.balkay.net', 'name' => 'Alex', 'color' => '#0E7C7B'],
-    'emma' => ['email' => 'emma.demo@ailemnerede.balkay.net', 'name' => 'Emma', 'color' => '#E84393'],
-    'leo' => ['email' => 'leo.demo@ailemnerede.balkay.net', 'name' => 'Leo', 'color' => '#F5A623'],
+    'emma' => ['email' => 'review.emma@ailemnerede.balkay.net', 'name' => 'Emma', 'color' => '#E84393'],
+    'leo' => ['email' => 'review.leo@ailemnerede.balkay.net', 'name' => 'Leo', 'color' => '#F5A623'],
 ];
 // İstanbul: Moda (ev), Kadıköy (okul), Levent (iş)
 // Tekrar çalıştırmada mevcut akış olayının korunacağı en büyük zaman farkı (saniye)

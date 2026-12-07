@@ -7,7 +7,7 @@ Aileler için konum paylaşım uygulaması. Çemberdeki herkes uygulamayı **ken
 - **Yönetim paneli:** `/yonetim`. Kullanıcılar, Pro'ya geçenler, site ziyaretçileri (tekil/toplam, insan/bot). İki aşamalı doğrulama, IP kısıtı, işlem günlüğü. Panelde konum görüntüleme yoktur: konum ve konum geçmişi yalnızca kullanıcının ve çemberinindir.
 - **Mobil:** Flutter (Android, iPhone). Web sürümü yalnızca görüntüler, konum paylaşmaz.
 - **Diller:** Türkçe ve İngilizce (uygulama, API mesajları, bildirimler, site). Telefonun dili izlenir, Ben > Dil'den değiştirilir.
-- **Derleme:** tüm derlemeler GitHub Actions'ta yapılır.
+- **Derleme:** tüm derlemeler GitHub Actions'ta yapılır. Her push'ta yalnızca analiz, test ve web derlemesi çalışır; Android/iOS mağaza derlemesi (TestFlight yüklemesi dahil) Actions > "Uygulama (Android, iOS, Web)" > Run workflow ile ya da `v*` etiketiyle alınır.
 
 ## Özellikler
 

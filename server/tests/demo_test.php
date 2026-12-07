@@ -157,7 +157,7 @@ try {
     check('ikinci kurulum yeni hesap/çember oluşturmaz', !str_contains($out2, 'oluşturuldu'), $out2);
 
     $u = [];
-    foreach (['alex' => 'review@ailemnerede.balkay.net', 'emma' => 'emma.demo@ailemnerede.balkay.net', 'leo' => 'leo.demo@ailemnerede.balkay.net'] as $k => $e) {
+    foreach (['alex' => 'review@ailemnerede.balkay.net', 'emma' => 'review.emma@ailemnerede.balkay.net', 'leo' => 'review.leo@ailemnerede.balkay.net'] as $k => $e) {
         $u[$k] = Db::one('SELECT * FROM users WHERE email = ?', [$e]);
     }
     check('üç kullanıcı, dil İngilizce', $u['alex'] && $u['emma'] && $u['leo'] && $u['alex']['lang'] === 'en' && $u['emma']['lang'] === 'en' && $u['leo']['lang'] === 'en', $u);
