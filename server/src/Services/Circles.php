@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace AilemNerede\Services;
 
 use AilemNerede\Core\Db;
+use AilemNerede\Core\Dil;
 use AilemNerede\Core\HttpException;
 
 final class Circles
@@ -22,7 +23,7 @@ final class Circles
             [$circleId, $userId]
         );
         if ($m === null) {
-            throw HttpException::notFound('Çember bulunamadı.');
+            throw HttpException::notFound(Dil::t('Çember bulunamadı.', 'Circle not found.'));
         }
         return $m;
     }
@@ -32,7 +33,7 @@ final class Circles
     {
         $m = self::requireMember($circleId, $userId);
         if ($m['role'] !== 'admin') {
-            throw HttpException::forbidden('Bu işlemi yalnızca çember yöneticisi yapabilir.');
+            throw HttpException::forbidden(Dil::t('Bu işlemi yalnızca çember yöneticisi yapabilir.', 'Only a circle admin can do this.'));
         }
         return $m;
     }

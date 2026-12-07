@@ -10,6 +10,7 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
+use AilemNerede\Core\Dil;
 use AilemNerede\Services\Events;
 use AilemNerede\Services\Geo;
 use AilemNerede\Services\Yolculuk;
@@ -173,6 +174,26 @@ check('dakikalı metin', $metin(['distance_m' => 12_400, 'duration_s' => 1080, '
 check('tam saat', $metin(['distance_m' => 95_000, 'duration_s' => 3600, 'max_speed_kmh' => 110])[1] === '95,0 km yolu 1 saatte tamamladı. En yüksek hız 110 km/sa.', $metin(['distance_m' => 95_000, 'duration_s' => 3600, 'max_speed_kmh' => 110]));
 check('saat ve dakika, binlik ayırıcı', $metin(['distance_m' => 1_234_500, 'duration_s' => 3900, 'max_speed_kmh' => 120])[1] === '1.234,5 km yolu 1 saat 5 dakikada tamamladı. En yüksek hız 120 km/sa.', $metin(['distance_m' => 1_234_500, 'duration_s' => 3900, 'max_speed_kmh' => 120]));
 check('hız bilinmiyorsa hız yazılmaz', $metin(['distance_m' => 3000, 'duration_s' => 300, 'max_speed_kmh' => null])[1] === '3,0 km yolu 5 dakikada tamamladı.', $metin(['distance_m' => 3000, 'duration_s' => 300, 'max_speed_kmh' => null]));
+
+$en = static fn (array $d) => Events::text('trip_completed', ['name' => 'Ayşe'] + $d, 'en');
+check('İngilizce: dakikalı metin', $en(['distance_m' => 12_400, 'duration_s' => 1080, 'max_speed_kmh' => 86.4]) === ['🚗 Ayşe', 'Completed a 12.4 km trip in 18 minutes. Top speed 86 km/h.', 'alerts'], $en(['distance_m' => 12_400, 'duration_s' => 1080, 'max_speed_kmh' => 86.4]));
+check('İngilizce: tam saat', $en(['distance_m' => 95_000, 'duration_s' => 3600, 'max_speed_kmh' => 110])[1] === 'Completed a 95.0 km trip in 1 hour. Top speed 110 km/h.', $en(['distance_m' => 95_000, 'duration_s' => 3600, 'max_speed_kmh' => 110]));
+check('İngilizce: saat ve dakika, binlik ayırıcı', $en(['distance_m' => 1_234_500, 'duration_s' => 7260, 'max_speed_kmh' => 120])[1] === 'Completed a 1,234.5 km trip in 2 hours 1 minute. Top speed 120 km/h.', $en(['distance_m' => 1_234_500, 'duration_s' => 7260, 'max_speed_kmh' => 120]));
+check('İngilizce: hız bilinmiyorsa hız yazılmaz', $en(['distance_m' => 3000, 'duration_s' => 60, 'max_speed_kmh' => null])[1] === 'Completed a 3.0 km trip in 1 minute.', $en(['distance_m' => 3000, 'duration_s' => 60, 'max_speed_kmh' => null]));
+check('adsız olay: dile göre yedek ad', Events::text('arrive', ['place_name' => 'Okul'], 'tr')[1] === 'Bir üye vardı.' && Events::text('arrive', ['place_name' => 'Okul'], 'en')[1] === 'A member arrived.' && Events::text('member_joined', [], 'en')[0] === 'Circle' && Events::text('member_joined', [])[0] === 'Çember');
+
+echo "Dil\n";
+$baslik = static fn (?string $h) => Dil::basliktan($h);
+check('Accept-Language: ilk etiket belirler', $baslik('tr') === 'tr' && $baslik('tr-TR,tr;q=0.9,en;q=0.8') === 'tr' && $baslik('TR-tr') === 'tr' && $baslik('en-US,en;q=0.9,tr;q=0.8') === 'en' && $baslik('de') === 'en' && $baslik(' fr-CA ; q=0.7') === 'en');
+check('Başlık yok, boş ya da * ise dil bildirilmemiştir', $baslik(null) === null && $baslik('') === null && $baslik('  ') === null && $baslik('*') === null);
+check('Komut satırında (istek yok) dil Türkçe', Dil::kod() === 'tr' && Dil::acik() === false && Dil::t('evet', 'yes') === 'evet');
+Dil::ayarla('en');
+check('ayarla ile dil değişir', Dil::kod() === 'en' && Dil::t('evet', 'yes') === 'yes' && Dil::t('evet', 'yes', 'tr') === 'evet' && Events::text('leave', ['name' => 'Can', 'place_name' => 'Okul'])[1] === 'Can left.');
+Dil::istekten(null);
+check('başlıksız istek Türkçe', Dil::kod() === 'tr' && Dil::acik() === false);
+Dil::istekten('en-GB');
+check('İngilizce istek', Dil::kod() === 'en' && Dil::acik() === true);
+Dil::ayarla(null);
 
 check('mesafe doğrulaması (Geo ile)', abs(Geo::distance(ENLEM, 29.0, ENLEM, 29.0 + 9000 * M_BOYLAM) - 9000) < 1);
 

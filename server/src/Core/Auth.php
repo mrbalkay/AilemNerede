@@ -40,7 +40,10 @@ final class Auth
             [hash('sha256', $token)]
         );
         if ($row === null) {
-            throw HttpException::unauthorized('Oturumunuzun süresi doldu. Lütfen tekrar giriş yapın.');
+            throw HttpException::unauthorized(Dil::t(
+                'Oturumunuzun süresi doldu. Lütfen tekrar giriş yapın.',
+                'Your session has expired. Please sign in again.'
+            ));
         }
         if ($row['suspended_at'] !== null) {
             throw HttpException::suspended();
@@ -48,6 +51,13 @@ final class Auth
         self::$sessionId = (int) $row['session_id'];
         self::$deviceId = $row['device_id'] !== null ? (int) $row['device_id'] : null;
         unset($row['session_id'], $row['device_id'], $row['password_hash']);
+
+        // Dil: istemci dilini açıkça bildirdiyse ve kayıtlıdan farklıysa güncelle (bildirimler alıcının
+        // dilinde gider). Başlık göndermeyen eski sürümler kayıtlı dili değiştirmez.
+        if (Dil::acik() && Dil::kod() !== ($row['lang'] ?? null)) {
+            Db::run('UPDATE users SET lang = ? WHERE id = ?', [Dil::kod(), (int) $row['id']]);
+            $row['lang'] = Dil::kod();
+        }
         self::$user = $row;
 
         // Günlük aktiflik (DAU/WAU/MAU): günde en fazla bir satır, konum içermez

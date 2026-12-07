@@ -5,25 +5,38 @@ Temel adres: `https://ailemnerede.balkay.net/api/v1`
 - İstek ve yanıt gövdeleri JSON'dur (`Content-Type: application/json`).
 - Kimlik doğrulama: `Authorization: Bearer <token>`. Jeton `register` veya `login` yanıtında gelir; sunucuda SHA-256 özeti saklanır, kullanıldıkça süresi uzar (varsayılan 180 gün hareketsizlik).
 - Zamanlar ISO 8601, UTC.
+- Dil: `Accept-Language` başlığı (aşağıda [Dil](#dil)). Başlık yoksa Türkçe.
 - Hata biçimi:
 
 ```json
-{ "error": { "code": "invalid_request", "message": "Türkçe açıklama", "details": { "field": "name" } } }
+{ "error": { "code": "invalid_request", "message": "İstek dilinde açıklama", "details": { "field": "name" } } }
 ```
 
 Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (403), `account_suspended` (403, hesap yönetim panelinden askıya alındı; askı kalkana kadar açık oturumla yapılan her istek bu hatayı alır, uygulama oturumu kapatıp mesajı gösterir. Askı kalkınca eski oturumlar geçersizdir, yeniden giriş gerekir), `feature_disabled` (403), `premium_required` (402), `not_found` (404), `conflict`/`email_taken` (409), `rate_limited` (429).
+
+## Dil
+
+Sunucu Türkçe (`tr`) ve İngilizce (`en`) konuşur. Dili isteğin `Accept-Language` başlığı belirler:
+
+- İlk dil etiketi `tr` ile başlıyorsa (`tr`, `tr-TR`) Türkçe.
+- Başka bir dilse (`en-US`, `de`, ...) İngilizce. Yalnızca ilk etiket dikkate alınır; `q` değerlerine bakılmaz.
+- Başlık yoksa ya da boşsa Türkçe (başlık göndermeyen eski uygulama sürümleri Türkçedir).
+
+İstek dilinde dönenler: hata iletileri (`error.message`) ile akış olaylarının `title` ve `body` alanları. Hata kodları (`error.code`) dile göre değişmez; uygulama mantığı koda bakmalıdır.
+
+Kullanıcının dili `users.lang` sütununda saklanır ve `user.lang` alanında (`"tr"` / `"en"`) döner. Kayıtta ve girişte istek dilinden alınır; kimlik doğrulamalı bir istekte başlık açıkça gönderilmiş ve kayıtlı dilden farklıysa güncellenir (başlıksız istek kayıtlı dili değiştirmez). Push bildirimleri ve şifre sıfırlama e-postası isteği yapanın değil **alıcının kayıtlı dilinde** gönderilir: aynı olay Türkçe üyeye Türkçe, İngilizce üyeye İngilizce bildirilir.
 
 ## Hesap
 
 | Yöntem | Yol | Gövde | Not |
 |---|---|---|---|
 | GET | `/health` | | Kimlik gerekmez |
-| POST | `/auth/register` | `name`, `email`, `password` (8-128), `age_group` (`adult`/`minor`), `consents: {kvkk_notice, location, guardian?, push_abroad?}`, `device?` | `kvkk_notice` ve `location` zorunlu `true`. `minor` için `guardian` zorunlu. 201 `{token, user}` |
-| POST | `/auth/login` | `email`, `password`, `device?` | `{token, user}` |
-| POST | `/auth/password/forgot` | `email` | 6 haneli kod e-postayla gider. Hesap olmasa da `{ok:true}` |
+| POST | `/auth/register` | `name`, `email`, `password` (8-128), `age_group` (`adult`/`minor`), `consents: {kvkk_notice, location, guardian?, push_abroad?}`, `device?` | `kvkk_notice` ve `location` zorunlu `true`. `minor` için `guardian` zorunlu. `user.lang` istek dilinden alınır. 201 `{token, user}` |
+| POST | `/auth/login` | `email`, `password`, `device?` | `{token, user}`. `user.lang` istek diline güncellenir |
+| POST | `/auth/password/forgot` | `email` | 6 haneli kod e-postayla, hesabın kayıtlı dilinde gider. Hesap olmasa da `{ok:true}` |
 | POST | `/auth/password/reset` | `email`, `code`, `password` | Tüm oturumlar kapanır |
 | POST | `/auth/logout` | | Bu cihazın push jetonu da silinir |
-| GET | `/me` | | Kullanıcı, rızalar |
+| GET | `/me` | | Kullanıcı (`id`, `name`, `email`, `avatar_color`, `age_group`, `lang`, `created_at`), rızalar |
 | PATCH | `/me` | `name?`, `avatar_color?` (`#RRGGBB`), `password?` + `current_password` | |
 | DELETE | `/me` | `password` | Hesap ve tüm veriler kalıcı silinir. Yöneticisi kalmayan çemberde en eski üye yönetici olur |
 | GET | `/me/export` | | KVKK veri taşınabilirliği: hesap, rızalar, çemberler, 30 günlük konumlar (JSON) |
@@ -75,7 +88,7 @@ Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (
 | POST | `/sos` | `lat?`, `lng?`, `accuracy?`, `message?` | Kullanıcının tüm çemberlerine yüksek öncelikli bildirim. 10 dakikada 10 |
 | GET | `/sos/active` | | Görülebilen aktif SOS'lar |
 | POST | `/sos/{sid}/resolve` | | Gönderen veya çember üyesi kapatır. 48 saat sonra kendiliğinden kapanır |
-| GET | `/circles/{id}/events` | `?after_id=` veya `?before_id=`, `limit` (1-100) | Akış. `after_id` yoklama için, `before_id` sayfalama için |
+| GET | `/circles/{id}/events` | `?after_id=` veya `?before_id=`, `limit` (1-100) | Akış. `after_id` yoklama için, `before_id` sayfalama için. `title` ve `body` istek dilindedir |
 
 Olay türleri: `arrive`, `leave`, `sos`, `sos_resolved`, `battery_low`, `member_joined`, `member_left`, `sharing_paused`, `sharing_resumed`, `place_created`, `sos_cancelled`, `crash_detected`.
 

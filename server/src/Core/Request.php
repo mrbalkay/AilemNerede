@@ -46,11 +46,11 @@ final class Request
         $raw = file_get_contents('php://input') ?: '';
         if ($raw !== '') {
             if (strlen($raw) > 1_000_000) {
-                throw new HttpException(413, 'payload_too_large', 'İstek çok büyük.');
+                throw new HttpException(413, 'payload_too_large', Dil::t('İstek çok büyük.', 'The request is too large.'));
             }
             $decoded = json_decode($raw, true);
             if (!is_array($decoded)) {
-                throw HttpException::badRequest('Geçersiz JSON.');
+                throw HttpException::badRequest(Dil::t('Geçersiz JSON.', 'Invalid JSON.'));
             }
             $body = $decoded;
         }

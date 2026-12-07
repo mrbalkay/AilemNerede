@@ -35,7 +35,7 @@ final class Router
             return [$handler, $auth];
         }
         if ($pathMatched) {
-            throw new HttpException(405, 'method_not_allowed', 'Bu yöntem desteklenmiyor.');
+            throw new HttpException(405, 'method_not_allowed', Dil::t('Bu yöntem desteklenmiyor.', 'This method is not supported.'));
         }
         return null;
     }
