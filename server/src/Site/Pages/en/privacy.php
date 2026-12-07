@@ -42,7 +42,8 @@ Layout::head('Privacy policy', 'What data Ailem Nerede? collects, why, and how i
   <p>When you press the SOS button, your location at that moment is sent to all your circles as an emergency alert, even if your sharing is turned off. This is an exception because you start it yourself.</p>
 
   <h2>Children</h2>
-  <p>Registration of users under the age of 18 requires the approval of a parent or guardian. The child also always sees that they are sharing, and when the child turns sharing off the family is notified. Using the app without the child's knowledge is contrary to this policy and to the terms of use.</p>
+  <p>You must be at least 13 years old to create an account. Registration of users aged 13 to 17 requires the approval of a parent or guardian. The service is not directed at children under 13 and we do not knowingly collect their personal data; if we learn that an account was created for a child under 13, we delete the account and its data. Parents can contact us at <a href="mailto:<?= Layout::legal('contact_email') ?>"><?= Layout::legal('contact_email') ?></a>.</p>
+  <p>The child also always sees that they are sharing, and when the child turns sharing off the family is notified. Using the app without the child's knowledge is contrary to this policy and to the terms of use.</p>
 
   <h2>Notifications</h2>
   <p>Google Firebase Cloud Messaging and the Apple Push Notification service are used to send notifications to the phone. Only the notification text and the device's notification token are passed to these services; your location history is not. Your consent is requested separately for this transfer and you can withdraw it.</p>

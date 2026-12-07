@@ -101,6 +101,7 @@ check('Paketlenmemiş sunucunun sürümü "geliştirme"', ($r['version'] ?? '') 
 check('Jetonsuz istek 401', $s === 401, $r);
 
 echo "Kayıt ve giriş\n";
+$kayitHata = static fn (array $r): string => (string) ($r['error']['message'] ?? '');
 [$s, $r] = call('POST', '/auth/register', ['name' => 'Ayşe', 'email' => $parentEmail, 'password' => 'gizli-sifre-1', 'consents' => ['kvkk_notice' => true]]);
 check('Konum rızası olmadan kayıt reddedilir', $s === 400, $r);
 [$s, $r] = call('POST', '/auth/register', ['name' => 'Ayşe', 'email' => $parentEmail, 'password' => 'gizli-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true], 'device' => device()]);
@@ -111,8 +112,18 @@ $aId = $r['user']['id'] ?? 0;
 check('Aynı e-posta 409', $s === 409, $r);
 [$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true]]);
 check('Veli onayı olmadan çocuk kaydı reddedilir', $s === 400, $r);
-[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true, 'guardian' => true], 'device' => device()]);
-check('Çocuk kaydı (veli onaylı) 201', $s === 201, $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true, 'guardian' => true]]);
+check('13+ onayı olmadan çocuk kaydı reddedilir', $s === 400 && ($r['error']['details']['field'] ?? null) === 'age_group' && $kayitHata($r) === '13 yaşından küçükler hesap açamaz.', $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true, 'guardian' => true, 'age_13_plus' => false]], null, 'en');
+check('13+ onayı false: İngilizce ileti', $s === 400 && $kayitHata($r) === 'Children under 13 cannot create an account.', $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'child', 'consents' => ['kvkk_notice' => true, 'location' => true, 'guardian' => true, 'age_13_plus' => true]]);
+check("age_group 'child' reddedilir", $s === 400 && ($r['error']['details']['field'] ?? null) === 'age_group' && $kayitHata($r) === '13 yaşından küçükler hesap açamaz.', $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'baby', 'consents' => ['kvkk_notice' => true, 'location' => true]]);
+check('Bilinmeyen age_group 400', $s === 400 && ($r['error']['details']['field'] ?? null) === 'age_group', $r);
+[$s, $r] = call('POST', '/auth/login', ['email' => $childEmail, 'password' => 'cocuk-sifre-1']);
+check('Reddedilen kayıtlar hesap açmaz', $s === 401, $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true, 'guardian' => true, 'age_13_plus' => true], 'device' => device()]);
+check('Çocuk kaydı (13+ ve veli onaylı) 201', $s === 201 && ($r['user']['age_group'] ?? null) === 'minor', $r);
 $B = $r['token'] ?? '';
 $bId = $r['user']['id'] ?? 0;
 [$s, $r] = call('POST', '/auth/login', ['email' => $parentEmail, 'password' => 'yanlis']);
@@ -267,7 +278,7 @@ check('Rıza geri alınınca özetler akıştan silinir', $tripsOf('Fikret') ===
 [$s, $r] = call('GET', '/me/export', null, $F);
 check('Rıza geri alınınca yolculuklar silinir', ($r['trips'] ?? null) === [], $r['trips'] ?? $r);
 $rizalar = array_values(array_filter($r['consents'] ?? [], fn ($c) => $c['type'] === 'trip_summary'));
-check('Rıza kayıtları güncel metin sürümüyle', count($rizalar) === 2 && $rizalar[0]['version'] === '2026-12-v2', $rizalar);
+check('Rıza kayıtları güncel metin sürümüyle', count($rizalar) === 2 && $rizalar[0]['version'] === '2026-12-v3', $rizalar);
 call('DELETE', '/me', ['password' => 'sonradan-sifre-4'], $F);
 [$s, $r] = call('DELETE', '/me', ['password' => 'surucu-sifre-1'], $C);
 check('Sürücü hesabı silinir (yolculuklarıyla)', $s === 204, $r);
@@ -437,7 +448,7 @@ check('Dil testi hesapları silindi', $s === 204, $r);
 
 echo "KVKK hakları\n";
 [$s, $r] = call('GET', '/me/export', null, $B);
-check('Verilerimi indir', $s === 200 && count($r['locations'] ?? []) === 5 && count($r['consents'] ?? []) === 3, ['status' => $s, 'loc' => count($r['locations'] ?? [])]);
+check('Verilerimi indir', $s === 200 && count($r['locations'] ?? []) === 5 && count($r['consents'] ?? []) === 4 && in_array('age_13_plus', array_column($r['consents'] ?? [], 'type'), true), ['status' => $s, 'loc' => count($r['locations'] ?? [])]);
 [$s, $r] = call('POST', '/auth/logout', null, $A2);
 check('Çıkış 204', $s === 204, $r);
 [$s, $r] = call('GET', '/me', null, $A2);
@@ -453,6 +464,55 @@ check('Yönetici silinince kalan üye yönetici olur', $s === 200 && count($r['m
 check('Silinen hesapla giriş yapılamaz', $s === 401, $r);
 [$s, $r] = call('DELETE', '/me', ['password' => 'yeni-sifre-12'], $B);
 check('Son üye silinince çember de silinir', $s === 204, $r);
+
+echo "Mağazadaki son sürüm (Güncelle barı)\n";
+[$s, $r] = call('GET', '/app/version?platform=ios');
+check('iOS sürüm sorgusu oturumsuz 200', $s === 200 && array_key_exists('latest', $r) && array_key_exists('url', $r), $r);
+if (getenv('AN_IOS_LATEST')) {
+    check('iOS sürümü config/ortamdan gelir', ($r['latest'] ?? null) === getenv('AN_IOS_LATEST'), $r);
+}
+[$s, $r] = call('GET', '/app/version?platform=android');
+check('Android sürüm sorgusu Play adresini verir', $s === 200 && str_starts_with((string) ($r['url'] ?? ''), 'https://play.google.com/store/apps/details?id='), $r);
+[$s, $r] = call('GET', '/app/version?platform=windows', null, null, 'en');
+check('Geçersiz platform 400 (İngilizce mesaj)', $s === 400 && str_contains((string) ($r['error']['message'] ?? ''), 'invalid'), $r);
+
+// Dosyalar yüklenip migration henüz çalıştırılmadıysa (users.lang yok) hesap işlemleri kilitlenmemeli:
+// dil kaydedilemez ama giriş, kayıt, oturumlu istekler ve şifre sıfırlama çalışır.
+$dbHost = getenv('AN_DB_HOST');
+if ($dbHost !== false && $dbHost !== '') {
+    echo "Migration eksikken (users.lang yok)\n";
+    $pdo = new PDO(
+        sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $dbHost, getenv('AN_DB_PORT') ?: '3306', getenv('AN_DB_NAME')),
+        (string) getenv('AN_DB_USER'),
+        (string) getenv('AN_DB_PASS'),
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+    );
+    $pdo->exec('ALTER TABLE users DROP COLUMN lang');
+    try {
+        $mEmail = 'migrasyon-' . bin2hex(random_bytes(4)) . '@example.com';
+        $kayit = ['name' => 'Eksik', 'email' => $mEmail, 'password' => 'eksik-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true]];
+        [$s, $r] = call('POST', '/auth/register', $kayit, null, 'en');
+        check('lang sütunu yokken kayıt 201', $s === 201 && isset($r['token']), $r);
+        [$s, $r] = call('POST', '/auth/login', ['email' => $mEmail, 'password' => 'eksik-sifre-1'], null, 'en');
+        check('lang sütunu yokken giriş 200', $s === 200 && isset($r['token']), $r);
+        $M = $r['token'] ?? '';
+        [$s, $r] = call('GET', '/me', null, $M, 'en');
+        check('lang sütunu yokken dil başlıklı /me 200', $s === 200, $r);
+        [$s, $r] = call('POST', '/circles', ['name' => 'Eksik çember'], $M, 'en');
+        check('lang sütunu yokken çember kurulur', $s === 201, $r);
+        $mCid = $r['circle']['id'] ?? 0;
+        [$s, $r] = call('PUT', "/circles/$mCid/sharing", ['enabled' => false], $M, 'en');
+        check('lang sütunu yokken bildirimli olay (paylaşım kapatma) 200', $s === 200, $r);
+        [$s, $r] = call('POST', '/auth/password/forgot', ['email' => $mEmail], null, 'en');
+        check('lang sütunu yokken şifre sıfırlama 200', $s === 200, $r);
+        [$s, $r] = call('DELETE', '/me', ['password' => 'eksik-sifre-1'], $M, 'en');
+        check('lang sütunu yokken hesap silme 204', $s === 204, $r);
+    } finally {
+        $pdo->exec("ALTER TABLE users ADD COLUMN lang CHAR(2) NOT NULL DEFAULT 'tr'");
+    }
+    [$s, $r] = call('POST', '/auth/login', ['email' => 'yok@example.com', 'password' => 'x-sifre-123'], null, 'en');
+    check('Sütun geri gelince API çalışmaya devam eder', $s === 401, $r);
+}
 
 echo "\n$passed başarılı, $failures başarısız\n";
 exit($failures === 0 ? 0 : 1);

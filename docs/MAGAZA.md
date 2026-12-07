@@ -28,8 +28,27 @@ App Store'da mağaza adı benzersiz olmalı, en çok 30 karakter. Telefondaki ad
 **Mağaza (App Store Connect)** iş akışı (`.github/workflows/magaza.yml`) `app/magaza/` altındaki metinleri ve ekran görüntülerini App Store Connect'teki sürüm sayfasına yükler. `app/magaza/**` değişince kendiliğinden, ya da Actions > Mağaza > Run workflow ile çalışır. İncelemeye **göndermez**.
 
 - Ekran görüntüleri: `app/magaza/screenshots/<dil>/1.png` … `5.png`, 6,9 inç (1320×2868). App Store aramasında ilk üçü görünür.
+- **Header and Search Results** (iOS 27 ve sonrası, isteğe bağlı): `app/magaza/creative/<dil>/header.png` (3840×1646, 21:9) ve `search.png` (3840×2560, 3:2). İş akışı bunları yüklemez: App Store Connect > sürüm sayfası > Product Page Information > **Header and Search Results** sekmesinde Header ve Search Results alanlarına her dil için sürükleyip bırakın. Yeniden üretmek için `app/magaza/creative/olustur.js`.
 - İnceleme notları ve demo kullanıcı adı: `app/magaza/metadata/review_information/`. Demo şifresi depoda tutulmaz (depo herkese açık): ya App Store Connect'te elle girilir ya da `DEMO_REVIEW_PASSWORD` secret'ı tanımlanır.
-- İş akışının dolduramadıkları (App Store Connect'te elle): yaş derecelendirmesi, App Privacy etiketleri (aşağıdaki tablo), inceleme iletişim bilgisi (ad, telefon, e-posta), derleme seçimi, fiyat ve ülkeler.
+- İş akışının dolduramadıkları (App Store Connect'te elle): yaş derecelendirmesi (aşağıda), App Privacy etiketleri (App Store bölümündeki tablo), inceleme iletişim bilgisi (ad, telefon, e-posta), derleme seçimi, fiyat ve ülkeler.
+
+### Yaş derecelendirmesi (Age Rating)
+
+App Store Connect > uygulama > App Information > **Age Rating** > Edit:
+
+- **Made for Kids** seçilmez ve uygulama **Kids** kategorisine konmaz. Uygulama aileler içindir ama hedef kitlesi çocuklar değildir; Kids kategorisi reklamsızlık dışında ek yükümlülükler (üçüncü taraf bağlantı ve satın alma kısıtları, veli kapısı vb.) getirir.
+- Anketi dürüst yanıtlayın: şiddet, cinsellik, küfür, korku, kumar, alkol/uyuşturucu, tıbbi bilgi gibi içerik soruları → **None**.
+- "Unrestricted Web Access" → **No** (uygulama genel web tarayıcısı içermez; yalnızca kendi sayfalarımız ve mağaza bağlantısı açılır).
+- Kullanıcıların birbirine konum paylaştığı ve kullanıcı içeriği (çember/yer adları) bulunduğu sorulursa → **Yes**; bu uygulamanın temel işlevidir. Sohbet özelliği kapalıyken açık uçlu kullanıcıdan kullanıcıya mesajlaşma yoktur.
+- Beklenen sonuç: içerik açısından en düşük sınıf (4+); App Store'un yeni yaş sınıflarında konum paylaşımı nedeniyle daha yüksek bir sınıf (ör. 9+/13+) önerilirse kabul edin, düşürmeye çalışmayın.
+
+## Güncelleme barı
+
+Uygulama her açılışta ve öne her gelişte (en çok saatte bir) `GET /api/v1/app/version` ile mağazadaki son sürümü sorar; kurulu sürüm eskiyse ekranın üstünde "Yeni sürüm hazır · Güncelle" barı çıkar, Güncelle mağaza sayfasını açar.
+
+- **iOS:** sürüm App Store'dan kendiliğinden öğrenilir (saatte bir). Yeni sürüm onaylanıp yayımlandıktan sonra App Store'un sürüm bilgisini güncellemesi birkaç saat sürebilir. Hemen göstermek ya da bir sürümü atlamak için `config.php` > `mobile.ios_latest_version`.
+- **Android:** Play'in herkese açık sürüm sorgusu yoktur; Play'de yeni sürüm yayımlanınca `config.php` > `mobile.android_latest_version` elle yazılır (ör. `'1.0.1'`).
+- Uygulama kodu kablosuz (OTA) güncellenmez; her değişiklik mağazadan yeni sürümle gelir. Bar, bu yeni sürümü kullanıcıya haber verir.
 
 ## Temel ilke
 
@@ -72,7 +91,9 @@ Ailem Nerede? bir **aile konum paylaşım** uygulamasıdır, gizli takip uygulam
 | E-posta adresi | Evet | Hayır | Hesap yönetimi | Evet |
 | Uygulama içi mesajlar (sohbet açıksa) | Evet | Hayır | Uygulama işlevselliği | Hayır |
 | Cihaz veya diğer kimlikler (bildirim jetonu) | Evet | Hayır | Uygulama işlevselliği | Hayır |
-| Pil düzeyi | Evet ("Diğer" olarak) | Hayır | Uygulama işlevselliği | Evet |
+| Pil düzeyi ve şarj durumu | Evet ("Diğer" > "Diğer veri türleri" olarak; iOS'ta Other Data) | Hayır | Uygulama işlevselliği | Evet |
+| Uygulama etkinliği > Uygulama etkileşimleri (günlük aktiflik günü; iOS'ta Usage Data > Product Interaction) | Evet | Hayır | Analiz | Evet |
+| Uygulama bilgileri ve performansı > Tanılama (cihaz platformu, modeli, uygulama sürümü; iOS'ta Diagnostics > Other Diagnostic Data) | Evet | Hayır | Uygulama işlevselliği, analiz | Evet |
 
 \* Kullanıcının kendi çember üyeleriyle paylaşımı, Google'ın tanımına göre "üçüncü tarafla paylaşım" sayılmaz (kullanıcının başlattığı aktarım).
 
@@ -83,7 +104,7 @@ Ailem Nerede? bir **aile konum paylaşım** uygulamasıdır, gizli takip uygulam
 
 ### Hedef kitle
 
-Uygulama aileler içindir. 13 yaş altı çocuklar **hedef kitle olarak seçilmemelidir**; çocuğun telefonunda kullanım veli onayıyla (kayıtta "18 yaşından küçüğüm" + veli onayı) yapılır. "Aileler için tasarlandı" programına katılmak, ek çocuk politikası yükümlülükleri getirir; ilk sürümde önerilmez.
+Uygulama aileler içindir. 13 yaş altı çocuklar **hedef kitle olarak seçilmemelidir**; çocuğun telefonunda kullanım veli onayıyla yapılır: kayıtta yaş grubu seçilir; 13-17 yaş için "en az 13 yaşındayım" beyanı (`age_13_plus`) ve veli onayı (`guardian`) zorunludur, 13 yaşından küçükler kendi hesabını açamaz (sunucu da reddeder). "Aileler için tasarlandı" programına katılmak, ek çocuk politikası yükümlülükleri getirir; ilk sürümde önerilmez.
 
 ## App Store
 
@@ -98,18 +119,44 @@ Uygulama aileler içindir. 13 yaş altı çocuklar **hedef kitle olarak seçilme
 >
 Güncel inceleme notu `app/magaza/metadata/review_information/notes.txt` dosyasındadır ve iş akışıyla yüklenir.
 
-Demo hesap canlı sunucuda kuruludur: `review@ailemnerede.balkay.net` (Alex), "Demo Family" çemberinde Emma ve Leo ile birlikte; Home, School ve Work yerleri İstanbul'dadır. Bu üç hesabı silmeyin; şifre depoda tutulmaz.
+Demo hesap canlı sunucuda kuruludur: `review@ailemnerede.balkay.net` (Alex), "Demo Family" çemberinde Emma (`emma.demo@ailemnerede.balkay.net`) ve Leo (`leo.demo@ailemnerede.balkay.net`) ile birlikte; Home, School ve Work yerleri İstanbul'dadır. Bu üç hesabı silmeyin; şifre depoda tutulmaz. Emma ve Leo'nun şifresi rastgeledir, yalnızca Alex ile giriş yapılır.
+
+### Göndermeden önce kontrol listesi
+
+- [ ] Demo verisini incelemeye **göndermeden önce** yenileyin (konumlar, pil, akış güncel görünsün); inceleme sürerken çalıştırmayın (tazeleme cron'u yeter). Sunucuda `public_html` dizininden; şifre ekrana, kabuk geçmişine ve depoya yazılmaz:
+  `read -rs AN_DEMO_PASSWORD; export AN_DEMO_PASSWORD; php database/demo_seed.php`
+  Tekrar çalıştırılabilir. 6 saat içinde yeniden çalıştırılırsa akış olayları korunur (yeni olay kimliği ve bildirim yok); daha uzun aradan sonra akış olayları yeniden oluşturulur.
+- [ ] Demo verisinin inceleme süresince taze kalması için cron satırı kurulu olsun (15 dakikada bir):
+  `*/15 * * * * php /yol/public_html/cron/demo_tazele.php`
+- [ ] Demo hesabıyla uygulamaya girip haritada Emma ve Leo'nun göründüğünü kontrol edin.
+- [ ] App Privacy etiketleri ve yaş derecelendirmesi bu belgeyle aynı.
 
 ### App Privacy (Gizlilik etiketleri)
 
-| Veri | Kullanıcıya bağlı | İzleme (tracking) | Amaç |
-|---|---|---|---|
-| Precise Location | Evet | Hayır | App Functionality |
-| Name, Email Address | Evet | Hayır | App Functionality |
-| Other User Content (sohbet) | Evet | Hayır | App Functionality |
-| Device ID (push jetonu) | Evet | Hayır | App Functionality |
+Bu tablo `app/ios/Runner/PrivacyInfo.xcprivacy` ile birebir aynıdır; biri değişirse öteki de güncellenmelidir.
 
-"Data Used to Track You": **Hiçbiri**. Uygulamada reklam veya analitik SDK'sı yoktur.
+| App Store Connect'teki kategori > veri türü | Bizde ne | Kullanıcıya bağlı | İzleme (tracking) | Amaç |
+|---|---|---|---|---|
+| Location > **Precise Location** | Paylaşılan konum | Evet | Hayır | App Functionality |
+| Contact Info > **Name** | Profil adı | Evet | Hayır | App Functionality |
+| Contact Info > **Email Address** | Hesap e-postası | Evet | Hayır | App Functionality |
+| Identifiers > **Device ID** | Cihaz kaydı / push jetonu | Evet | Hayır | App Functionality |
+| User Content > **Other User Content** | Çember ve yer adları (sohbet açılırsa mesajlar). SOS yalnızca konum gönderir, metin içermez | Evet | Hayır | App Functionality |
+| Other Data > **Other Data Types** | Pil düzeyi ve şarj durumu (çember üyelerine gösterilir) | Evet | Hayır | App Functionality |
+| Usage Data > **Product Interaction** | Günlük aktiflik günü (yönetici paneli DAU/MAU) | Evet | Hayır | Analytics |
+| Diagnostics > **Other Diagnostic Data** | Cihaz platformu, modeli, uygulama sürümü | Evet | Hayır | App Functionality, Analytics |
+
+App Store Connect > uygulama > **App Privacy** > Get Started (ya da Edit) adımları:
+
+1. "Do you or your third-party partners collect data from this app?" sorusuna **Yes, we collect data from this app**.
+2. Veri türleri listesinde **yalnızca** tablodaki sekiz kutuyu işaretleyin: Precise Location, Name, Email Address, Device ID, Other User Content, Other Data Types, Product Interaction, Other Diagnostic Data. Coarse Location, Phone Number, Crash Data, Performance Data, Advertising Data ve diğerlerini **işaretlemeyin**.
+3. Her veri türü için açılan sorularda:
+   - Amaç: tablodaki "Amaç" sütununda yazanları işaretleyin (App Functionality ve/veya Analytics); Third-Party Advertising, Developer's Advertising or Marketing, Product Personalization **işaretlenmez**.
+   - "Is this data linked to the user's identity?" → **Yes** (hepsi).
+   - "Do you or your third-party partners use this data for tracking purposes?" → **No** (hepsi).
+4. Publish ile yayımlayın.
+
+"Data Used to Track You": **Hiçbiri**. Uygulamada reklam SDK'sı veya üçüncü taraf analitik SDK'sı yoktur; tek istatistik, sunucunun kendi tuttuğu günlük aktiflik sayımıdır (konum içermez, kimseyle paylaşılmaz).
 
 ### Hesap silme
 
@@ -119,7 +166,7 @@ App Store yönergesi 5.1.1(v): uygulama içinden hesap silme zorunludur. Ben > H
 
 - [x] Aydınlatma metni kayıttan önce gösteriliyor ve onaylanıyor (`kvkk_notice`)
 - [x] Konum için açık rıza ayrı onay kutusu (`location`)
-- [x] 18 yaş altı için veli/vasi onayı (`guardian`)
+- [x] En az 13 yaş: 13-17 yaş için "en az 13 yaşındayım" beyanı (`age_13_plus`) ve veli/vasi onayı (`guardian`); 13 yaş altı kayıt sunucuda reddedilir
 - [x] Yurt dışına aktarım (Firebase/APNs) için ayrı açık rıza (`push_abroad`), varsayılan kapalı
 - [x] Rızalar sürümüyle, zamanıyla ve IP'siyle saklanıyor
 - [x] Veri indirme (`/me/export`) ve hesap silme

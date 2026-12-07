@@ -33,7 +33,7 @@ final class Ozet
                     . 'Hestia &gt; Cron bölümüne şu satırı ekleyin:</p><pre class="kod">15 3 * * * php ' . View::e(AN_KOK) . '/cron/temizlik.php</pre></div>';
             }
             echo '<div class="kutucuklar">'
-                . self::tile('Kullanıcı', $t['kullanici'], View::n($t['askida']) . ' askıda · ' . View::n($t['cocuk']) . ' 18 yaş altı', '/yonetim/kullanicilar')
+                . self::tile('Kullanıcı', $t['kullanici'], View::n($t['askida']) . ' askıda · ' . View::n($t['cocuk']) . ' 13-17 yaş', '/yonetim/kullanicilar')
                 . self::tile('Çember', $t['cember'], 'aile grubu')
                 . self::tile('Pro kullanıcı', $t['pro'], View::n($t['abonelik']) . ' etkin abonelik', '/yonetim/pro')
                 . self::tile('Bugün tekil ziyaretçi', $v[1]['unique'], View::n($v[1]['views']) . ' sayfa görüntüleme', '/yonetim/ziyaretciler')

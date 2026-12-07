@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -12,6 +14,21 @@ import 'uploader.dart';
 
 /// Konum paylaşımının izin durumu
 enum LocationAccess { denied, whileInUse, always, serviceOff, unsupported }
+
+/// İzin düzeltme akışının sıradaki adımı
+enum IzinDuzeltme {
+  /// İzin hâlâ sorulabilir: önce açıklama ekranı, sonra sistem penceresi
+  sor,
+
+  /// Telefonun konum servisi kapalı: konum ayarları (iOS'ta uygulama ayarları)
+  konumAyarlari,
+
+  /// İzin sorulamıyor (kalıcı ret, kısıtlı, iOS'ta reddedildi) ya da zaten verildi
+  uygulamaAyarlari,
+
+  /// Web: yapılacak bir şey yok
+  yok,
+}
 
 /// Arka planda konum paylaşımı.
 ///
@@ -69,18 +86,86 @@ class LocationService {
     }
   }
 
-  /// İzinleri sırayla ister: önce "uygulamayı kullanırken", sonra "her zaman".
+  /// İzinleri sırayla ister: önce "uygulamayı kullanırken", sonra bildirim, en son "her zaman".
   /// Bu çağrıdan ÖNCE kullanıcıya açıklama ekranı gösterilmiş olmalıdır (mağaza kuralı).
   static Future<LocationAccess> requestPermissions() async {
     if (!supported) return LocationAccess.unsupported;
-    var status = await Permission.locationWhenInUse.request();
+    try {
+      return await _izinleriIste();
+    } on PlatformException catch (e) {
+      // iOS'ta zaman aşımıyla bırakılan "her zaman" isteği yerel tarafta hâlâ açık olabilir;
+      // yeni istek ERROR_ALREADY_REQUESTING_PERMISSIONS verir. Ham hata yerine mevcut durumu dön.
+      if (e.code != 'ERROR_ALREADY_REQUESTING_PERMISSIONS') rethrow;
+      return access();
+    }
+  }
+
+  static Future<LocationAccess> _izinleriIste() async {
+    final status = await Permission.locationWhenInUse.request();
     if (!status.isGranted) return LocationAccess.denied;
-    status = await Permission.locationAlways.request();
+    // Bildirim izni "her zaman" adımından ÖNCE: iOS'ta "Bir Kez İzin Ver" seçilince
+    // "her zaman" penceresi hiç çıkmaz ve istek bazen hiç dönmez; bildirim izni ona bağlı kalmasın.
     await Permission.notification.request();
+    await _herZamanIste();
     if (isAndroid && !await FlutterForegroundTask.isIgnoringBatteryOptimizations) {
       await FlutterForegroundTask.requestIgnoreBatteryOptimization();
     }
     return access();
+  }
+
+  /// "Her zaman" izni.
+  /// * Android: süresiz beklenir. Android 11+ kullanıcıyı ayarlara götürür, dönüş uzun sürebilir;
+  ///   zaman aşımıyla bırakılırsa eklentinin isteği açık kalır ve sonraki istek
+  ///   "A request for permissions is already running" hatası verir.
+  /// * iOS: "Bir Kez İzin Ver" seçildiyse pencere hiç çıkmaz ve istek bazen hiç dönmez. Pencere
+  ///   gerçekten açılırsa uygulama kısa sürede "inactive" olur; o zaman kullanıcının seçimi süresiz
+  ///   beklenir. Olmazsa (pencere yok) birkaç saniye sonra vazgeçilir.
+  static Future<void> _herZamanIste() async {
+    if (isAndroid) {
+      await Permission.locationAlways.request();
+      return;
+    }
+    final pencere = Completer<bool>();
+    final dinleyici = AppLifecycleListener(onInactive: () {
+      if (!pencere.isCompleted) pencere.complete(true);
+    });
+    final bekleme = Timer(const Duration(milliseconds: 1500), () {
+      if (!pencere.isCompleted) pencere.complete(false);
+    });
+    try {
+      final istek = Permission.locationAlways.request();
+      final ilk = await Future.any<Object>([istek, pencere.future]);
+      if (ilk is PermissionStatus) return;
+      if (ilk == true) {
+        await istek;
+      } else {
+        await istek.timeout(const Duration(milliseconds: 2500), onTimeout: () => PermissionStatus.denied);
+      }
+    } finally {
+      bekleme.cancel();
+      dinleyici.dispose();
+    }
+  }
+
+  /// Ben sekmesi / paylaşım çipi: izin düzeltmek için sıradaki adım.
+  static Future<IzinDuzeltme> izinDuzeltmeAdimi() async {
+    if (!supported) return IzinDuzeltme.yok;
+    final a = await access();
+    if (a == LocationAccess.serviceOff) return IzinDuzeltme.konumAyarlari;
+    if (a == LocationAccess.denied && (await Permission.locationWhenInUse.status).isDenied) {
+      return IzinDuzeltme.sor;
+    }
+    return IzinDuzeltme.uygulamaAyarlari;
+  }
+
+  /// Konum servisi kapalıysa Android'de konum ayarları; iOS'ta uygulamalar oraya gidemez,
+  /// uygulamanın ayarları açılır. Diğer durumlarda uygulamanın ayarları.
+  static Future<void> ayarlariAc(IzinDuzeltme adim) async {
+    if (adim == IzinDuzeltme.konumAyarlari && isAndroid) {
+      await Geolocator.openLocationSettings();
+    } else {
+      await openAppSettings();
+    }
   }
 
   static Future<bool> get isRunning async {

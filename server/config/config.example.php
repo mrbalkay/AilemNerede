@@ -63,5 +63,11 @@ return [
         'ios_bundle_id' => 'net.balkay.ailemnerede',
         'play_store_url' => '',
         'app_store_url' => '',
+        // Uygulamadaki "Güncelle" barı (GET /api/v1/app/version). iOS'ta boş bırakılırsa sürüm
+        // App Store'dan kendiliğinden öğrenilir; Android'de Play sürümü elle yazılır (ör. '1.0.1').
+        // Bu sürümden eski uygulamalar güncelleme barını görür.
+        'ios_latest_version' => '',
+        'android_latest_version' => '',
+        'app_store_country' => 'tr',
     ],
 ];

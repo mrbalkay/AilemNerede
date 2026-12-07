@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use AilemNerede\Controllers\AppController;
 use AilemNerede\Controllers\AuthController as A;
 use AilemNerede\Controllers\CircleController as C;
 use AilemNerede\Controllers\LocationController as L;
@@ -13,6 +14,8 @@ use AilemNerede\Core\Surum;
 
 return static function (Router $r): void {
     // Genel
+    // Mağazadaki son sürüm (uygulamanın "Güncelle" barı); oturum gerekmez
+    $r->add('GET', '/app/version', [AppController::class, 'version'], false);
     $r->add('GET', '/health', static fn () => new Response(['ok' => true, 'version' => Surum::metin(), 'time' => gmdate('c')]), false);
 
     // Hesap

@@ -37,7 +37,7 @@ Layout::head('Privacy notice (KVKK)', 'Ailem Nerede? privacy notice under the Tu
   <h2>2. Personal data processed</h2>
   <table>
     <tr><th>Category</th><th>Data</th></tr>
-    <tr><td>Identity and contact</td><td>Name (may be a nickname), e-mail address, whether you are under the age of 18</td></tr>
+    <tr><td>Identity and contact</td><td>Name (may be a nickname), e-mail address, your age group (18 or over / 13 to 17) and, for ages 13 to 17, your statement that you are at least 13</td></tr>
     <tr><td>Location</td><td>While location sharing is on: your phone's GPS location, the accuracy of the location, speed, heading, altitude and the time of recording; the places you define (home, school, etc.) and the times of arrival at and departure from these places; in addition, if you have given consent, trip summaries derived automatically from these locations (start and end place and time, distance, top and average speed)</td></tr>
     <tr><td>Device</td><td>Battery level and charging status, device platform and model, app version, app installation ID, notification token</td></tr>
     <tr><td>Safety</td><td>SOS alerts and the optional SOS message</td></tr>
@@ -54,7 +54,7 @@ Layout::head('Privacy notice (KVKK)', 'Ailem Nerede? privacy notice under the Tu
     <li><strong>Ensuring the security of the service and preventing misuse:</strong> legitimate interest (KVKK Art. 5/2-f).</li>
     <li><strong>Fulfilling legal obligations and meeting the requests of competent authorities:</strong> being expressly provided for by law, and legal obligation (KVKK Art. 5/2-a, ç).</li>
   </ul>
-  <p>For users under the age of 18, the approval of a parent or guardian is obtained during registration.</p>
+  <p>You must be at least 13 years old to create an account. For users aged 13 to 17, the approval of a parent or guardian is obtained during registration. The service is not directed at children under 13 and we do not knowingly process their personal data; if we learn that an account was created for a child under 13, we delete the account and its data. Parents can contact us at <a href="mailto:<?= Layout::legal('contact_email') ?>"><?= Layout::legal('contact_email') ?></a>.</p>
 
   <h2>4. With whom the data is shared</h2>
   <ul>

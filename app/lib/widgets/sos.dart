@@ -46,7 +46,7 @@ class _SosButtonState extends State<SosButton> with SingleTickerProviderStateMix
         if (pos != null) 'accuracy': pos.accuracy,
       });
       await app.refreshDetail();
-      if (mounted) showInfo(context, tx('SOS gönderildi. Çemberindeki herkese bildirim gitti.', 'SOS sent. Everyone in your circle has been notified.'));
+      if (mounted) showInfo(context, tx('SOS gönderildi. Çemberindeki üyelere iletildi.', 'SOS sent to your circle.'));
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -125,7 +125,7 @@ class _SosCountdownState extends State<_SosCountdown> {
       title: Text(tx('SOS gönderiliyor', 'Sending SOS'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         Text('$_left', style: const TextStyle(color: Colors.white, fontSize: 72, fontWeight: FontWeight.w900)),
-        Text(tx('Çemberlerindeki herkese acil bildirim ve konumun gidecek.', 'Everyone in your circles will get an emergency alert with your location.'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
+        Text(tx('Acil uyarın ve konumun çemberlerine gönderilecek.', 'Your emergency alert and location will be sent to your circles.'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
         const SizedBox(height: 8),
         Text(tx('Hayati tehlikede önce 112\'yi ara.', 'If your life is in danger, call your local emergency number first.'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
       ]),

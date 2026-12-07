@@ -55,8 +55,9 @@ final class Auth
         // Dil: istemci dilini açıkça bildirdiyse ve kayıtlıdan farklıysa güncelle (bildirimler alıcının
         // dilinde gider). Başlık göndermeyen eski sürümler kayıtlı dili değiştirmez.
         if (Dil::acik() && Dil::kod() !== ($row['lang'] ?? null)) {
-            Db::run('UPDATE users SET lang = ? WHERE id = ?', [Dil::kod(), (int) $row['id']]);
-            $row['lang'] = Dil::kod();
+            if (\AilemNerede\Services\Accounts::setLang((int) $row['id'], Dil::kod())) {
+                $row['lang'] = Dil::kod();
+            }
         }
         self::$user = $row;
 

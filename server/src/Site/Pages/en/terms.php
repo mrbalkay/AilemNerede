@@ -22,7 +22,8 @@ Layout::head('Terms of use', 'Ailem Nerede? terms of use.');
   <ul>
     <li>You may install the app only on your own phone, with your own account.</li>
     <li>You may not use the app to track a person's location without their knowledge and consent. Such use leads to the account being closed and may constitute a criminal offence under the applicable legislation.</li>
-    <li>Persons under the age of 18 may register with the approval of a parent or guardian.</li>
+    <li>You must be at least 13 years old to create an account. Persons aged 13 to 17 may register only with the approval of a parent or guardian.</li>
+    <li>The service is not directed at children under 13; accounts that we learn were created for a child under 13 are deleted. Parents can contact us at <a href="mailto:<?= Layout::legal('contact_email') ?>"><?= Layout::legal('contact_email') ?></a>.</li>
   </ul>
 
   <h2>3. Emergencies</h2>

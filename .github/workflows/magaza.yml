@@ -24,6 +24,13 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
       # İsteğe bağlı: inceleme için demo hesabın şifresi (depo herkese açık olduğundan dosyada tutulmaz)
       DEMO_REVIEW_PASSWORD: ${{ secrets.DEMO_REVIEW_PASSWORD }}
+      # İnceleme bilgisi Apple'da ilgili kişi adı, soyadı, telefon ve e-posta olmadan kaydedilemez.
+      # Bu bilgiler herkese açık depoda tutulmaz: ya App Store Connect'te bir kez elle girilir
+      # (sonra iş akışı notları ve demo kullanıcıyı günceller) ya da bu secret'lar tanımlanır.
+      REVIEW_FIRST_NAME: ${{ secrets.REVIEW_FIRST_NAME }}
+      REVIEW_LAST_NAME: ${{ secrets.REVIEW_LAST_NAME }}
+      REVIEW_PHONE: ${{ secrets.REVIEW_PHONE }}
+      REVIEW_EMAIL: ${{ secrets.REVIEW_EMAIL }}
     steps:
       - uses: actions/checkout@v4
       - name: Anahtar
@@ -32,6 +39,12 @@ jobs:
           ruby -rjson -e 'File.write(ARGV[0], JSON.generate(key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], key: ENV["ASC_P8"], in_house: false))' "$RUNNER_TEMP/asc.json"
           chmod 600 "$RUNNER_TEMP/asc.json"
           if [ -n "$DEMO_REVIEW_PASSWORD" ]; then printf '%s' "$DEMO_REVIEW_PASSWORD" > app/magaza/metadata/review_information/demo_password.txt; fi
+          RI=app/magaza/metadata/review_information
+          [ -n "$REVIEW_FIRST_NAME" ] && printf '%s' "$REVIEW_FIRST_NAME" > $RI/first_name.txt
+          [ -n "$REVIEW_LAST_NAME" ] && printf '%s' "$REVIEW_LAST_NAME" > $RI/last_name.txt
+          [ -n "$REVIEW_PHONE" ] && printf '%s' "$REVIEW_PHONE" > $RI/phone_number.txt
+          [ -n "$REVIEW_EMAIL" ] && printf '%s' "$REVIEW_EMAIL" > $RI/email_address.txt
+          true
       - name: App Store Connect'e yükle
         env:
           FASTLANE_SKIP_UPDATE_CHECK: '1'
@@ -44,7 +57,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/deliver/fastlane" && : > "$RUNNER_TEMP/deliver/fastlane/Deliverfile"
           KOK="$GITHUB_WORKSPACE/app/magaza"
           cd "$RUNNER_TEMP/deliver"
-          fastlane deliver \
+          # İnceleme bilgisi Apple'ın zorunlu ilgili kişi alanları yüzünden reddedilirse metinler ve görseller
+          # yine yüklensin: yalnızca bu hata için inceleme bilgisi olmadan bir kez daha denenir.
+          # Başka her hata (anahtar, ağ, metin, görsel) iş akışını düşürür.
+          set -o pipefail
+          LOG="$RUNNER_TEMP/deliver-1.log"
+          yukle() { fastlane deliver \
             --api_key_path "$RUNNER_TEMP/asc.json" \
             --app_identifier net.balkay.ailemnerede \
             --platform ios \
@@ -55,7 +73,17 @@ jobs:
             --overwrite_screenshots true \
             --force true \
             --submit_for_review false \
-            --run_precheck_before_submit false
+            --run_precheck_before_submit false "$@"; }
+          if yukle 2>&1 | tee "$LOG"; then
+            exit 0
+          fi
+          if ! grep -qiE 'contactFirstName|contactLastName|contactPhone|contactEmail|missing a required attribute' "$LOG"; then
+            echo "::error::fastlane deliver başarısız (inceleme bilgisi hatası değil); yeniden denenmiyor. Ayrıntı yukarıdaki günlükte."
+            exit 1
+          fi
+          echo "::warning::İnceleme bilgisi kaydedilemedi: App Store Connect ilgili kişi adı/soyadı/telefon/e-posta istiyor. Metinler ve görseller inceleme bilgisi olmadan yeniden yükleniyor. App Store Connect > App Review Information bölümünü (ilgili kişi, demo hesap, notlar) elle doldurun ya da REVIEW_* secret'larını tanımlayın."
+          mv "$KOK/metadata/review_information" "$RUNNER_TEMP/review_information"
+          yukle
       - name: Temizlik
         if: always()
-        run: rm -f "$RUNNER_TEMP/asc.json" app/magaza/metadata/review_information/demo_password.txt
+        run: rm -rf "$RUNNER_TEMP/asc.json" "$RUNNER_TEMP/review_information" "$RUNNER_TEMP/deliver-1.log" app/magaza/metadata/review_information/demo_password.txt app/magaza/metadata/review_information/{first_name,last_name,phone_number,email_address}.txt

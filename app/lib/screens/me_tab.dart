@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -31,15 +30,35 @@ class MeTab extends StatefulWidget {
 class _MeTabState extends State<MeTab> {
   LocationAccess? _access;
 
+  /// Ayarlar'dan dönünce izin değişmiş olabilir: göstergeyi tazele
+  late final AppLifecycleListener _yasamDongusu;
+
   @override
   void initState() {
     super.initState();
+    _yasamDongusu = AppLifecycleListener(onResume: _checkAccess);
     _checkAccess();
+  }
+
+  @override
+  void dispose() {
+    _yasamDongusu.dispose();
+    super.dispose();
   }
 
   Future<void> _checkAccess() async {
     final a = await LocationService.access();
     if (mounted) setState(() => _access = a);
+  }
+
+  /// İzin sorulabiliyorsa açıklama ekranı ve sistem penceresi, sorulamıyorsa ayarlar
+  Future<void> _izniDuzelt(AppState app) async {
+    try {
+      await konumIzniniDuzelt(context, app);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+    await _checkAccess();
   }
 
   String get _accessText => switch (_access) {
@@ -67,29 +86,32 @@ class _MeTabState extends State<MeTab> {
             onTap: () => _editProfile(context),
           ),
         _Section(tx('Konum paylaşımı', 'Location sharing')),
-        ListTile(
-          leading: Icon(app.sharingAnywhere ? Icons.location_on_rounded : Icons.location_off_rounded,
-              color: app.sharingAnywhere ? Renk.turkuaz : Renk.gri),
-          title: Text(app.sharingAnywhere ? tx('Paylaşım açık', 'Sharing on') : tx('Paylaşım kapalı', 'Sharing off'), style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text(app.circles.map((c) => '${c.name}: ${c.sharingEnabled ? tx('açık', 'on') : tx('kapalı', 'off')}').join(' · ')),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => showSharingSheet(context),
-        ),
+        if (app.sharingAnywhere && paylasimIzniYok(_access))
+          // Sunucuda açık ama telefon izin vermiyor: konum gitmiyor, "açık" demek yanıltır
+          ListTile(
+            leading: const Icon(Icons.location_disabled_rounded, color: Renk.sos),
+            title: Text(paylasimDurakladiMetni(_access), style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.sos)),
+            subtitle: Text(tx('Konumun gönderilmiyor. Düzeltmek için dokun.', "Your location isn't being sent. Tap to fix.")),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _izniDuzelt(app),
+          )
+        else
+          ListTile(
+            leading: Icon(app.sharingAnywhere ? Icons.location_on_rounded : Icons.location_off_rounded,
+                color: app.sharingAnywhere ? Renk.turkuaz : Renk.gri),
+            title: Text(app.sharingAnywhere ? tx('Paylaşım açık', 'Sharing on') : tx('Paylaşım kapalı', 'Sharing off'), style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(app.circles.map((c) => '${c.name}: ${c.sharingEnabled ? tx('açık', 'on') : tx('kapalı', 'off')}').join(' · ')),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => showSharingSheet(context),
+          ),
         if (LocationService.supported)
           ListTile(
             leading: const Icon(Icons.gps_fixed_rounded),
             title: Text(tx('Konum izni', 'Location permission')),
             subtitle: Text(_accessText),
             trailing: TextButton(
-              onPressed: () async {
-                if (!app.permissionIntroDone || _access == LocationAccess.denied) {
-                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PermissionIntroScreen()));
-                } else {
-                  await openAppSettings();
-                }
-                await _checkAccess();
-                await app.syncTracking();
-              },
+              // iOS'ta reddedilen izin yeniden sorulamaz; o durumda ayarlara gidilir
+              onPressed: () => _izniDuzelt(app),
               child: Text(tx('Düzenle', 'Change')),
             ),
           ),

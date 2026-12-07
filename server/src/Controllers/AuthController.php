@@ -18,7 +18,7 @@ use AilemNerede\Services\Mailer;
 final class AuthController
 {
     /** Aydınlatma metni / rıza metni sürümü. Metin değişince artırın. */
-    public const CONSENT_VERSION = '2026-12-v2';
+    public const CONSENT_VERSION = '2026-12-v3';
 
     private const COLORS = ['#0E7C7B', '#F2724B', '#6C5CE7', '#E84393', '#00A8E8', '#F5A623', '#27AE60', '#8E44AD'];
 
@@ -29,6 +29,11 @@ final class AuthController
         $name = V::str($b, 'name', 1, 60);
         $email = V::email($b);
         $password = (string) V::str($b, 'password', 8, 128);
+        // 13 yaşından küçükler kendi hesabını açamaz: yalnızca 'adult' (18+) ve 'minor' (13-17).
+        // 'child' açık bir iletiyle, diğer bilinmeyen değerler genel doğrulama hatasıyla reddedilir.
+        if (($b['age_group'] ?? null) === 'child') {
+            throw HttpException::badRequest(Dil::t('13 yaşından küçükler hesap açamaz.', 'Children under 13 cannot create an account.'), ['field' => 'age_group', 'allowed' => ['adult', 'minor']]);
+        }
         $ageGroup = V::oneOf($b, 'age_group', ['adult', 'minor'], 'adult');
 
         $consents = is_array($b['consents'] ?? null) ? $b['consents'] : [];
@@ -37,6 +42,10 @@ final class AuthController
         }
         if (($consents['location'] ?? false) !== true) {
             throw HttpException::badRequest(Dil::t('Konum verilerinizin çemberinizle paylaşılmasına açık rıza vermelisiniz.', 'Please give your explicit consent to sharing your location with your circle.'), ['field' => 'consents.location']);
+        }
+        // 13-17: en az 13 yaşında olduğunu açıkça onaylamalı (eski sürümler bu alanı göndermez)
+        if ($ageGroup === 'minor' && ($consents['age_13_plus'] ?? false) !== true) {
+            throw HttpException::badRequest(Dil::t('13 yaşından küçükler hesap açamaz.', 'Children under 13 cannot create an account.'), ['field' => 'age_group']);
         }
         if ($ageGroup === 'minor' && ($consents['guardian'] ?? false) !== true) {
             throw HttpException::badRequest(Dil::t('18 yaşından küçükler için veli/vasi onayı gereklidir.', 'Users under 18 need the consent of a parent or guardian.'), ['field' => 'consents.guardian']);
@@ -53,9 +62,10 @@ final class AuthController
                 'name' => $name,
                 'avatar_color' => self::COLORS[random_int(0, count(self::COLORS) - 1)],
                 'age_group' => $ageGroup,
-                'lang' => Dil::kod(),
             ]);
-            foreach (['kvkk_notice', 'location', 'guardian', 'push_abroad', 'trip_summary'] as $type) {
+            // Ayrı yazılır: migration eksikse (sütun yok) kayıt yine de tamamlanır
+            Accounts::setLang($userId, Dil::kod());
+            foreach (['kvkk_notice', 'location', 'guardian', 'age_13_plus', 'push_abroad', 'trip_summary'] as $type) {
                 if (array_key_exists($type, $consents)) {
                     Db::insert('consents', [
                         'user_id' => $userId,
@@ -93,8 +103,9 @@ final class AuthController
         }
         // Giriş yapılan uygulamanın dili: bildirimler ve e-postalar bu dilde gider
         if (($user['lang'] ?? null) !== Dil::kod()) {
-            Db::run('UPDATE users SET lang = ? WHERE id = ?', [Dil::kod(), $user['id']]);
-            $user['lang'] = Dil::kod();
+            if (Accounts::setLang((int) $user['id'], Dil::kod())) {
+                $user['lang'] = Dil::kod();
+            }
         }
         $deviceId = self::upsertDevice((int) $user['id'], is_array($b['device'] ?? null) ? $b['device'] : null);
         $token = Auth::issue((int) $user['id'], $deviceId);
@@ -118,7 +129,8 @@ final class AuthController
         $email = V::email($req->body);
         RateLimiter::hit('forgot:' . $req->ip, 10, 3600);
         RateLimiter::hit('forgot:' . $email, 3, 3600);
-        $user = Db::one('SELECT id, name, lang FROM users WHERE email = ?', [$email]);
+        // SELECT *: lang sütunu henüz yoksa (migration eksik) sorgu yine çalışır, dil Türkçe sayılır
+        $user = Db::one('SELECT * FROM users WHERE email = ?', [$email]);
         if ($user !== null) {
             $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
             Db::run('UPDATE password_resets SET used_at = UTC_TIMESTAMP() WHERE user_id = ? AND used_at IS NULL', [$user['id']]);
@@ -128,7 +140,7 @@ final class AuthController
                 'expires_at' => gmdate('Y-m-d H:i:s', time() + 1800),
             ]);
             // E-posta, isteği yapan cihazın değil hesabın kayıtlı dilinde gider
-            $lang = Dil::gecerli($user['lang']);
+            $lang = Dil::gecerli($user['lang'] ?? null);
             Mailer::send(
                 $email,
                 Dil::t('Ailem Nerede? şifre sıfırlama kodunuz', 'Your Ailem Nerede? password reset code', $lang),

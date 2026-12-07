@@ -197,5 +197,12 @@ Dil::ayarla(null);
 
 check('mesafe doğrulaması (Geo ile)', abs(Geo::distance(ENLEM, 29.0, ENLEM, 29.0 + 9000 * M_BOYLAM) - 9000) < 1);
 
+echo "App Store sürüm sorgusu (iTunes Lookup yanıtı)\n";
+$it = [\AilemNerede\Controllers\AppController::class, 'itunesSonucu'];
+check('sürüm ve sayfa adresi okunur, izleme parametresi atılır', $it('{"resultCount":1,"results":[{"version":"1.2.0","trackViewUrl":"https://apps.apple.com/tr/app/ailem-nerede/id123?uo=4"}]}') === ['version' => '1.2.0', 'url' => 'https://apps.apple.com/tr/app/ailem-nerede/id123']);
+check('yayımlanmamış uygulama (boş sonuç) boş döner', $it('{"resultCount":0,"results":[]}') === []);
+check('bozuk ya da alınamayan yanıt boş döner', $it('<html>') === [] && $it(null) === []);
+check('https olmayan adres alınmaz', $it('{"results":[{"version":"1.0.1","trackViewUrl":"http://x"}]}') === ['version' => '1.0.1']);
+
 echo "\n$passed başarılı, $failures başarısız\n";
 exit($failures === 0 ? 0 : 1);
