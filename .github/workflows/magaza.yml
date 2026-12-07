@@ -36,15 +36,20 @@ jobs:
           FASTLANE_SKIP_UPDATE_CHECK: '1'
           FASTLANE_HIDE_CHANGELOG: '1'
           CI: 'true'
+          FASTLANE_OPT_OUT_USAGE: '1'
         run: |
           SURUM="$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//')"
+          # deliver, yapılandırma dosyası yoksa etkileşimli kurulum sorar; boş bir Deliverfile yeterli
+          mkdir -p "$RUNNER_TEMP/deliver/fastlane" && : > "$RUNNER_TEMP/deliver/fastlane/Deliverfile"
+          KOK="$GITHUB_WORKSPACE/app/magaza"
+          cd "$RUNNER_TEMP/deliver"
           fastlane deliver \
             --api_key_path "$RUNNER_TEMP/asc.json" \
             --app_identifier net.balkay.ailemnerede \
             --platform ios \
             --app_version "$SURUM" \
-            --metadata_path app/magaza/metadata \
-            --screenshots_path app/magaza/screenshots \
+            --metadata_path "$KOK/metadata" \
+            --screenshots_path "$KOK/screenshots" \
             --skip_binary_upload true \
             --overwrite_screenshots true \
             --force true \
