@@ -2,16 +2,17 @@ Ailem Nerede? is a family location sharing app. Each family member installs the 
 
 DEMO ACCOUNT
 The demo account "Alex" is already in a circle ("Demo Family") with two other demo members (Emma and Leo), so the Map, Places and Activity tabs are populated. The demo places (Home, School, Work) are in Istanbul. If you allow location access, Alex's marker moves to your device's location; the other two members stay in Istanbul.
+Emma and Leo are simulated demo members without a phone: their positions are refreshed automatically on the server. "Request location update" and arrival/departure notifications therefore cannot be demonstrated with them. With two real devices in the same circle, "Request location update" makes the other phone send a fresh location within seconds.
 
 BACKGROUND LOCATION
-Background location is used so that family members get "arrived at School" / "left Home" notifications for the places they define, also while the app is closed. To see it: Places tab > Add place > add a place around your current location, then leave or enter it with the app in the background; the other members of the circle are notified and the event appears in the Activity tab.
+Location is used in the background only while location sharing is on, to keep the family members' map current. It is also used so that family members get "arrived at School" / "left Home" notifications for the places they define, also while the app is closed. To see it: Places tab > Add place > add a place around your current location, then leave or enter it with the app in the background; the other members of the circle are notified and the event appears in the Activity tab.
 The app always shows the sharing status: overall on the Me tab and for the selected circle at the top of the Map tab. Each member can turn sharing off per circle at any time (Me > Location sharing), and the circle is told when they do.
 
 LANGUAGE
 The app follows the device language: Turkish on Turkish devices, English otherwise. It can be changed under Me > Language.
 
 ACCOUNT DELETION
-Me > Delete my account (in-app, immediate and permanent).
+Me > Delete my account (in-app, immediate and permanent). Please test deletion on a NEW account created with "Create account" on the sign-in screen, so that the demo account stays available for the rest of the review.
 
 NOT IN THIS VERSION
 There are no in-app purchases, subscriptions, ads or third-party analytics. Sign-up is by e-mail and password only.

@@ -101,6 +101,7 @@ check('Paketlenmemiş sunucunun sürümü "geliştirme"', ($r['version'] ?? '') 
 check('Jetonsuz istek 401', $s === 401, $r);
 
 echo "Kayıt ve giriş\n";
+$kayitHata = static fn (array $r): string => (string) ($r['error']['message'] ?? '');
 [$s, $r] = call('POST', '/auth/register', ['name' => 'Ayşe', 'email' => $parentEmail, 'password' => 'gizli-sifre-1', 'consents' => ['kvkk_notice' => true]]);
 check('Konum rızası olmadan kayıt reddedilir', $s === 400, $r);
 [$s, $r] = call('POST', '/auth/register', ['name' => 'Ayşe', 'email' => $parentEmail, 'password' => 'gizli-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true], 'device' => device()]);
@@ -111,8 +112,18 @@ $aId = $r['user']['id'] ?? 0;
 check('Aynı e-posta 409', $s === 409, $r);
 [$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true]]);
 check('Veli onayı olmadan çocuk kaydı reddedilir', $s === 400, $r);
-[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true, 'guardian' => true], 'device' => device()]);
-check('Çocuk kaydı (veli onaylı) 201', $s === 201, $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true, 'guardian' => true]]);
+check('13+ onayı olmadan çocuk kaydı reddedilir', $s === 400 && ($r['error']['details']['field'] ?? null) === 'age_group' && $kayitHata($r) === '13 yaşından küçükler hesap açamaz.', $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true, 'guardian' => true, 'age_13_plus' => false]], null, 'en');
+check('13+ onayı false: İngilizce ileti', $s === 400 && $kayitHata($r) === 'Children under 13 cannot create an account.', $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'child', 'consents' => ['kvkk_notice' => true, 'location' => true, 'guardian' => true, 'age_13_plus' => true]]);
+check("age_group 'child' reddedilir", $s === 400 && ($r['error']['details']['field'] ?? null) === 'age_group' && $kayitHata($r) === '13 yaşından küçükler hesap açamaz.', $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'baby', 'consents' => ['kvkk_notice' => true, 'location' => true]]);
+check('Bilinmeyen age_group 400', $s === 400 && ($r['error']['details']['field'] ?? null) === 'age_group', $r);
+[$s, $r] = call('POST', '/auth/login', ['email' => $childEmail, 'password' => 'cocuk-sifre-1']);
+check('Reddedilen kayıtlar hesap açmaz', $s === 401, $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true, 'guardian' => true, 'age_13_plus' => true], 'device' => device()]);
+check('Çocuk kaydı (13+ ve veli onaylı) 201', $s === 201 && ($r['user']['age_group'] ?? null) === 'minor', $r);
 $B = $r['token'] ?? '';
 $bId = $r['user']['id'] ?? 0;
 [$s, $r] = call('POST', '/auth/login', ['email' => $parentEmail, 'password' => 'yanlis']);
@@ -267,7 +278,7 @@ check('Rıza geri alınınca özetler akıştan silinir', $tripsOf('Fikret') ===
 [$s, $r] = call('GET', '/me/export', null, $F);
 check('Rıza geri alınınca yolculuklar silinir', ($r['trips'] ?? null) === [], $r['trips'] ?? $r);
 $rizalar = array_values(array_filter($r['consents'] ?? [], fn ($c) => $c['type'] === 'trip_summary'));
-check('Rıza kayıtları güncel metin sürümüyle', count($rizalar) === 2 && $rizalar[0]['version'] === '2026-12-v2', $rizalar);
+check('Rıza kayıtları güncel metin sürümüyle', count($rizalar) === 2 && $rizalar[0]['version'] === '2026-12-v3', $rizalar);
 call('DELETE', '/me', ['password' => 'sonradan-sifre-4'], $F);
 [$s, $r] = call('DELETE', '/me', ['password' => 'surucu-sifre-1'], $C);
 check('Sürücü hesabı silinir (yolculuklarıyla)', $s === 204, $r);
@@ -437,7 +448,7 @@ check('Dil testi hesapları silindi', $s === 204, $r);
 
 echo "KVKK hakları\n";
 [$s, $r] = call('GET', '/me/export', null, $B);
-check('Verilerimi indir', $s === 200 && count($r['locations'] ?? []) === 5 && count($r['consents'] ?? []) === 3, ['status' => $s, 'loc' => count($r['locations'] ?? [])]);
+check('Verilerimi indir', $s === 200 && count($r['locations'] ?? []) === 5 && count($r['consents'] ?? []) === 4 && in_array('age_13_plus', array_column($r['consents'] ?? [], 'type'), true), ['status' => $s, 'loc' => count($r['locations'] ?? [])]);
 [$s, $r] = call('POST', '/auth/logout', null, $A2);
 check('Çıkış 204', $s === 204, $r);
 [$s, $r] = call('GET', '/me', null, $A2);

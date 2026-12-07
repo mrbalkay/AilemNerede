@@ -40,7 +40,8 @@ Layout::head('Gizlilik politikası', 'Ailem Nerede? hangi verileri neden toplad�
   <p>SOS butonuna bastığınızda, paylaşımınız kapalı olsa bile o anki konumunuz tüm çemberlerinize acil bildirim olarak gönderilir. Bunu kendiniz başlattığınız için bu bir istisnadır.</p>
 
   <h2>Çocuklar</h2>
-  <p>18 yaşından küçük kullanıcıların kaydı için veli veya vasi onayı gerekir. Çocuk da paylaşım yaptığını her zaman görür ve paylaşımı kapattığında ailesine bildirim gider. Uygulamayı çocuğun bilgisi dışında kullanmak bu politikaya ve kullanım koşullarına aykırıdır.</p>
+  <p>Hesap açmak için en az 13 yaşında olmak gerekir. 13-17 yaş arasındaki kullanıcıların kaydı için veli veya vasi onayı gerekir. Hizmet 13 yaşından küçük çocuklara yönelik değildir ve onların kişisel verilerini bilerek toplamayız; 13 yaşından küçük biri adına hesap açıldığını öğrenirsek hesabı ve verilerini sileriz. Veliler bu konuda <a href="mailto:<?= Layout::legal('contact_email') ?>"><?= Layout::legal('contact_email') ?></a> adresine yazabilir.</p>
+  <p>Çocuk da paylaşım yaptığını her zaman görür ve paylaşımı kapattığında ailesine bildirim gider. Uygulamayı çocuğun bilgisi dışında kullanmak bu politikaya ve kullanım koşullarına aykırıdır.</p>
 
   <h2>Bildirimler</h2>
   <p>Telefona bildirim göndermek için Google Firebase Cloud Messaging ve Apple Push Notification hizmetleri kullanılır. Bu hizmetlere yalnızca bildirim metni ve cihaz bildirim jetonu iletilir, konum geçmişiniz iletilmez. Bu aktarım için ayrıca onayınız istenir ve onayı geri alabilirsiniz.</p>

@@ -31,7 +31,7 @@ Kullanıcının dili `users.lang` sütununda saklanır ve `user.lang` alanında 
 | Yöntem | Yol | Gövde | Not |
 |---|---|---|---|
 | GET | `/health` | | Kimlik gerekmez |
-| POST | `/auth/register` | `name`, `email`, `password` (8-128), `age_group` (`adult`/`minor`), `consents: {kvkk_notice, location, guardian?, push_abroad?}`, `device?` | `kvkk_notice` ve `location` zorunlu `true`. `minor` için `guardian` zorunlu. `user.lang` istek dilinden alınır. 201 `{token, user}` |
+| POST | `/auth/register` | `name`, `email`, `password` (8-128), `age_group` (`adult` = 18+, `minor` = 13-17), `consents: {kvkk_notice, location, guardian?, age_13_plus?, push_abroad?, trip_summary?}`, `device?` | `kvkk_notice` ve `location` zorunlu `true`. `minor` için `age_13_plus` ("en az 13 yaşındayım" beyanı) ve `guardian` zorunlu `true`; `adult` için `age_13_plus` isteğe bağlıdır. 13 yaş altı hesap açamaz: `age_group: "child"` ya da `minor` + eksik/`false` `age_13_plus` → 400 "13 yaşından küçükler hesap açamaz." (`details.field = "age_group"`). Gönderilen rızalar `consents` tablosuna sürümüyle yazılır. `user.lang` istek dilinden alınır. 201 `{token, user}` |
 | POST | `/auth/login` | `email`, `password`, `device?` | `{token, user}`. `user.lang` istek diline güncellenir |
 | POST | `/auth/password/forgot` | `email` | 6 haneli kod e-postayla, hesabın kayıtlı dilinde gider. Hesap olmasa da `{ok:true}` |
 | POST | `/auth/password/reset` | `email`, `code`, `password` | Tüm oturumlar kapanır |

@@ -117,6 +117,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
+/// Kayıtta beyan edilen yaş grubu. 13 yaşından küçükler kendi hesabını açamaz.
+enum YasGrubu { yetiskin, genc, cocuk }
+
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
 
@@ -129,7 +132,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _form = GlobalKey<FormState>();
-  bool _minor = false;
+  /// null: henüz seçilmedi (yaş beyanı zorunlu)
+  YasGrubu? _yas;
   bool _guardian = false;
   bool _kvkk = false;
   bool _location = false;
@@ -140,7 +144,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canSubmit = _kvkk && _location && (!_minor || _guardian);
+    final minor = _yas == YasGrubu.genc;
+    final canSubmit = _kvkk && _location && (_yas == YasGrubu.yetiskin || (minor && _guardian));
     return Scaffold(
       appBar: AppBar(title: Text(tx('Hesap oluştur', 'Create account'))),
       body: Form(
@@ -172,13 +177,34 @@ class _RegisterScreenState extends State<RegisterScreen> {
               validator: (v) => (v ?? '').length < 8 ? tx('Şifre en az 8 karakter olmalı', 'Password must be at least 8 characters') : null,
             ),
             const SizedBox(height: 20),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(tx('18 yaşından küçüğüm', 'I am under 18')),
-              value: _minor,
-              onChanged: (v) => setState(() => _minor = v),
+            Text(tx('Yaşın', 'Your age'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            SegmentedButton<YasGrubu>(
+              showSelectedIcon: false,
+              emptySelectionAllowed: true,
+              segments: [
+                ButtonSegment(value: YasGrubu.yetiskin, label: Text(tx('18 ve üstü', '18 or older'))),
+                ButtonSegment(value: YasGrubu.genc, label: Text(tx('13–17', '13–17'))),
+                ButtonSegment(value: YasGrubu.cocuk, label: Text(tx("13'ten küçük", 'Under 13'))),
+              ],
+              selected: {?_yas},
+              onSelectionChanged: (s) => setState(() => _yas = s.firstOrNull),
             ),
-            if (_minor)
+            const SizedBox(height: 8),
+            if (_yas == YasGrubu.cocuk)
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: Renk.turkuazAcik, borderRadius: BorderRadius.circular(14)),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    tx('13 yaşından küçükler hesap açamaz. Ailem Nerede? 13 yaş ve üstü içindir.',
+                        "Children under 13 can't create an account. Ailem Nerede? is for ages 13 and up."),
+                    style: const TextStyle(color: Renk.deniz, height: 1.4),
+                  ),
+                ),
+              ),
+            if (minor)
               _Check(
                 value: _guardian,
                 onChanged: (v) => setState(() => _guardian = v),
@@ -241,7 +267,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             name: _name.text.trim(),
                             email: _email.text.trim(),
                             password: _password.text,
-                            minor: _minor,
+                            minor: minor,
                             guardian: _guardian,
                             pushAbroad: _push,
                             tripSummary: _trip,

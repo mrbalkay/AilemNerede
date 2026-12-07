@@ -12,7 +12,9 @@ import '../services/notifications.dart';
 import '../services/push.dart';
 import 'session_store.dart';
 
-enum AppStatus { loading, signedOut, needsCircle, ready }
+/// offline: oturum var ama açılışta sunucuya ulaşılamadı (ağ yok, zaman aşımı, 5xx).
+/// Oturum korunur; "Tekrar dene" ile [AppState.bootstrap] yeniden çağrılır.
+enum AppStatus { loading, signedOut, needsCircle, ready, offline }
 
 /// Uygulamanın tek durum kaynağı: oturum, çemberler, seçili çember, yerler, akış yoklaması.
 class AppState extends ChangeNotifier {
@@ -47,6 +49,10 @@ class AppState extends ChangeNotifier {
   /// Kullanıcı barı bu oturumda kapattı; uygulama yeniden açılınca bar yine çıkar
   bool guncellemeGizli = false;
   DateTime? _guncellemeDenetlendi;
+
+  /// Açılışta sunucu ağ dışı bir hata döndürdüyse (ör. 5xx, bakım) sunucunun mesajı;
+  /// ağ yoksa null (Bağlantı yok ekranı kendi metnini gösterir).
+  String? offlineMessage;
 
   /// Oturum sunucu tarafından kapatıldıysa nedeni (ör. hesap askıya alındı); karşılama ekranında görünür.
   String? signOutMessage;
@@ -95,17 +101,30 @@ class AppState extends ChangeNotifier {
       _set(AppStatus.signedOut);
       return;
     }
+    offlineMessage = null;
     try {
       await _loadMe();
     } on ApiException catch (e) {
       if (e.isUnauthorized) {
         signOutMessage = e.isSuspended ? e.message : null;
         await _signOutLocal();
-      } else {
-        // Çevrimdışı: son bilinen durumla devam etmek yerine yeniden dene ekranı
-        _set(AppStatus.signedOut);
+      } else if (status == AppStatus.loading) {
+        // Ağ yok / zaman aşımı / sunucu hatası: oturumu (token) koru, "Tekrar dene" ekranı.
+        // Yalnızca 401 (ya da askı) oturumu kapatır.
+        offlineMessage = e.isNetwork ? null : e.message;
+        _set(AppStatus.offline);
       }
+    } catch (_) {
+      // Beklenmeyen yanıt (ör. otel/kafe ağının giriş sayfası JSON yerine HTML döner → TypeError):
+      // açılış ekranında sonsuza dek kalmasın, "Tekrar dene" ekranına geç.
+      if (status == AppStatus.loading) _set(AppStatus.offline);
     }
+  }
+
+  /// Bağlantı yok ekranındaki "Tekrar dene"
+  Future<void> retryBootstrap() async {
+    _set(AppStatus.loading);
+    await bootstrap();
   }
 
   /// Web'de /app/#/katil/KOD bağlantısından gelen davet kodu
@@ -137,21 +156,38 @@ class AppState extends ChangeNotifier {
     required bool tripSummary,
   }) async {
     final r = await api.post('/auth/register', {
-      'name': name,
-      'email': email,
-      'password': password,
-      'age_group': minor ? 'minor' : 'adult',
-      'consents': {
-        'kvkk_notice': true,
-        'location': true,
-        if (minor) 'guardian': guardian,
-        'push_abroad': pushAbroad,
-        'trip_summary': tripSummary,
-      },
+      ...kayitGovdesi(name: name, email: email, password: password, minor: minor, guardian: guardian, pushAbroad: pushAbroad, tripSummary: tripSummary),
       'device': await _device(),
     });
     await _afterAuth(r);
   }
+
+  /// Kayıt isteğinin gövdesi (cihaz bilgisi hariç). 13 yaşından küçükler kayıt olamaz:
+  /// 13-17 yaş ("minor") kaydında veli izni ve "13 yaşından büyüğüm" beyanı gönderilir.
+  @visibleForTesting
+  static Map<String, dynamic> kayitGovdesi({
+    required String name,
+    required String email,
+    required String password,
+    required bool minor,
+    required bool guardian,
+    required bool pushAbroad,
+    required bool tripSummary,
+  }) =>
+      {
+        'name': name,
+        'email': email,
+        'password': password,
+        'age_group': minor ? 'minor' : 'adult',
+        'consents': {
+          'kvkk_notice': true,
+          'location': true,
+          if (minor) 'guardian': guardian,
+          if (minor) 'age_13_plus': true,
+          'push_abroad': pushAbroad,
+          'trip_summary': tripSummary,
+        },
+      };
 
   Future<void> _afterAuth(Map<String, dynamic> r) async {
     final u = User.fromJson(r['user'] as Map<String, dynamic>);
@@ -177,10 +213,20 @@ class AppState extends ChangeNotifier {
     final saved = await _prefs.getInt('an_selected_circle');
     selectedCircleId = circles.any((c) => c.id == saved) ? saved : circles.first.id;
     _set(AppStatus.ready);
-    await Future.wait([refreshDetail(), refreshPlaces(), _primeEvents()]);
-    await syncTracking();
-    if (pushAbroadConsent) unawaited(PushService.enable(api));
+    try {
+      await Future.wait([refreshDetail(), refreshPlaces(), _primeEvents()]);
+    } catch (e) {
+      // Ayrıntılar yüklenemese de konum paylaşımı, bildirimler ve yoklama kurulmalı;
+      // eksikler ilk yoklamada / ekran yenilemesinde gelir.
+      debugPrint('İlk yükleme eksik kaldı: $e');
+    }
     _startPolling();
+    if (pushAbroadConsent) unawaited(PushService.enable(api));
+    try {
+      await syncTracking();
+    } catch (e) {
+      debugPrint('Konum takibi başlatılamadı: $e');
+    }
   }
 
   Future<void> _loadFeatures() async {
@@ -194,9 +240,12 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> logout() async {
-    try {
-      await api.post('/auth/logout');
-    } catch (_) {}
+    // Bağlantı yokken sunucuyu bekleme (20 sn'ye kadar sürebilir); oturumu yerelde kapat.
+    if (status != AppStatus.offline) {
+      try {
+        await api.post('/auth/logout');
+      } catch (_) {}
+    }
     await _signOutLocal();
   }
 

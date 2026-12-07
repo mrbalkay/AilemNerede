@@ -57,8 +57,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/deliver/fastlane" && : > "$RUNNER_TEMP/deliver/fastlane/Deliverfile"
           KOK="$GITHUB_WORKSPACE/app/magaza"
           cd "$RUNNER_TEMP/deliver"
-          # İnceleme bilgisi Apple'ın zorunlu alanları yüzünden reddedilirse metinler ve görseller yine yüklensin:
-          # ilk deneme başarısızsa inceleme bilgisi olmadan bir kez daha denenir.
+          # İnceleme bilgisi Apple'ın zorunlu ilgili kişi alanları yüzünden reddedilirse metinler ve görseller
+          # yine yüklensin: yalnızca bu hata için inceleme bilgisi olmadan bir kez daha denenir.
+          # Başka her hata (anahtar, ağ, metin, görsel) iş akışını düşürür.
+          set -o pipefail
+          LOG="$RUNNER_TEMP/deliver-1.log"
           yukle() { fastlane deliver \
             --api_key_path "$RUNNER_TEMP/asc.json" \
             --app_identifier net.balkay.ailemnerede \
@@ -71,11 +74,16 @@ jobs:
             --force true \
             --submit_for_review false \
             --run_precheck_before_submit false "$@"; }
-          if ! yukle; then
-            echo "::warning::İnceleme bilgisi kaydedilemedi (App Store Connect'te ilgili kişi adı/telefon/e-posta boş olabilir). Metinler ve görseller inceleme bilgisi olmadan yeniden yükleniyor."
-            mv "$KOK/metadata/review_information" "$RUNNER_TEMP/review_information"
-            yukle
+          if yukle 2>&1 | tee "$LOG"; then
+            exit 0
           fi
+          if ! grep -qiE 'contactFirstName|contactLastName|contactPhone|contactEmail|missing a required attribute' "$LOG"; then
+            echo "::error::fastlane deliver başarısız (inceleme bilgisi hatası değil); yeniden denenmiyor. Ayrıntı yukarıdaki günlükte."
+            exit 1
+          fi
+          echo "::warning::İnceleme bilgisi kaydedilemedi: App Store Connect ilgili kişi adı/soyadı/telefon/e-posta istiyor. Metinler ve görseller inceleme bilgisi olmadan yeniden yükleniyor. App Store Connect > App Review Information bölümünü (ilgili kişi, demo hesap, notlar) elle doldurun ya da REVIEW_* secret'larını tanımlayın."
+          mv "$KOK/metadata/review_information" "$RUNNER_TEMP/review_information"
+          yukle
       - name: Temizlik
         if: always()
-        run: rm -rf "$RUNNER_TEMP/asc.json" "$RUNNER_TEMP/review_information" app/magaza/metadata/review_information/demo_password.txt app/magaza/metadata/review_information/{first_name,last_name,phone_number,email_address}.txt
+        run: rm -rf "$RUNNER_TEMP/asc.json" "$RUNNER_TEMP/review_information" "$RUNNER_TEMP/deliver-1.log" app/magaza/metadata/review_information/demo_password.txt app/magaza/metadata/review_information/{first_name,last_name,phone_number,email_address}.txt

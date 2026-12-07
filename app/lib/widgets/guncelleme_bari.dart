@@ -19,7 +19,12 @@ class GuncellemeKatmani extends StatelessWidget {
   Widget build(BuildContext context) {
     final b = bilgi;
     if (b == null) return child;
-    return Column(children: [
+    // Alttan üste dizilir: içerik (Navigator) önce, bar SONRA boyanır. Sayfa rotalarının
+    // BlockSemantics'i kendinden önce boyanan her şeyi ekran okuyucudan gizler; bar önce
+    // boyansaydı VoiceOver/TalkBack onu hiç görmezdi. Görünüşte bar yine en üstte.
+    return Column(verticalDirection: VerticalDirection.up, children: [
+      // Bar üstteki güvenli alanı kullandı; alttaki ekranlar onu yeniden boşluk saymasın
+      Expanded(child: MediaQuery.removePadding(context: context, removeTop: true, child: child)),
       Material(
         color: Renk.deniz,
         child: SafeArea(
@@ -35,6 +40,9 @@ class GuncellemeKatmani extends StatelessWidget {
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
                 ),
               ),
+              // Bu katman MaterialApp.builder içinde, Navigator'ın Overlay'inin ÜSTÜNDE kurulur:
+              // Tooltip gibi Overlay isteyen parçalar burada çöker ("No Overlay widget found").
+              // Bu yüzden düğmelerde tooltip yok; kapat düğmesinin adı simgenin semanticLabel'ı.
               TextButton(
                 onPressed: onGuncelle,
                 style: TextButton.styleFrom(foregroundColor: Renk.simit, textStyle: const TextStyle(fontWeight: FontWeight.w800)),
@@ -42,15 +50,12 @@ class GuncellemeKatmani extends StatelessWidget {
               ),
               IconButton(
                 onPressed: onKapat,
-                tooltip: tx('Kapat', 'Close'),
-                icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
+                icon: Icon(Icons.close_rounded, color: Colors.white70, size: 20, semanticLabel: tx('Kapat', 'Close')),
               ),
             ]),
           ),
         ),
       ),
-      // Bar üstteki güvenli alanı kullandı; alttaki ekranlar onu yeniden boşluk saymasın
-      Expanded(child: MediaQuery.removePadding(context: context, removeTop: true, child: child)),
     ]);
   }
 }

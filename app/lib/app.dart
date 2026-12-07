@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -9,6 +11,7 @@ import 'screens/onboarding_screens.dart';
 import 'services/location_service.dart';
 import 'state/app_state.dart';
 import 'theme.dart';
+import 'widgets/baglanti_yok.dart';
 import 'widgets/common.dart';
 import 'widgets/guncelleme_bari.dart';
 
@@ -73,6 +76,7 @@ class _Root extends StatelessWidget {
     return switch (app.status) {
       AppStatus.loading => const SplashView(),
       AppStatus.signedOut => const WelcomeScreen(),
+      AppStatus.offline => BaglantiYokEkrani(onTekrarDene: app.retryBootstrap, onCikis: app.logout, mesaj: app.offlineMessage),
       AppStatus.needsCircle => const CircleSetupScreen(),
       AppStatus.ready => (!app.permissionIntroDone && LocationService.supported) ? const PermissionIntroScreen() : const HomeScreen(),
     };
@@ -92,7 +96,8 @@ class _GuncellemeBari extends StatelessWidget {
     return GuncellemeKatmani(
       bilgi: bilgi,
       onGuncelle: () {
-        if (bilgi != null) launchUrl(Uri.parse(bilgi.adres), mode: LaunchMode.externalApplication);
+        // Mağaza açılamazsa (tarayıcı yok, geçersiz adres) yakalanmamış hata bırakma
+        if (bilgi != null) unawaited(launchUrl(Uri.parse(bilgi.adres), mode: LaunchMode.externalApplication).catchError((Object _) => false));
       },
       onKapat: app.guncellemeyiGizle,
       child: child,

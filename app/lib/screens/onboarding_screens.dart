@@ -139,8 +139,14 @@ class PermissionIntroScreen extends StatelessWidget {
             BusyButton(
               label: tx('Devam et', 'Continue'),
               onPressed: () async {
-                final access = await LocationService.requestPermissions();
-                await app.markPermissionIntroDone();
+                var access = LocationAccess.denied;
+                try {
+                  access = await LocationService.requestPermissions();
+                } finally {
+                  // İzin isteği hata verse de ekran kapanmalı (kullanıcı burada takılı kalmasın)
+                  await app.markPermissionIntroDone();
+                  if (context.mounted) _kapat(context);
+                }
                 if (!context.mounted) return;
                 if (access == LocationAccess.denied || access == LocationAccess.serviceOff) {
                   showInfo(context, tx('Konum izni verilmedi. Çemberin seni haritada göremeyecek; Ben sekmesinden sonra açabilirsin.', 'Location permission was not granted. Your circle will not see you on the map; you can turn it on later from the Me tab.'));
@@ -150,12 +156,27 @@ class PermissionIntroScreen extends StatelessWidget {
               },
             ),
             const SizedBox(height: 8),
-            TextButton(onPressed: app.markPermissionIntroDone, child: Text(tx('Şimdi değil', 'Not now'))),
+            TextButton(
+              onPressed: () async {
+                await app.markPermissionIntroDone();
+                if (context.mounted) _kapat(context);
+              },
+              child: Text(tx('Şimdi değil', 'Not now')),
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+/// Ekran bir rota olarak açıldıysa (Ben sekmesi / harita çipi) yalnızca kendi rotasını kapat;
+/// kök ekransa (_Root) durum değişince zaten yerini ana ekrana bırakır. Başka rotalara dokunulmaz.
+void _kapat(BuildContext context) {
+  final rota = ModalRoute.of(context);
+  if (rota == null || rota.isFirst) return;
+  final nav = Navigator.of(context);
+  rota.isCurrent ? nav.pop() : nav.removeRoute(rota);
 }
 
 class _Bullet extends StatelessWidget {

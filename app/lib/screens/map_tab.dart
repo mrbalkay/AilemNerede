@@ -7,12 +7,14 @@ import 'package:provider/provider.dart';
 import '../api/models.dart';
 import '../l10n/dil.dart';
 import '../map/aile_haritasi.dart';
+import '../services/location_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/sos.dart';
 import 'circle_screen.dart';
 import 'member_screen.dart';
+import 'onboarding_screens.dart';
 
 const _turkiye = LatLng(39.0, 35.0);
 
@@ -331,30 +333,93 @@ class _CirclePicker extends StatelessWidget {
   }
 }
 
+/// Paylaşım sunucuda açık olsa da telefonun konum izni/servisi yoksa konum gitmez
+bool paylasimIzniYok(LocationAccess? a) => a == LocationAccess.denied || a == LocationAccess.serviceOff;
+
+String paylasimDurakladiMetni(LocationAccess? a) => a == LocationAccess.serviceOff
+    ? tx('Paylaşım duraklatıldı – konum kapalı', 'Sharing paused – location off')
+    : tx('Paylaşım duraklatıldı – izin yok', 'Sharing paused – no permission');
+
+/// Ben sekmesi ve harita çipi için ortak izin düzeltme akışı:
+/// izin sorulabiliyorsa önce açıklama ekranı (mağaza kuralı; sistem penceresini o açar),
+/// sorulamıyorsa uygulama ayarları, konum servisi kapalıysa konum ayarları.
+Future<void> konumIzniniDuzelt(BuildContext context, AppState app) async {
+  final adim = await LocationService.izinDuzeltmeAdimi();
+  if (adim == IzinDuzeltme.yok) return;
+  if (adim == IzinDuzeltme.sor) {
+    if (!context.mounted) return;
+    // Açıklama ekranı rota olarak açılır ve işi bitince kendini kapatır
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PermissionIntroScreen()));
+  } else {
+    await LocationService.ayarlariAc(adim);
+  }
+  await app.syncTracking();
+}
+
 /// Şeffaflık: kullanıcı paylaşım yapıp yapmadığını her an görür
-class _SharingChip extends StatelessWidget {
+class _SharingChip extends StatefulWidget {
   const _SharingChip({required this.app});
 
   final AppState app;
 
   @override
+  State<_SharingChip> createState() => _SharingChipState();
+}
+
+class _SharingChipState extends State<_SharingChip> {
+  LocationAccess? _access;
+
+  /// Ayarlar'dan dönünce izin değişmiş olabilir
+  late final AppLifecycleListener _yasamDongusu;
+
+  @override
+  void initState() {
+    super.initState();
+    _yasamDongusu = AppLifecycleListener(onResume: _izniOku);
+    _izniOku();
+  }
+
+  @override
+  void dispose() {
+    _yasamDongusu.dispose();
+    super.dispose();
+  }
+
+  Future<void> _izniOku() async {
+    final a = await LocationService.access();
+    if (mounted) setState(() => _access = a);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final app = widget.app;
     final on = app.selectedCircle?.sharingEnabled ?? false;
+    final durakladi = on && paylasimIzniYok(_access);
+    final renk = durakladi ? Renk.sos : (on ? Renk.simit : Renk.gri);
     return Material(
-      color: on ? Renk.deniz : Colors.white,
+      color: on && !durakladi ? Renk.deniz : Colors.white,
       elevation: 3,
       shadowColor: const Color(0x33000000),
       shape: const StadiumBorder(),
       child: InkWell(
         customBorder: const StadiumBorder(),
-        onTap: () => showSharingSheet(context),
+        onTap: durakladi
+            ? () async {
+                try {
+                  await konumIzniniDuzelt(context, app);
+                } catch (e) {
+                  if (context.mounted) showError(context, e);
+                }
+                await _izniOku();
+              }
+            : () => showSharingSheet(context),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(on ? Icons.location_on_rounded : Icons.location_off_rounded, size: 18, color: on ? Renk.simit : Renk.gri),
+            Icon(durakladi ? Icons.location_disabled_rounded : (on ? Icons.location_on_rounded : Icons.location_off_rounded), size: 18, color: renk),
             const SizedBox(width: 6),
-            Text(on ? tx('Paylaşıyorsun', 'Sharing') : tx('Paylaşım kapalı', 'Sharing off'),
-                style: TextStyle(color: on ? Colors.white : Renk.gri, fontWeight: FontWeight.w700, fontSize: 13.5)),
+            Text(durakladi ? paylasimDurakladiMetni(_access) : (on ? tx('Paylaşıyorsun', 'Sharing') : tx('Paylaşım kapalı', 'Sharing off')),
+                style: TextStyle(color: durakladi ? Renk.sos : (on ? Colors.white : Renk.gri), fontWeight: FontWeight.w700, fontSize: 13.5)),
           ]),
         ),
       ),

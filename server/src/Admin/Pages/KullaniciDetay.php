@@ -52,7 +52,7 @@ final class KullaniciDetay
             echo '<dl class="bilgi">'
                 . '<dt>E-posta</dt><dd>' . View::e($u['email']) . '</dd>'
                 . '<dt>Durum</dt><dd>' . ($u['suspended_at'] !== null ? '<span class="durum kotu">Askıda</span> ' . View::dt($u['suspended_at']) . ' tarihinden beri' : '<span class="durum">Etkin</span>') . '</dd>'
-                . '<dt>Yaş grubu</dt><dd>' . ($u['age_group'] === 'minor' ? '18 yaş altı (veli onaylı)' : 'Yetişkin') . '</dd>'
+                . '<dt>Yaş grubu</dt><dd>' . ($u['age_group'] === 'minor' ? '13-17 yaş (veli onaylı)' : 'Yetişkin') . '</dd>'
                 . '<dt>Kayıt</dt><dd>' . View::dt($u['created_at']) . '</dd>'
                 . '<dt>Son 30 günde aktif</dt><dd>' . View::n($active30) . ' gün</dd>'
                 . '<dt>Pro</dt><dd>' . ($pro ? '<span class="durum iyi">Pro</span>' : 'Hayır') . '</dd></dl>';

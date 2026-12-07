@@ -33,7 +33,7 @@ void main() {
   testWidgets('kapatma düğmesi çağrılır', (t) async {
     var kapandi = false;
     await kur(t, kapat: () => kapandi = true);
-    await t.tap(find.byTooltip('Kapat'));
+    await t.tap(find.bySemanticsLabel('Kapat'));
     expect(kapandi, isTrue);
   });
 
@@ -47,6 +47,49 @@ void main() {
     Dil.testIcin('en');
     await kur(t);
     expect(find.text('Update'), findsOneWidget);
-    expect(find.byTooltip('Close'), findsOneWidget);
+    expect(find.bySemanticsLabel('Close'), findsOneWidget);
+  });
+
+  // Gerileme: app.dart barı MaterialApp.builder içinde, Navigator'ın Overlay'inin ÜSTÜNDE kurar.
+  // Orada Tooltip gibi Overlay isteyen bir parça "No Overlay widget found" ile çöker.
+  testWidgets('MaterialApp.builder içinde (Overlay üstünde) çökmeden kurulur ve kapanır', (t) async {
+    var bilgiNow = bilgi as GuncellemeBilgisi?;
+    var guncellendi = false;
+    late StateSetter yenile;
+    await t.pumpWidget(StatefulBuilder(builder: (context, setState) {
+      yenile = setState;
+      return MaterialApp(
+        // ignore: deprecated_member_use
+        builder: (c, child) => MaterialUiCompatibilityBridge(
+          child: GuncellemeKatmani(
+            bilgi: bilgiNow,
+            onGuncelle: () => guncellendi = true,
+            onKapat: () => yenile(() => bilgiNow = null),
+            child: child!,
+          ),
+        ),
+        home: const Scaffold(body: Text('içerik')),
+      );
+    }));
+    expect(t.takeException(), isNull);
+    expect(find.textContaining('1.1.0'), findsOneWidget);
+
+    await t.tap(find.text('Güncelle'));
+    await t.pump();
+    expect(t.takeException(), isNull);
+    expect(guncellendi, isTrue);
+
+    // Kapat düğmesi tooltip'siz ama ekran okuyucu için etiketli; dokununca bar kapanır
+    final semantik = t.ensureSemantics();
+    await t.pump();
+    // Sayfa rotasının BlockSemantics'i barı ekran okuyucudan gizlememeli
+    expect(find.bySemanticsLabel('Kapat'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('1.1.0')), findsOneWidget);
+    semantik.dispose();
+    await t.tap(find.byIcon(Icons.close_rounded));
+    await t.pump();
+    expect(t.takeException(), isNull);
+    expect(find.textContaining('1.1.0'), findsNothing);
+    expect(find.text('içerik'), findsOneWidget);
   });
 }
