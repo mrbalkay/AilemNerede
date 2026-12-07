@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
+import '../l10n/dil.dart';
 import '../services/push.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -32,24 +33,25 @@ class WelcomeScreen extends StatelessWidget {
                 ),
               ],
               const Spacer(),
-              const Text(
-                'Okula vardı mı?\nSormadan bil.',
-                style: TextStyle(fontSize: 40, height: 1.02, fontWeight: FontWeight.w900, color: Renk.deniz, letterSpacing: -1),
+              Text(
+                tx('Okula vardı mı?\nSormadan bil.', 'At school yet?\nKnow without asking.'),
+                style: const TextStyle(fontSize: 40, height: 1.02, fontWeight: FontWeight.w900, color: Renk.deniz, letterSpacing: -1),
               ),
               const SizedBox(height: 16),
-              const Text(
-                'Ailen birbirinin konumunu tek haritada görür. Herkes paylaştığını her zaman görür ve istediği an kapatabilir.',
-                style: TextStyle(fontSize: 17, color: Renk.gri, height: 1.45),
+              Text(
+                tx('Ailen birbirinin konumunu tek haritada görür. Herkes paylaştığını her zaman görür ve istediği an kapatabilir.',
+                    'Your family sees each other\'s location on one map. Everyone can always see what they are sharing and can turn it off at any time.'),
+                style: const TextStyle(fontSize: 17, color: Renk.gri, height: 1.45),
               ),
               const Spacer(),
               FilledButton(
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RegisterScreen())),
-                child: const Text('Hesap oluştur'),
+                child: Text(tx('Hesap oluştur', 'Create account')),
               ),
               const SizedBox(height: 12),
               OutlinedButton(
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LoginScreen())),
-                child: const Text('Giriş yap'),
+                child: Text(tx('Giriş yap', 'Log in')),
               ),
             ],
           ),
@@ -74,7 +76,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Giriş yap')),
+      appBar: AppBar(title: Text(tx('Giriş yap', 'Log in'))),
       body: Form(
         key: _form,
         child: ListView(
@@ -84,20 +86,20 @@ class _LoginScreenState extends State<LoginScreen> {
               controller: _email,
               keyboardType: TextInputType.emailAddress,
               autofillHints: const [AutofillHints.email],
-              decoration: const InputDecoration(labelText: 'E-posta'),
-              validator: (v) => (v ?? '').contains('@') ? null : 'E-posta adresinizi girin',
+              decoration: InputDecoration(labelText: tx('E-posta', 'Email')),
+              validator: (v) => (v ?? '').contains('@') ? null : tx('E-posta adresinizi girin', 'Enter your email address'),
             ),
             const SizedBox(height: 14),
             TextFormField(
               controller: _password,
               obscureText: true,
               autofillHints: const [AutofillHints.password],
-              decoration: const InputDecoration(labelText: 'Şifre'),
-              validator: (v) => (v ?? '').isEmpty ? 'Şifrenizi girin' : null,
+              decoration: InputDecoration(labelText: tx('Şifre', 'Password')),
+              validator: (v) => (v ?? '').isEmpty ? tx('Şifrenizi girin', 'Enter your password') : null,
             ),
             const SizedBox(height: 24),
             BusyButton(
-              label: 'Giriş yap',
+              label: tx('Giriş yap', 'Log in'),
               onPressed: () async {
                 if (!_form.currentState!.validate()) return;
                 await context.read<AppState>().login(_email.text.trim(), _password.text);
@@ -106,7 +108,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             TextButton(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ForgotPasswordScreen(email: _email.text.trim()))),
-              child: const Text('Şifremi unuttum'),
+              child: Text(tx('Şifremi unuttum', 'Forgot my password')),
             ),
           ],
         ),
@@ -140,7 +142,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     final canSubmit = _kvkk && _location && (!_minor || _guardian);
     return Scaffold(
-      appBar: AppBar(title: const Text('Hesap oluştur')),
+      appBar: AppBar(title: Text(tx('Hesap oluştur', 'Create account'))),
       body: Form(
         key: _form,
         child: ListView(
@@ -149,27 +151,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
             TextFormField(
               controller: _name,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Adın', helperText: 'Çemberindekiler seni bu adla görür. Takma ad olabilir.'),
-              validator: (v) => (v ?? '').trim().isEmpty ? 'Adını yaz' : null,
+              decoration: InputDecoration(
+                labelText: tx('Adın', 'Your name'),
+                helperText: tx('Çemberindekiler seni bu adla görür. Takma ad olabilir.', 'People in your circle see you by this name. A nickname is fine.'),
+              ),
+              validator: (v) => (v ?? '').trim().isEmpty ? tx('Adını yaz', 'Enter your name') : null,
             ),
             const SizedBox(height: 14),
             TextFormField(
               controller: _email,
               keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(labelText: 'E-posta'),
-              validator: (v) => (v ?? '').contains('@') ? null : 'Geçerli bir e-posta yaz',
+              decoration: InputDecoration(labelText: tx('E-posta', 'Email')),
+              validator: (v) => (v ?? '').contains('@') ? null : tx('Geçerli bir e-posta yaz', 'Enter a valid email'),
             ),
             const SizedBox(height: 14),
             TextFormField(
               controller: _password,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'Şifre', helperText: 'En az 8 karakter'),
-              validator: (v) => (v ?? '').length < 8 ? 'Şifre en az 8 karakter olmalı' : null,
+              decoration: InputDecoration(labelText: tx('Şifre', 'Password'), helperText: tx('En az 8 karakter', 'At least 8 characters')),
+              validator: (v) => (v ?? '').length < 8 ? tx('Şifre en az 8 karakter olmalı', 'Password must be at least 8 characters') : null,
             ),
             const SizedBox(height: 20),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('18 yaşından küçüğüm'),
+              title: Text(tx('18 yaşından küçüğüm', 'I am under 18')),
               value: _minor,
               onChanged: (v) => setState(() => _minor = v),
             ),
@@ -177,52 +182,58 @@ class _RegisterScreenState extends State<RegisterScreen> {
               _Check(
                 value: _guardian,
                 onChanged: (v) => setState(() => _guardian = v),
-                child: const Text('Velim veya vasim bu hesabı açmama ve konumumu ailemle paylaşmama izin veriyor.'),
+                child: Text(tx('Velim veya vasim bu hesabı açmama ve konumumu ailemle paylaşmama izin veriyor.',
+                    'My parent or guardian gives me permission to open this account and to share my location with my family.')),
               ),
             const Divider(height: 28),
             _Check(
               value: _kvkk,
               onChanged: (v) => setState(() => _kvkk = v),
               child: Text.rich(TextSpan(children: [
+                // İngilizcede fiil başta gelir: "I have read the <bağlantı> and the <bağlantı>."
+                if (Dil.ingilizce) const TextSpan(text: 'I have read the '),
                 TextSpan(
-                  text: 'KVKK aydınlatma metnini',
+                  text: tx('KVKK aydınlatma metnini', 'privacy notice'),
                   style: const TextStyle(color: Renk.turkuaz, fontWeight: FontWeight.w700, decoration: TextDecoration.underline),
-                  recognizer: TapGestureRecognizer()..onTap = () => _open('/kvkk'),
+                  recognizer: TapGestureRecognizer()..onTap = () => _open(tx('/kvkk', '/en/privacy-notice')),
                 ),
-                const TextSpan(text: ' ve '),
+                TextSpan(text: tx(' ve ', ' and the ')),
                 TextSpan(
-                  text: 'kullanım koşullarını',
+                  text: tx('kullanım koşullarını', 'terms of use'),
                   style: const TextStyle(color: Renk.turkuaz, fontWeight: FontWeight.w700, decoration: TextDecoration.underline),
-                  recognizer: TapGestureRecognizer()..onTap = () => _open('/kosullar'),
+                  recognizer: TapGestureRecognizer()..onTap = () => _open(tx('/kosullar', '/en/terms')),
                 ),
-                const TextSpan(text: ' okudum.'),
+                TextSpan(text: tx(' okudum.', '.')),
               ])),
             ),
             _Check(
               value: _location,
               onChanged: (v) => setState(() => _location = v),
-              child: const Text(
+              child: Text(tx(
                 'Konumumun, pil durumumun ve tanımlı yerlere varış/ayrılış bilgimin yalnızca katıldığım çemberlerin üyeleriyle paylaşılmasına açık rıza veriyorum. Paylaşımı istediğim an kapatabilirim.',
-              ),
+                'I give my explicit consent for my location, my battery status and my arrivals at and departures from defined places to be shared only with the members of the circles I join. I can turn sharing off at any time.',
+              )),
             ),
             _Check(
               value: _trip,
               onChanged: (v) => setState(() => _trip = v),
-              child: const Text(
+              child: Text(tx(
                 'İsteğe bağlı: Araçla yaptığım yolculukların özetinin (mesafe, süre, en yüksek hız) çemberlerimin üyelerine bildirilmesine açık rıza veriyorum.',
-              ),
+                'Optional: I give my explicit consent for a summary of the trips I make by vehicle (distance, duration, top speed) to be reported to the members of my circles.',
+              )),
             ),
             if (PushService.available)
               _Check(
                 value: _push,
                 onChanged: (v) => setState(() => _push = v),
-                child: const Text(
+                child: Text(tx(
                   'İsteğe bağlı: Bildirimlerin uygulama kapalıyken de gelebilmesi için bildirim metinlerinin Google Firebase ve Apple bildirim hizmetleri üzerinden (yurt dışı) iletilmesine açık rıza veriyorum.',
-                ),
+                  'Optional: So that notifications can also arrive while the app is closed, I give my explicit consent for the notification texts to be transmitted through the Google Firebase and Apple notification services (abroad, outside Türkiye).',
+                )),
               ),
             const SizedBox(height: 20),
             BusyButton(
-              label: 'Hesabı oluştur',
+              label: tx('Hesabı oluştur', 'Create account'),
               onPressed: canSubmit
                   ? () async {
                       if (!_form.currentState!.validate()) return;
@@ -289,28 +300,28 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Widget build(BuildContext context) {
     final api = context.read<AppState>().api;
     return Scaffold(
-      appBar: AppBar(title: const Text('Şifreni yenile')),
+      appBar: AppBar(title: Text(tx('Şifreni yenile', 'Reset your password'))),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'E-posta')),
+          TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: tx('E-posta', 'Email'))),
           const SizedBox(height: 16),
           if (!_sent)
             BusyButton(
-              label: 'Kod gönder',
+              label: tx('Kod gönder', 'Send code'),
               onPressed: () async {
                 await api.post('/auth/password/forgot', {'email': _email.text.trim()});
                 setState(() => _sent = true);
               },
             )
           else ...[
-            const Text('E-postana 6 haneli bir kod gönderdik. Kod 30 dakika geçerli.', style: TextStyle(color: Renk.gri)),
+            Text(tx('E-postana 6 haneli bir kod gönderdik. Kod 30 dakika geçerli.', 'We sent a 6-digit code to your email. The code is valid for 30 minutes.'), style: const TextStyle(color: Renk.gri)),
             const SizedBox(height: 14),
-            TextField(controller: _code, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: 'Kod')),
-            TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'Yeni şifre (en az 8 karakter)')),
+            TextField(controller: _code, keyboardType: TextInputType.number, maxLength: 6, decoration: InputDecoration(labelText: tx('Kod', 'Code'))),
+            TextField(controller: _password, obscureText: true, decoration: InputDecoration(labelText: tx('Yeni şifre (en az 8 karakter)', 'New password (at least 8 characters)'))),
             const SizedBox(height: 20),
             BusyButton(
-              label: 'Şifreyi değiştir',
+              label: tx('Şifreyi değiştir', 'Change password'),
               onPressed: () async {
                 await api.post('/auth/password/reset', {
                   'email': _email.text.trim(),
@@ -318,7 +329,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   'password': _password.text,
                 });
                 if (!context.mounted) return;
-                showInfo(context, 'Şifren değişti. Yeni şifrenle giriş yapabilirsin.');
+                showInfo(context, tx('Şifren değişti. Yeni şifrenle giriş yapabilirsin.', 'Your password has been changed. You can log in with your new password.'));
                 Navigator.of(context).pop();
               },
             ),

@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../l10n/dil.dart';
 import '../../state/app_state.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
@@ -68,7 +69,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     return Scaffold(
-      appBar: AppBar(title: Text(app.selectedCircle?.name ?? 'Sohbet')),
+      appBar: AppBar(title: Text(app.selectedCircle?.name ?? tx('Sohbet', 'Chat'))),
       body: Column(children: [
         Expanded(
           child: ListView.builder(
@@ -93,7 +94,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     if (!mine) Text(m['sender_name'] as String? ?? '', style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.turkuaz, fontSize: 13)),
                     Text(m['body'] as String? ?? '', style: TextStyle(color: mine ? Colors.white : Renk.murekkep, fontSize: 15.5)),
                     if (at != null)
-                      Text(DateFormat.Hm('tr').format(at), style: TextStyle(color: mine ? Colors.white70 : Renk.gri, fontSize: 11)),
+                      Text(DateFormat.Hm(Dil.kod).format(at), style: TextStyle(color: mine ? Colors.white70 : Renk.gri, fontSize: 11)),
                   ]),
                 ),
               );
@@ -105,7 +106,7 @@ class _ChatScreenState extends State<ChatScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 8, 8),
             child: Row(children: [
-              Expanded(child: TextField(controller: _text, minLines: 1, maxLines: 4, decoration: const InputDecoration(hintText: 'Mesaj yaz'))),
+              Expanded(child: TextField(controller: _text, minLines: 1, maxLines: 4, decoration: InputDecoration(hintText: tx('Mesaj yaz', 'Write a message')))),
               IconButton(onPressed: _send, icon: const Icon(Icons.send_rounded, color: Renk.deniz)),
             ]),
           ),
@@ -141,7 +142,7 @@ class _ComingSoon extends StatelessWidget {
             ]),
           ),
         const SizedBox(height: 16),
-        const Text('Bu özellik geliştirme aşamasında.', style: TextStyle(color: Renk.gri)),
+        Text(tx('Bu özellik geliştirme aşamasında.', 'This feature is still in development.'), style: const TextStyle(color: Renk.gri)),
       ]),
     );
   }
@@ -151,14 +152,14 @@ class DrivingScreen extends StatelessWidget {
   const DrivingScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => const _ComingSoon(
-        title: 'Sürüş raporları',
+  Widget build(BuildContext context) => _ComingSoon(
+        title: tx('Sürüş raporları', 'Driving reports'),
         icon: Icons.directions_car_rounded,
         points: [
-          'Her yolculuğun başlangıcı, bitişi, mesafesi ve en yüksek hızı',
-          'Sert fren, ani hızlanma ve hız aşımı olayları',
-          'Sürüş sırasında telefon kullanımı',
-          'Haftalık sürüş puanı',
+          tx('Her yolculuğun başlangıcı, bitişi, mesafesi ve en yüksek hızı', 'Start, end, distance and top speed of every trip'),
+          tx('Sert fren, ani hızlanma ve hız aşımı olayları', 'Hard braking, rapid acceleration and speeding events'),
+          tx('Sürüş sırasında telefon kullanımı', 'Phone use while driving'),
+          tx('Haftalık sürüş puanı', 'Weekly driving score'),
         ],
       );
 }
@@ -167,13 +168,13 @@ class CrashDetectionScreen extends StatelessWidget {
   const CrashDetectionScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => const _ComingSoon(
-        title: 'Kaza algılama',
+  Widget build(BuildContext context) => _ComingSoon(
+        title: tx('Kaza algılama', 'Crash detection'),
         icon: Icons.car_crash_rounded,
         points: [
-          'Araçtayken ani darbe algılanınca telefon seni arar ve sorar',
-          'Yanıt vermezsen çemberine konumunla birlikte acil bildirim gider',
-          'Yanlış alarmı tek dokunuşla iptal edebilirsin',
+          tx('Araçtayken ani darbe algılanınca telefon seni arar ve sorar', "If a sudden impact is detected while you're in a vehicle, your phone checks in with you"),
+          tx('Yanıt vermezsen çemberine konumunla birlikte acil bildirim gider', "If you don't respond, your circle gets an emergency alert with your location"),
+          tx('Yanlış alarmı tek dokunuşla iptal edebilirsin', 'You can cancel a false alarm with one tap'),
         ],
       );
 }
@@ -182,14 +183,14 @@ class PremiumScreen extends StatelessWidget {
   const PremiumScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => const _ComingSoon(
+  Widget build(BuildContext context) => _ComingSoon(
         title: 'Ailem Nerede? Premium',
         icon: Icons.workspace_premium_rounded,
         points: [
-          'Tek abonelik tüm çemberi kapsar',
-          '30 yerine 90 günlük konum geçmişi',
-          'Sınırsız yer tanımı',
-          'Sürüş raporları ve kaza algılama',
+          tx('Tek abonelik tüm çemberi kapsar', 'One subscription covers the whole circle'),
+          tx('30 yerine 90 günlük konum geçmişi', '90 days of location history instead of 30'),
+          tx('Sınırsız yer tanımı', 'Unlimited places'),
+          tx('Sürüş raporları ve kaza algılama', 'Driving reports and crash detection'),
         ],
       );
 }

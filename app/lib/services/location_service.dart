@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../config.dart';
+import '../l10n/dil.dart';
 import 'uploader.dart';
 
 /// Konum paylaşımının izin durumu
@@ -101,8 +102,11 @@ class LocationService {
     await FlutterForegroundTask.startService(
       serviceId: 4242,
       serviceTypes: [ForegroundServiceTypes.location],
-      notificationTitle: 'Konumun çemberinle paylaşılıyor',
-      notificationText: 'Ailem Nerede? açık. Paylaşımı uygulamadaki Ben sekmesinden durdurabilirsin.',
+      notificationTitle: tx('Konumun çemberinle paylaşılıyor', 'Sharing your location with your circle'),
+      notificationText: tx(
+        'Ailem Nerede? açık. Paylaşımı uygulamadaki Ben sekmesinden durdurabilirsin.',
+        'Ailem Nerede? is on. You can stop sharing from the Me tab in the app.',
+      ),
       notificationInitialRoute: '/',
       notificationIcon: const NotificationIcon(
         metaDataName: 'net.balkay.ailemnerede.NOTIFICATION_ICON',
@@ -176,8 +180,8 @@ class LocationService {
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'konum_paylasimi',
-        channelName: 'Konum paylaşımı',
-        channelDescription: 'Konumun çemberinle paylaşılırken görünür.',
+        channelName: tx('Konum paylaşımı', 'Location sharing'),
+        channelDescription: tx('Konumun çemberinle paylaşılırken görünür.', 'Shown while your location is being shared with your circle.'),
         channelImportance: NotificationChannelImportance.LOW,
         priority: NotificationPriority.LOW,
         onlyAlertOnce: true,
@@ -207,6 +211,9 @@ class LocationTaskHandler extends TaskHandler {
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
+    // Ayrı isolate: dil seçimi ana isolate ile paylaşılmaz, ilk iş olarak yüklenir
+    // (sunucuya giden Accept-Language ve üretilen metinler buna bağlı)
+    await Dil.yukle();
     LocationUploader.onSessionLost = () => FlutterForegroundTask.stopService();
     _sub = Geolocator.getPositionStream(
       locationSettings: AndroidSettings(

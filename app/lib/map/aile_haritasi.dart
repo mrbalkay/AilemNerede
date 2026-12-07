@@ -126,7 +126,7 @@ class HaritaAtfi extends StatelessWidget {
           margin: const EdgeInsets.all(4),
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
           decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(4)),
-          child: const Text('© ${AppConfig.mapAttribution}', style: TextStyle(fontSize: 10.5, color: Renk.gri)),
+          child: Text('© ${AppConfig.mapAttributionText}', style: const TextStyle(fontSize: 10.5, color: Renk.gri)),
         ),
       );
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../api/models.dart';
+import '../l10n/dil.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -54,26 +55,26 @@ class _FeedTabState extends State<FeedTab> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _load());
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Akış')),
+      appBar: AppBar(title: Text(tx('Akış', 'Activity'))),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : _events.isEmpty
-                ? ListView(padding: const EdgeInsets.all(32), children: const [
-                    SizedBox(height: 40),
-                    Icon(Icons.notifications_none_rounded, size: 64, color: Renk.turkuaz),
-                    SizedBox(height: 12),
-                    Text('Henüz bir şey olmadı', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.deniz)),
-                    SizedBox(height: 6),
-                    Text('Yer ekleyince varış ve ayrılışlar burada görünür.', textAlign: TextAlign.center, style: TextStyle(color: Renk.gri)),
+                ? ListView(padding: const EdgeInsets.all(32), children: [
+                    const SizedBox(height: 40),
+                    const Icon(Icons.notifications_none_rounded, size: 64, color: Renk.turkuaz),
+                    const SizedBox(height: 12),
+                    Text(tx('Henüz bir şey olmadı', 'Nothing has happened yet'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.deniz)),
+                    const SizedBox(height: 6),
+                    Text(tx('Yer ekleyince varış ve ayrılışlar burada görünür.', 'Once you add a place, arrivals and departures show up here.'), textAlign: TextAlign.center, style: const TextStyle(color: Renk.gri)),
                   ])
                 : ListView.separated(
                     itemCount: _events.length + (_hasMore ? 1 : 0),
                     separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
                     itemBuilder: (context, i) {
                       if (i == _events.length) {
-                        return TextButton(onPressed: () => _load(more: true), child: const Text('Daha eski olaylar'));
+                        return TextButton(onPressed: () => _load(more: true), child: Text(tx('Daha eski olaylar', 'Older events')));
                       }
                       final e = _events[i];
                       final sos = e.type == 'sos' || e.type == 'crash_detected';
@@ -94,8 +95,8 @@ class _FeedTabState extends State<FeedTab> {
   String _when(DateTime? t) {
     if (t == null) return '';
     final now = DateTime.now();
-    if (DateUtils.isSameDay(t, now)) return 'Bugün ${DateFormat.Hm('tr').format(t)} · ${timeAgo(t)}';
-    if (DateUtils.isSameDay(t, now.subtract(const Duration(days: 1)))) return 'Dün ${DateFormat.Hm('tr').format(t)}';
-    return DateFormat('d MMMM EEEE HH:mm', 'tr').format(t);
+    if (DateUtils.isSameDay(t, now)) return '${tx('Bugün', 'Today')} ${DateFormat.Hm(Dil.kod).format(t)} · ${timeAgo(t)}';
+    if (DateUtils.isSameDay(t, now.subtract(const Duration(days: 1)))) return '${tx('Dün', 'Yesterday')} ${DateFormat.Hm(Dil.kod).format(t)}';
+    return DateFormat(tx('d MMMM EEEE HH:mm', 'EEEE, MMMM d, HH:mm'), Dil.kod).format(t);
   }
 }

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'app.dart';
+import 'l10n/dil.dart';
 import 'services/notifications.dart';
 import 'services/push.dart';
 import 'state/app_state.dart';
@@ -12,7 +13,9 @@ import 'state/app_state.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (!kIsWeb) FlutterForegroundTask.initCommunicationPort();
+  await Dil.yukle();
   await initializeDateFormatting('tr');
+  await initializeDateFormatting('en');
   await LocalNotifications.init();
   await PushService.initFirebase();
 

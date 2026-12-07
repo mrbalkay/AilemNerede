@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../api/api.dart';
 import '../config.dart';
+import '../l10n/dil.dart';
 import '../state/session_store.dart';
 import 'location_service.dart';
 import 'notifications.dart';
@@ -27,6 +28,8 @@ FirebaseOptions? _options() {
 Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
   final opts = _options();
   if (opts == null) return;
+  // Ayrı isolate: dil seçimi burada yeniden yüklenir (sunucuya giden Accept-Language için)
+  await Dil.yukle();
   await Firebase.initializeApp(options: opts);
   if (message.data['type'] == 'location_request') {
     await LocationService.sendNow();

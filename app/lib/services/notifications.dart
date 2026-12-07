@@ -3,34 +3,46 @@ import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../l10n/dil.dart';
+
 /// Uygulama içi (yerel) bildirimler. Push gelmediğinde veya uygulama açıkken kullanılır.
 class LocalNotifications {
   static final _plugin = FlutterLocalNotificationsPlugin();
   static bool _ready = false;
 
-  static const alerts = AndroidNotificationChannel(
+  /// Kanalların oluşturulduğu dil; dil değişince adlar yenilenir
+  static String? _kanalDili;
+
+  static AndroidNotificationChannel get alerts => AndroidNotificationChannel(
     'alerts',
-    'Yer ve pil bildirimleri',
-    description: 'Okula vardı, evden çıktı, düşük pil gibi çember bildirimleri.',
+    tx('Yer ve pil bildirimleri', 'Place and battery alerts'),
+    description: tx(
+      'Okula vardı, evden çıktı, düşük pil gibi çember bildirimleri.',
+      'Circle alerts such as arrived at school, left home or low battery.',
+    ),
     importance: Importance.high,
   );
 
-  static const sos = AndroidNotificationChannel(
+  static AndroidNotificationChannel get sos => AndroidNotificationChannel(
     'sos',
-    'SOS uyarıları',
-    description: 'Çemberinden biri yardım istediğinde.',
+    tx('SOS uyarıları', 'SOS alerts'),
+    description: tx('Çemberinden biri yardım istediğinde.', 'When someone in your circle asks for help.'),
     importance: Importance.max,
   );
 
-  static const chat = AndroidNotificationChannel(
+  static AndroidNotificationChannel get chat => AndroidNotificationChannel(
     'chat',
-    'Sohbet',
-    description: 'Çember sohbet mesajları.',
+    tx('Sohbet', 'Chat'),
+    description: tx('Çember sohbet mesajları.', 'Circle chat messages.'),
     importance: Importance.defaultImportance,
   );
 
   static Future<void> init() async {
-    if (_ready || kIsWeb) return;
+    if (kIsWeb) return;
+    if (_ready) {
+      await _kanallariKur();
+      return;
+    }
     await _plugin.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('@drawable/ic_notification'),
@@ -41,11 +53,18 @@ class LocalNotifications {
         ),
       ),
     );
+    await _kanallariKur();
+    _ready = true;
+  }
+
+  /// Kanalları geçerli dilde oluşturur; var olan kanalın adı ve açıklaması güncellenir.
+  static Future<void> _kanallariKur() async {
+    if (_kanalDili == Dil.kod) return;
     final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     for (final c in [alerts, sos, chat]) {
       await android?.createNotificationChannel(c);
     }
-    _ready = true;
+    _kanalDili = Dil.kod;
   }
 
   static Future<void> show({required int id, required String title, required String body, String channel = 'alerts'}) async {
