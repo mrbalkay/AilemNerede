@@ -53,7 +53,17 @@ final class Push
         }
         $in = implode(',', array_fill(0, count($userIds), '?'));
         $out = [];
-        foreach (Db::all("SELECT id, lang FROM users WHERE id IN ($in) ORDER BY id", $userIds) as $r) {
+        try {
+            $rows = Db::all("SELECT id, lang FROM users WHERE id IN ($in) ORDER BY id", $userIds);
+        } catch (\PDOException $e) {
+            // Migration eksik (lang sütunu yok): herkes Türkçe sayılır, bildirim yine gider
+            if (!Accounts::sutunYok($e)) {
+                throw $e;
+            }
+            Accounts::migrationUyarisi();
+            $rows = Db::all("SELECT id, NULL AS lang FROM users WHERE id IN ($in) ORDER BY id", $userIds);
+        }
+        foreach ($rows as $r) {
             $out[Dil::gecerli($r['lang'])][] = (int) $r['id'];
         }
         ksort($out);

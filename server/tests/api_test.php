@@ -454,5 +454,43 @@ check('Silinen hesapla giriş yapılamaz', $s === 401, $r);
 [$s, $r] = call('DELETE', '/me', ['password' => 'yeni-sifre-12'], $B);
 check('Son üye silinince çember de silinir', $s === 204, $r);
 
+// Dosyalar yüklenip migration henüz çalıştırılmadıysa (users.lang yok) hesap işlemleri kilitlenmemeli:
+// dil kaydedilemez ama giriş, kayıt, oturumlu istekler ve şifre sıfırlama çalışır.
+$dbHost = getenv('AN_DB_HOST');
+if ($dbHost !== false && $dbHost !== '') {
+    echo "Migration eksikken (users.lang yok)\n";
+    $pdo = new PDO(
+        sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $dbHost, getenv('AN_DB_PORT') ?: '3306', getenv('AN_DB_NAME')),
+        (string) getenv('AN_DB_USER'),
+        (string) getenv('AN_DB_PASS'),
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+    );
+    $pdo->exec('ALTER TABLE users DROP COLUMN lang');
+    try {
+        $mEmail = 'migrasyon-' . bin2hex(random_bytes(4)) . '@example.com';
+        $kayit = ['name' => 'Eksik', 'email' => $mEmail, 'password' => 'eksik-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true]];
+        [$s, $r] = call('POST', '/auth/register', $kayit, null, 'en');
+        check('lang sütunu yokken kayıt 201', $s === 201 && isset($r['token']), $r);
+        [$s, $r] = call('POST', '/auth/login', ['email' => $mEmail, 'password' => 'eksik-sifre-1'], null, 'en');
+        check('lang sütunu yokken giriş 200', $s === 200 && isset($r['token']), $r);
+        $M = $r['token'] ?? '';
+        [$s, $r] = call('GET', '/me', null, $M, 'en');
+        check('lang sütunu yokken dil başlıklı /me 200', $s === 200, $r);
+        [$s, $r] = call('POST', '/circles', ['name' => 'Eksik çember'], $M, 'en');
+        check('lang sütunu yokken çember kurulur', $s === 201, $r);
+        $mCid = $r['circle']['id'] ?? 0;
+        [$s, $r] = call('PUT', "/circles/$mCid/sharing", ['enabled' => false], $M, 'en');
+        check('lang sütunu yokken bildirimli olay (paylaşım kapatma) 200', $s === 200, $r);
+        [$s, $r] = call('POST', '/auth/password/forgot', ['email' => $mEmail], null, 'en');
+        check('lang sütunu yokken şifre sıfırlama 200', $s === 200, $r);
+        [$s, $r] = call('DELETE', '/me', ['password' => 'eksik-sifre-1'], $M, 'en');
+        check('lang sütunu yokken hesap silme 204', $s === 204, $r);
+    } finally {
+        $pdo->exec("ALTER TABLE users ADD COLUMN lang CHAR(2) NOT NULL DEFAULT 'tr'");
+    }
+    [$s, $r] = call('POST', '/auth/login', ['email' => 'yok@example.com', 'password' => 'x-sifre-123'], null, 'en');
+    check('Sütun geri gelince API çalışmaya devam eder', $s === 401, $r);
+}
+
 echo "\n$passed başarılı, $failures başarısız\n";
 exit($failures === 0 ? 0 : 1);

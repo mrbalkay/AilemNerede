@@ -53,8 +53,9 @@ final class AuthController
                 'name' => $name,
                 'avatar_color' => self::COLORS[random_int(0, count(self::COLORS) - 1)],
                 'age_group' => $ageGroup,
-                'lang' => Dil::kod(),
             ]);
+            // Ayrı yazılır: migration eksikse (sütun yok) kayıt yine de tamamlanır
+            Accounts::setLang($userId, Dil::kod());
             foreach (['kvkk_notice', 'location', 'guardian', 'push_abroad', 'trip_summary'] as $type) {
                 if (array_key_exists($type, $consents)) {
                     Db::insert('consents', [
@@ -93,8 +94,9 @@ final class AuthController
         }
         // Giriş yapılan uygulamanın dili: bildirimler ve e-postalar bu dilde gider
         if (($user['lang'] ?? null) !== Dil::kod()) {
-            Db::run('UPDATE users SET lang = ? WHERE id = ?', [Dil::kod(), $user['id']]);
-            $user['lang'] = Dil::kod();
+            if (Accounts::setLang((int) $user['id'], Dil::kod())) {
+                $user['lang'] = Dil::kod();
+            }
         }
         $deviceId = self::upsertDevice((int) $user['id'], is_array($b['device'] ?? null) ? $b['device'] : null);
         $token = Auth::issue((int) $user['id'], $deviceId);
@@ -118,7 +120,8 @@ final class AuthController
         $email = V::email($req->body);
         RateLimiter::hit('forgot:' . $req->ip, 10, 3600);
         RateLimiter::hit('forgot:' . $email, 3, 3600);
-        $user = Db::one('SELECT id, name, lang FROM users WHERE email = ?', [$email]);
+        // SELECT *: lang sütunu henüz yoksa (migration eksik) sorgu yine çalışır, dil Türkçe sayılır
+        $user = Db::one('SELECT * FROM users WHERE email = ?', [$email]);
         if ($user !== null) {
             $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
             Db::run('UPDATE password_resets SET used_at = UTC_TIMESTAMP() WHERE user_id = ? AND used_at IS NULL', [$user['id']]);
@@ -128,7 +131,7 @@ final class AuthController
                 'expires_at' => gmdate('Y-m-d H:i:s', time() + 1800),
             ]);
             // E-posta, isteği yapan cihazın değil hesabın kayıtlı dilinde gider
-            $lang = Dil::gecerli($user['lang']);
+            $lang = Dil::gecerli($user['lang'] ?? null);
             Mailer::send(
                 $email,
                 Dil::t('Ailem Nerede? şifre sıfırlama kodunuz', 'Your Ailem Nerede? password reset code', $lang),
