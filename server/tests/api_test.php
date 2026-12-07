@@ -454,6 +454,17 @@ check('Silinen hesapla giriş yapılamaz', $s === 401, $r);
 [$s, $r] = call('DELETE', '/me', ['password' => 'yeni-sifre-12'], $B);
 check('Son üye silinince çember de silinir', $s === 204, $r);
 
+echo "Mağazadaki son sürüm (Güncelle barı)\n";
+[$s, $r] = call('GET', '/app/version?platform=ios');
+check('iOS sürüm sorgusu oturumsuz 200', $s === 200 && array_key_exists('latest', $r) && array_key_exists('url', $r), $r);
+if (getenv('AN_IOS_LATEST')) {
+    check('iOS sürümü config/ortamdan gelir', ($r['latest'] ?? null) === getenv('AN_IOS_LATEST'), $r);
+}
+[$s, $r] = call('GET', '/app/version?platform=android');
+check('Android sürüm sorgusu Play adresini verir', $s === 200 && str_starts_with((string) ($r['url'] ?? ''), 'https://play.google.com/store/apps/details?id='), $r);
+[$s, $r] = call('GET', '/app/version?platform=windows', null, null, 'en');
+check('Geçersiz platform 400 (İngilizce mesaj)', $s === 400 && str_contains((string) ($r['error']['message'] ?? ''), 'invalid'), $r);
+
 // Dosyalar yüklenip migration henüz çalıştırılmadıysa (users.lang yok) hesap işlemleri kilitlenmemeli:
 // dil kaydedilemez ama giriş, kayıt, oturumlu istekler ve şifre sıfırlama çalışır.
 $dbHost = getenv('AN_DB_HOST');

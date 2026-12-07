@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/api.dart';
 import '../api/models.dart';
 import '../config.dart';
+import '../services/guncelleme.dart';
 import '../services/location_service.dart';
 import '../services/notifications.dart';
 import '../services/push.dart';
@@ -40,6 +41,13 @@ class AppState extends ChangeNotifier {
   bool permissionIntroDone = false;
   String? pendingJoinCode;
 
+  /// Mağazadaki yeni sürüm ("Güncelle" barı); null: güncel ya da bilinmiyor
+  GuncellemeBilgisi? guncelleme;
+
+  /// Kullanıcı barı bu oturumda kapattı; uygulama yeniden açılınca bar yine çıkar
+  bool guncellemeGizli = false;
+  DateTime? _guncellemeDenetlendi;
+
   /// Oturum sunucu tarafından kapatıldıysa nedeni (ör. hesap askıya alındı); karşılama ekranında görünür.
   String? signOutMessage;
 
@@ -54,9 +62,33 @@ class AppState extends ChangeNotifier {
   bool get sharingAnywhere => circles.any((c) => c.sharingEnabled);
   bool feature(String key) => features[key] ?? false;
 
+  // ---------------- Güncelleme ----------------
+
+  /// Açılışta ve öne her gelişte (en çok saatte bir) mağazadaki sürümü sorar. Web hep günceldir.
+  Future<void> guncellemeDenetle({bool zorla = false}) async {
+    if (kIsWeb) return;
+    final simdi = DateTime.now();
+    final son = _guncellemeDenetlendi;
+    if (!zorla && son != null && simdi.difference(son) < const Duration(hours: 1)) return;
+    _guncellemeDenetlendi = simdi;
+    final g = await Guncelleme.denetle(api, platform: SessionStore.platform, kurulu: AppConfig.appVersion);
+    if (g?.surum != guncelleme?.surum) {
+      guncelleme = g;
+      guncellemeGizli = false;
+      notifyListeners();
+    }
+  }
+
+  void guncellemeyiGizle() {
+    guncellemeGizli = true;
+    notifyListeners();
+  }
+
   // ---------------- Oturum ----------------
 
   Future<void> bootstrap() async {
+    // Her açılışta: oturumdan bağımsız, giriş ekranında da bar çıkar
+    unawaited(guncellemeDenetle(zorla: true));
     permissionIntroDone = await _prefs.getBool('an_perm_intro_done') ?? false;
     _readJoinCodeFromUrl();
     if (await SessionStore.token() == null) {
@@ -333,6 +365,7 @@ class AppState extends ChangeNotifier {
   void setForeground(bool fg) {
     _foreground = fg;
     if (fg) {
+      unawaited(guncellemeDenetle());
       _startPolling();
       refreshDetail();
       if (sharingAnywhere && permissionIntroDone && !_cikisSuruyor) {
