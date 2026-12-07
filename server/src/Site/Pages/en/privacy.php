@@ -1,0 +1,72 @@
+<?php
+declare(strict_types=1);
+
+// /en/privacy — /gizlilik sayfasının İngilizce çevirisi. Türkçe metin değişince burası da güncellenir.
+// Yalnızca ön denetleyiciden (Site\Router) çağrılır; doğrudan istekte çıktı vermez.
+defined('AN_SAYFA') || exit;
+
+use AilemNerede\Controllers\AuthController;
+use AilemNerede\Core\Config;
+use AilemNerede\Site\Layout;
+
+$days = (int) Config::get('retention.history_days', 30);
+Layout::head('Privacy policy', 'What data Ailem Nerede? collects, why, and how it is protected.');
+?>
+<article class="kap belge">
+  <h1>Privacy policy</h1>
+  <p class="tarih">Version <?= AuthController::CONSENT_VERSION ?></p>
+  <p class="ceviri-notu">This is an English translation provided for convenience. In case of any discrepancy, the <a href="<?= Layout::e(Layout::switchUrl()) ?>" lang="tr" hreflang="tr">Turkish version</a> prevails.</p>
+
+  <p>Ailem Nerede? is an app made for family members to share their location with each other mutually and knowingly. This policy explains in plain language how we use your data. The legal details are in the <a href="/en/privacy-notice">privacy notice (KVKK)</a>.</p>
+
+  <h2>In short</h2>
+  <ul>
+    <li>Your location is seen only by the members of the circles you have joined.</li>
+    <li>While you are sharing your location you can always see that you are, and you can stop with a single tap.</li>
+    <li>The app cannot be used to secretly track someone else's phone. Each member installs the app themselves and chooses to join themselves.</li>
+    <li>Your data is kept on our server in Türkiye. Location history is deleted automatically after <?= $days ?> days.</li>
+    <li>We do not show ads and we do not sell your data.</li>
+  </ul>
+  <p class="konum-sozu">Your location and location history are only for you and the people in your circles. Our admin panel has no location view; our team does not look at your location, does not process your location data, does not sell it and does not use it for advertising. Your location history is deleted automatically after <?= $days ?> days.</p>
+
+  <h2>Background location</h2>
+  <p>So that the "Arrived at school" and "Left home" notifications and the live map can work, the app collects your location and sends it to your circle even when it is closed or not in use. While it does so:</p>
+  <ul>
+    <li>On Android, the notification "Sharing your location with your circle" is always visible in the notification area.</li>
+    <li>On iPhone, if the location permission is "While Using the App", the location indicator is shown at the top of the screen. With the "Always" permission this indicator is not shown; you can see the app's location permission and that it has recently used your location under Location Services in iPhone Settings.</li>
+    <li>The app's main screen shows which circles you are sharing with.</li>
+  </ul>
+  <p>If you turn location sharing off in the app or withdraw the location permission in your phone's settings, your location is not collected. When you turn sharing off, circle members see that you have done so, but cannot see your last location.</p>
+
+  <h2>SOS</h2>
+  <p>When you press the SOS button, your location at that moment is sent to all your circles as an emergency alert, even if your sharing is turned off. This is an exception because you start it yourself.</p>
+
+  <h2>Children</h2>
+  <p>Registration of users under the age of 18 requires the approval of a parent or guardian. The child also always sees that they are sharing, and when the child turns sharing off the family is notified. Using the app without the child's knowledge is contrary to this policy and to the terms of use.</p>
+
+  <h2>Notifications</h2>
+  <p>Google Firebase Cloud Messaging and the Apple Push Notification service are used to send notifications to the phone. Only the notification text and the device's notification token are passed to these services; your location history is not. Your consent is requested separately for this transfer and you can withdraw it.</p>
+
+  <h2>Website visit statistics</h2>
+  <p>We count how many people visit this website and which pages are read, without identifying you:</p>
+  <ul>
+    <li>We do not use cookies; that is why we do not show a cookie consent banner either.</li>
+    <li>We do not store the IP address. To tell apart visits made on the same day, we compute an irreversible hash from the IP address and browser information using a key that changes every day. The key is deleted when the day ends; after that the hash cannot be linked to any person or address.</li>
+    <li>All we record is: the day and time of the visit, the page opened, the domain name of the site you came from, device type, browser and operating system name, and whether the visit came from a search engine bot.</li>
+    <li>If your browser sends "Do Not Track" or "Global Privacy Control", your visit is not recorded at all.</li>
+    <li>These records are kept for 400 days and then deleted automatically.</li>
+  </ul>
+
+  <h2>Manage your data</h2>
+  <ul>
+    <li><strong>Download:</strong> Me &gt; Privacy &gt; Download my data</li>
+    <li><strong>Delete:</strong> Me &gt; Privacy &gt; Delete my account. Your account and all your data are permanently deleted. Details: <a href="/en/delete-account">delete account</a>.</li>
+  </ul>
+
+  <h2>Security</h2>
+  <p>All connections are encrypted with HTTPS. Passwords are stored as one-way hashes. Session tokens are kept on the server only as hashes and become invalid when you log out.</p>
+
+  <h2>Contact</h2>
+  <p><?= Layout::legal('controller_name') ?>, <a href="mailto:<?= Layout::legal('contact_email') ?>"><?= Layout::legal('contact_email') ?></a></p>
+</article>
+<?php Layout::foot();

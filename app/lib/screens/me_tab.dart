@@ -177,6 +177,7 @@ class _MeTabState extends State<MeTab> {
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => _dilSec(context),
         ),
+        ListTile(leading: const Icon(Icons.help_outline_rounded), title: Text(tx('Yardım ve destek', 'Help and support')), onTap: () => _open(tx('/destek', '/en/support'))),
         _Section(tx('Gizlilik', 'Privacy')),
         ListTile(leading: const Icon(Icons.privacy_tip_outlined), title: Text(tx('Gizlilik politikası', 'Privacy policy')), onTap: () => _open(tx('/gizlilik', '/en/privacy'))),
         ListTile(leading: const Icon(Icons.gavel_rounded), title: Text(tx('KVKK aydınlatma metni', 'Privacy notice')), onTap: () => _open(tx('/kvkk', '/en/privacy-notice'))),
