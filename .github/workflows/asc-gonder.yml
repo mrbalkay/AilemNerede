@@ -1,11 +1,8 @@
 name: App Store incelemesine gönder
 
-# Yalnızca bu dosya ya da betik değiştiğinde (bilinçli gönderim) çalışır.
+# Yalnızca elle çalışır: Actions > App Store incelemesine gönder > Run workflow
 on:
   workflow_dispatch:
-  push:
-    branches: [main, 'claude/**']
-    paths: ['.github/scripts/asc_gonder.py', '.github/workflows/asc-gonder.yml']
 
 concurrency: { group: magaza, cancel-in-progress: false }
 

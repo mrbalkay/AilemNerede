@@ -30,7 +30,8 @@ App Store'da mağaza adı benzersiz olmalı, en çok 30 karakter. Telefondaki ad
 - Ekran görüntüleri: `app/magaza/screenshots/<dil>/1.png` … `5.png`, 6,9 inç (1320×2868). App Store aramasında ilk üçü görünür.
 - **Header and Search Results** (iOS 27 ve sonrası, isteğe bağlı): `app/magaza/creative/<dil>/header.png` (3840×1646, 21:9) ve `search.png` (3840×2560, 3:2). İş akışı bunları yüklemez: App Store Connect > sürüm sayfası > Product Page Information > **Header and Search Results** sekmesinde Header ve Search Results alanlarına her dil için sürükleyip bırakın. Yeniden üretmek için `app/magaza/creative/olustur.js`.
 - İnceleme notları ve demo kullanıcı adı: `app/magaza/metadata/review_information/`. Demo şifresi depoda tutulmaz (depo herkese açık): ya App Store Connect'te elle girilir ya da `DEMO_REVIEW_PASSWORD` secret'ı tanımlanır.
-- İş akışının dolduramadıkları (App Store Connect'te elle): yaş derecelendirmesi (aşağıda), App Privacy etiketleri (App Store bölümündeki tablo), inceleme iletişim bilgisi (ad, telefon, e-posta), derleme seçimi, fiyat ve ülkeler.
+- "App Store Connect hazırlığı" iş akışı (`.github/scripts/asc_hazirla.py`) API anahtarıyla en yeni build'i seçer, yaş derecelendirmesini, ücretsiz fiyatı, tüm ülkeleri, içerik haklarını ve inceleme bilgisini (REVIEW_* ve DEMO_REVIEW_PASSWORD secret'larıyla) yazar. "App Store incelemesine gönder" iş akışı (`.github/scripts/asc_gonder.py`, yalnızca elle) gönderimi yapar.
+- Apple'ın API'ye kapalı tuttukları (App Store Connect'te bir kez elle): App Privacy etiketleri (aşağıdaki tablo, sonra Publish), App Information'daki uyum formları (yapay zekâ içeriği, güvenlik), Header / Search Results görselleri.
 
 ### Yaş derecelendirmesi (Age Rating)
 

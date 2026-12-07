@@ -5,10 +5,6 @@ name: App Store Connect hazırlığı
 
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows: ['Uygulama (Android, iOS, Web)']
-    types: [completed]
-    branches: [main]
   push:
     branches: [main, 'claude/**']
     paths: ['.github/scripts/asc_hazirla.py', 'app/magaza/app_privacy.json', '.github/workflows/asc-hazirla.yml', 'app/magaza/metadata/review_information/**']
