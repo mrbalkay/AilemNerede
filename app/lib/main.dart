@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,7 @@ import 'app.dart';
 import 'l10n/dil.dart';
 import 'services/notifications.dart';
 import 'services/push.dart';
+import 'services/yasam_dongusu.dart';
 import 'state/app_state.dart';
 
 Future<void> main() async {
@@ -19,7 +21,32 @@ Future<void> main() async {
   await LocalNotifications.init();
   await PushService.initFirebase();
 
-  final state = AppState();
+  final state = AppState()..yasamDongusunuIzle();
   runApp(ChangeNotifierProvider.value(value: state, child: const AilemNeredeApp()));
+  await state.bootstrap();
+}
+
+/// iOS başsız motor kanalı (AppDelegate): arayüz motoru gelince bu motor kapatılmadan önce
+/// "arkaPlanKapat" çağrılır; konum akışı ve zamanlayıcılar durdurulur.
+const arkaPlanKanali = MethodChannel('ailemnerede/arkaplan');
+
+/// iOS konum olayıyla (önemli konum değişikliği) uygulamayı arka planda yeniden başlattığında
+/// sahne bağlanmazsa AppDelegate bu giriş noktasını başsız bir motorda çalıştırır.
+/// Arayüz yok (runApp yok): izin sorulmaz, pencere açılmaz; yalnızca oturum açılır, konum paylaşımı
+/// ve (push yoksa) seyrek olay yoklaması sürer.
+@pragma('vm:entry-point')
+Future<void> arkaPlanMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  YasamDongusu.arkaPlanMotoru = true;
+  await Dil.yukle();
+  await LocalNotifications.init();
+  await PushService.initFirebase();
+
+  final state = AppState(arkaPlan: true);
+  arkaPlanKanali.setMethodCallHandler((call) async {
+    // Sürmekte olan istekler motorla birlikte biter; durum nesnesi bu yüzden dispose edilmez
+    if (call.method == 'arkaPlanKapat') await state.arkaPlanKapat();
+    return null;
+  });
   await state.bootstrap();
 }

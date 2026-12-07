@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api.dart';
 import '../api/models.dart';
 import '../config.dart';
+import '../l10n/dil.dart';
 import '../services/guncelleme.dart';
 import '../services/location_service.dart';
 import '../services/notifications.dart';
@@ -16,14 +18,28 @@ import 'session_store.dart';
 /// Oturum korunur; "Tekrar dene" ile [AppState.bootstrap] yeniden çağrılır.
 enum AppStatus { loading, signedOut, needsCircle, ready, offline }
 
+/// Yoklamada gelen olay ve (varış/ayrılışta) yerin kimliği. [telafi]: olay, çember bir süre
+/// yoklanmadığı aralıkta oluştu (soğuk açılış, uzun arka plan, askıya alınma): kaçırılan olay.
+typedef _Olay = ({FeedEvent olay, int? yerId, bool telafi});
+
+/// Bir çemberin yoklama sonucu: yeni olaylar ve (bütün sayfalar alındıysa) yoklamanın başladığı an
+typedef _CemberTuru = ({int cid, List<_Olay> olaylar, DateTime? yoklandi});
+
 /// Uygulamanın tek durum kaynağı: oturum, çemberler, seçili çember, yerler, akış yoklaması.
 class AppState extends ChangeNotifier {
-  AppState() {
+  /// [arkaPlan]: iOS'un konum olayıyla arka planda başlattığı başsız motorda (arkaPlanMain) çalışır.
+  /// Ekran yoktur: hiçbir izin sorulmaz, ön plan yoklaması yapılmaz, güncelleme denetlenmez;
+  /// yalnızca konum paylaşımı ve (push yoksa) seyrek olay yoklaması sürer.
+  AppState({this.arkaPlan = false}) : _foreground = !arkaPlan {
     api.onUnauthorized = (e) {
       signOutMessage = e.isSuspended ? e.message : null;
       _signOutLocal();
     };
+    // Push çalışır/çalışmaz olunca arka plan yoklaması yeniden değerlendirilir
+    PushService.degisti.addListener(_pushDegisti);
   }
+
+  final bool arkaPlan;
 
   final Api api = Api();
   final _prefs = SharedPreferencesAsync();
@@ -58,8 +74,39 @@ class AppState extends ChangeNotifier {
   String? signOutMessage;
 
   Timer? _poll;
-  int _lastEventId = 0;
-  bool _foreground = true;
+  bool _foreground;
+
+  /// Arayüz uygulamasında ön/arka plan geçişleri ([yasamDongusunuIzle])
+  AppLifecycleListener? _yasamDongusu;
+
+  /// Uygulama açılıştan beri en az bir kez etkin (resumed) oldu
+  bool _hicEtkinOldu = false;
+
+  /// Başsız motor kapanıyor ([arkaPlanKapat]): hiçbir iş başlatılmaz
+  bool _kapandi = false;
+
+  /// Başsız motorda açılış sunucuya ulaşamadı: Bağlantı yok ekranı olmadığından kendisi yeniden dener
+  Timer? _arkaPlanYenidenDeneme;
+  static const arkaPlanYenidenDenemeAraligi = Duration(seconds: 60);
+
+  /// Çember başına görülen en son olay kimliği. Kayıt yoksa (ya da null) kimlik bilinmiyor:
+  /// ilk başarılı yoklama yalnızca en yeni kimliği alır, geçmişi bildirim olarak yeniden göstermez.
+  final Map<int, int> _sonOlay = {};
+
+  /// Çember başına son başarılı olay yoklamasının (ya da başlangıç kimliğinin sunucudan alındığı)
+  /// an. Yoksa (soğuk açılışta kayıtlı kimlikten devam) ya da [telafiEsigi]'nden eskiyse,
+  /// aradaki olaylar "kaçırılan" ([_Olay.telafi]) sayılır.
+  final Map<int, DateTime> _sonYoklama = {};
+
+  /// Yoklama turu sürüyor: yavaş ağda (20 sn zaman aşımı > 15 sn aralık) turlar üst üste binmez
+  bool _turSuruyor = false;
+
+  /// Tur sürerken öne gelindi: tur bitince tam bir tur daha yapılır
+  bool _turBekliyor = false;
+  int _turSayaci = 0;
+
+  /// Bağlantı yok ekranından yeniden açılış sürüyor (düğme ve otomatik deneme üst üste binmez)
+  Future<void>? _yenidenAcilis;
 
   /// Çıkış sürerken (durum henüz signedOut olmadan) konum paylaşımı yeniden başlatılmasın
   bool _cikisSuruyor = false;
@@ -94,12 +141,30 @@ class AppState extends ChangeNotifier {
 
   Future<void> bootstrap() async {
     // Her açılışta: oturumdan bağımsız, giriş ekranında da bar çıkar
-    unawaited(guncellemeDenetle(zorla: true));
+    // Bağlantı yok ekranının otomatik denemelerinde saatlik sınır geçerli
+    if (!arkaPlan) unawaited(guncellemeDenetle(zorla: status != AppStatus.offline));
     permissionIntroDone = await _prefs.getBool('an_perm_intro_done') ?? false;
     _readJoinCodeFromUrl();
-    if (await SessionStore.token() == null) {
+    final String? token;
+    try {
+      token = await SessionStore.token();
+    } on SessionStoreUnavailable {
+      // iOS anahtarlığı okunamadı (ör. telefon kilitliyken arka planda açılış). Oturum bilinmiyor,
+      // kapalı sayılmaz: "Bağlantı yok" ekranı kendiliğinden yeniden dener.
+      offlineMessage = null;
+      if (_acilisSuruyor) _set(AppStatus.offline);
+      await _cevrimdisiPaylasim();
+      return;
+    }
+    if (token == null) {
       _set(AppStatus.signedOut);
       return;
+    }
+    // Eski kurulumların anahtarlık kaydı kilitliyken de okunabilir hale getirilir (tekrar çağrılabilir)
+    try {
+      await SessionStore.migrateAccessibility();
+    } catch (e) {
+      debugPrint('Anahtarlık taşınamadı: $e');
     }
     offlineMessage = null;
     try {
@@ -108,23 +173,58 @@ class AppState extends ChangeNotifier {
       if (e.isUnauthorized) {
         signOutMessage = e.isSuspended ? e.message : null;
         await _signOutLocal();
-      } else if (status == AppStatus.loading) {
+      } else if (_acilisSuruyor) {
         // Ağ yok / zaman aşımı / sunucu hatası: oturumu (token) koru, "Tekrar dene" ekranı.
         // Yalnızca 401 (ya da askı) oturumu kapatır.
         offlineMessage = e.isNetwork ? null : e.message;
         _set(AppStatus.offline);
+        await _cevrimdisiPaylasim();
       }
     } catch (_) {
-      // Beklenmeyen yanıt (ör. otel/kafe ağının giriş sayfası JSON yerine HTML döner → TypeError):
-      // açılış ekranında sonsuza dek kalmasın, "Tekrar dene" ekranına geç.
-      if (status == AppStatus.loading) _set(AppStatus.offline);
+      // Beklenmeyen yanıt (ör. otel/kafe ağının giriş sayfası JSON yerine HTML döner → TypeError)
+      // ya da anahtarlık okunamadı: açılış ekranında sonsuza dek kalmasın, "Tekrar dene" ekranına geç.
+      if (_acilisSuruyor) {
+        _set(AppStatus.offline);
+        await _cevrimdisiPaylasim();
+      }
     }
   }
 
-  /// Bağlantı yok ekranındaki "Tekrar dene"
-  Future<void> retryBootstrap() async {
-    _set(AppStatus.loading);
-    await bootstrap();
+  /// Açılış henüz sonuçlanmadı (ilk açılış ya da Bağlantı yok ekranından yeniden deneme)
+  bool get _acilisSuruyor => status == AppStatus.loading || status == AppStatus.offline;
+
+  /// Açılış sunucuya ulaşamadı ama oturum var ve paylaşım en son açıktı: konum yine toplanır,
+  /// noktalar kuyrukta bekler ve bağlantı gelince gönderilir.
+  Future<void> _cevrimdisiPaylasim() async {
+    _arkaPlandaYenidenDene();
+    if (!LocationService.supported || !permissionIntroDone || _cikisSuruyor || _kapandi) return;
+    if (await _prefs.getBool(_kPaylasimSon) != true) return;
+    try {
+      await LocationService.start();
+    } catch (e) {
+      debugPrint('Çevrimdışı konum paylaşımı başlatılamadı: $e');
+    }
+  }
+
+  static const _kPaylasimSon = 'an_sharing_last';
+
+  void _arkaPlandaYenidenDene() {
+    if (!arkaPlan || _kapandi) return;
+    _arkaPlanYenidenDeneme?.cancel();
+    _arkaPlanYenidenDeneme = Timer(arkaPlanYenidenDenemeAraligi, () {
+      _arkaPlanYenidenDeneme = null;
+      if (status == AppStatus.offline && !_kapandi) unawaited(retryBootstrap());
+    });
+  }
+
+  /// Paylaşımın son bilinen durumu (açılış çevrimdışı kalırsa kullanılır)
+  void _paylasimiHatirla() => unawaited(_prefs.setBool(_kPaylasimSon, sharingAnywhere));
+
+  /// Bağlantı yok ekranındaki "Tekrar dene" ve otomatik yeniden deneme. Ekran yerinde kalır
+  /// (açılış ekranına dönülmez); aynı anda gelen denemeler tek açılışta birleşir.
+  Future<void> retryBootstrap() {
+    if (status != AppStatus.offline) _set(AppStatus.loading);
+    return _yenidenAcilis ??= bootstrap().whenComplete(() => _yenidenAcilis = null);
   }
 
   /// Web'de /app/#/katil/KOD bağlantısından gelen davet kodu
@@ -203,6 +303,7 @@ class AppState extends ChangeNotifier {
     final trip = (r['consents'] as Map?)?['trip_summary'];
     tripSummaryConsent = trip is bool ? trip : null;
     circles = (r['circles'] as List).map((c) => CircleSummary.fromJson(c as Map<String, dynamic>)).toList();
+    _paylasimiHatirla();
     await _loadFeatures();
     if (circles.isEmpty) {
       selectedCircleId = null;
@@ -212,16 +313,23 @@ class AppState extends ChangeNotifier {
     }
     final saved = await _prefs.getInt('an_selected_circle');
     selectedCircleId = circles.any((c) => c.id == saved) ? saved : circles.first.id;
+    // Push kaydı arka planda sürer; sonucu (PushService.degisti) arka plan yoklamasını yeniden
+    // değerlendirir. Başsız motorda bildirim izni sorulmaz. Rıza başka cihazdan geri alındıysa
+    // bu süreçteki kayıt kapatılır.
+    if (pushAbroadConsent) {
+      unawaited(PushService.enable(api, izinIste: !arkaPlan));
+    } else if (PushService.acik) {
+      unawaited(PushService.disable());
+    }
     _set(AppStatus.ready);
     try {
-      await Future.wait([refreshDetail(), refreshPlaces(), _primeEvents()]);
+      await Future.wait([refreshDetail(), refreshPlaces(), _olaylariHazirla(kayitliIlk: true)]);
     } catch (e) {
       // Ayrıntılar yüklenemese de konum paylaşımı, bildirimler ve yoklama kurulmalı;
       // eksikler ilk yoklamada / ekran yenilemesinde gelir.
       debugPrint('İlk yükleme eksik kaldı: $e');
     }
     _startPolling();
-    if (pushAbroadConsent) unawaited(PushService.enable(api));
     try {
       await syncTracking();
     } catch (e) {
@@ -258,9 +366,16 @@ class AppState extends ChangeNotifier {
     _cikisSuruyor = true;
     try {
       _poll?.cancel();
+      _poll = null;
       await LocationService.stop();
       await PushService.disable();
       await SessionStore.clear();
+      for (final id in _sonOlay.keys) {
+        unawaited(_prefs.remove('$_kSonOlay$id'));
+      }
+      _sonOlay.clear();
+      _sonYoklama.clear();
+      unawaited(_prefs.remove(_kPaylasimSon));
       user = null;
       circles = [];
       detail = null;
@@ -284,8 +399,10 @@ class AppState extends ChangeNotifier {
   Future<void> reloadCircles() async {
     final r = await api.get('/circles');
     circles = (r['circles'] as List).map((c) => CircleSummary.fromJson(c as Map<String, dynamic>)).toList();
+    _paylasimiHatirla();
     if (circles.isEmpty) {
       _poll?.cancel();
+      _poll = null;
       await LocationService.stop();
       detail = null;
       selectedCircleId = null;
@@ -317,7 +434,7 @@ class AppState extends ChangeNotifier {
     final wasReady = status == AppStatus.ready;
     await reloadCircles();
     await refreshPlaces();
-    await _primeEvents();
+    await _olaylariHazirla();
     if (!wasReady) _set(AppStatus.ready);
     _startPolling();
   }
@@ -328,7 +445,8 @@ class AppState extends ChangeNotifier {
     places = [];
     notifyListeners();
     await _prefs.setInt('an_selected_circle', id);
-    await Future.wait([refreshDetail(), refreshPlaces(), _primeEvents()]);
+    // Olay kimlikleri bütün çemberler için zaten izleniyor (bildirimler her çemberden gelir)
+    await Future.wait([refreshDetail(), refreshPlaces()]);
   }
 
   Future<void> refreshDetail() async {
@@ -384,6 +502,8 @@ class AppState extends ChangeNotifier {
     } else {
       await PushService.disable();
     }
+    // Push durumu arka plan yoklamasının gerekip gerekmediğini değiştirir
+    _startPolling();
     notifyListeners();
   }
 
@@ -391,7 +511,7 @@ class AppState extends ChangeNotifier {
 
   /// Paylaşım açık bir çember varsa ve izinler verilmişse servisi çalıştırır; yoksa durdurur.
   Future<void> syncTracking() async {
-    if (!LocationService.supported || !permissionIntroDone) return;
+    if (!LocationService.supported || !permissionIntroDone || _kapandi) return;
     if (sharingAnywhere && status == AppStatus.ready && !_cikisSuruyor) {
       await LocationService.start();
     } else {
@@ -401,56 +521,319 @@ class AppState extends ChangeNotifier {
 
   // ---------------- Akış yoklaması ----------------
 
-  Future<void> _primeEvents() async {
-    final id = selectedCircleId;
-    if (id == null) return;
-    try {
-      final r = await api.get('/circles/$id/events?limit=1');
-      final list = r['events'] as List;
-      _lastEventId = list.isEmpty ? 0 : (list.first as Map<String, dynamic>)['id'] as int;
-    } catch (_) {}
+  static const _kSonOlay = 'an_last_event_';
+
+  /// Ön plandaki yoklama aralığı
+  static const onPlanAraligi = Duration(seconds: AppConfig.pollSeconds);
+
+  /// Arka plandaki olay yoklaması: süreç canlıysa (iOS arka plan konumu, Android ön plan servisi)
+  /// push olmadan da varış/ayrılış bildirimleri gelir. Süreç askıya alınırsa zamanlayıcı zaten çalışmaz.
+  static const arkaPlanAraligi = Duration(seconds: 60);
+
+  /// Bundan eski olaylar bildirim olarak gösterilmez, yalnızca Akış'ta görünür
+  /// (sunucunun yer ve yolculuk bildirimlerindeki 30 dakikalık sınırıyla aynı).
+  static const bayatOlay = Duration(minutes: 30);
+
+  /// Bir turda en çok bu kadar ayrı bildirim; fazlası için ayrıca tek bir özet bildirimi
+  static const enFazlaBildirim = 5;
+
+  /// Özet bildiriminin sabit kimliği: yeni özet eskisinin yerine geçer
+  static const ozetBildirimNo = 0x7FFFFF00;
+
+  /// Sunucunun push gönderdiği olay türleri (Events::text başlığı olanlar; place_created push'suz).
+  /// Yerel bildirimler aynı kuralı izler.
+  static const bildirimTurleri = {
+    'arrive', 'leave', 'sos', 'sos_resolved', 'sos_cancelled', 'battery_low', 'member_joined',
+    'member_left', 'sharing_paused', 'sharing_resumed', 'crash_detected', 'trip_completed',
+  };
+
+  static const _sosTurleri = {'sos', 'sos_resolved', 'sos_cancelled', 'crash_detected'};
+  static const _yerTurleri = {'place_created', 'place_updated', 'place_deleted'};
+
+  /// Kimliği henüz bilinmeyen çemberlerin başlangıç noktası. [kayitliIlk]: soğuk açılışta önceki
+  /// oturumda kaydedilen kimlikten devam edilir (aradaki taze olaylar bildirilir, eskiler Akış'ta kalır).
+  Future<void> _olaylariHazirla({bool kayitliIlk = false}) async {
+    await Future.wait([
+      for (final c in circles)
+        if (!_sonOlay.containsKey(c.id)) _cemberiHazirla(c.id, kayitliIlk: kayitliIlk),
+    ]);
   }
 
+  Future<void> _cemberiHazirla(int cid, {bool kayitliIlk = false}) async {
+    if (kayitliIlk) {
+      final kayitli = await _prefs.getInt('$_kSonOlay$cid');
+      if (kayitli != null && kayitli > 0) {
+        // Önceki oturumdan kalan kimlik: aradaki olaylar kaçırılmış sayılır (_sonYoklama yok)
+        _olayIlerlet(cid, kayitli);
+        return;
+      }
+    }
+    try {
+      final basla = DateTime.now();
+      final r = await api.get('/circles/$cid/events?limit=1');
+      final list = r['events'] as List;
+      // Hiç olay yoksa 0: sonraki her olay yenidir
+      _olayIlerlet(cid, list.isEmpty ? 0 : (list.first as Map<String, dynamic>)['id'] as int);
+      _sonYoklama[cid] = basla;
+    } catch (e) {
+      // Kimlik bilinmiyor kalır: ilk başarılı yoklama yalnızca en yeniyi alır, geçmişi bildirmez
+      debugPrint('Olay başlangıcı alınamadı ($cid): $e');
+    }
+  }
+
+  /// Çemberin son olay kimliği yalnızca ileri gider; kalıcı olarak saklanır.
+  void _olayIlerlet(int cid, int id) {
+    final eski = _sonOlay[cid];
+    if (eski != null && eski >= id) return;
+    _sonOlay[cid] = id;
+    unawaited(_prefs.setInt('$_kSonOlay$cid', id));
+  }
+
+  /// Arayüz uygulaması (main) çağırır: ön/arka plan geçişleri burada izlenir; ekranlardan bağımsız
+  /// (Bağlantı yok ekranındayken de doğru kalır). Başlangıç: henüz ileti yoksa (null) normal açılış.
+  void yasamDongusunuIzle() {
+    if (arkaPlan || _yasamDongusu != null) return;
+    final durum = WidgetsBinding.instance.lifecycleState;
+    _foreground = durum == null || durum == AppLifecycleState.resumed;
+    _hicEtkinOldu = durum == AppLifecycleState.resumed;
+    _yasamDongusu = AppLifecycleListener(onStateChange: yasamDurumuDegisti);
+  }
+
+  @visibleForTesting
+  void yasamDurumuDegisti(AppLifecycleState durum) {
+    switch (durum) {
+      case AppLifecycleState.resumed:
+        _hicEtkinOldu = true;
+        setForeground(true);
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+        setForeground(false);
+      case AppLifecycleState.inactive:
+        // Hiç etkin olmadan "inactive": sahne arka planda bağlandı (konum olayıyla açılış).
+        // Normal açılışta hemen ardından "resumed" gelir.
+        if (!_hicEtkinOldu && _foreground) setForeground(false);
+      case AppLifecycleState.detached:
+        break;
+    }
+  }
+
+  bool get onPlanda => _foreground;
+
   void setForeground(bool fg) {
+    if (arkaPlan || _kapandi) return;
     _foreground = fg;
     if (fg) {
       unawaited(guncellemeDenetle());
+      // Push kaydı başarısız kalmışsa beklemeden yeniden denenir (ağ değişmiş olabilir)
+      if (pushAbroadConsent) PushService.yenidenDene();
       _startPolling();
-      refreshDetail();
+      // 15 sn beklemeden: harita, Akış, yerler ve kaçırılan bildirimler hemen yenilenir
+      if (status == AppStatus.ready && !_cikisSuruyor) unawaited(_tick(tam: true));
       if (sharingAnywhere && permissionIntroDone && !_cikisSuruyor) {
         // Konum izni Ayarlar'dan değiştirilmiş olabilir: iOS akışı yeni izne göre yeniden kurulur
         if (status == AppStatus.ready) unawaited(LocationService.start());
         LocationService.sendNow();
       }
     } else {
-      _poll?.cancel();
+      // Durdurmak yerine (süreç canlı kalıyorsa) seyrek arka plan yoklamasına geçilir
+      _startPolling();
     }
+  }
+
+  /// Arka planda olay yoklaması sürsün mü: push çalışmıyorsa ve konum paylaşımı süreci canlı
+  /// tutabiliyorsa. Süreç askıya alınırsa zamanlayıcı ateşlenmez; bu bir sorun değildir.
+  bool get arkaPlanYoklamasi => !PushService.active && LocationService.supported && permissionIntroDone && sharingAnywhere;
+
+  /// Push durumu değişti: arka plandaysa yoklama kurulur/kaldırılır (ön planda aralık aynı kalır)
+  void _pushDegisti() {
+    if (!_foreground) _startPolling();
   }
 
   void _startPolling() {
     _poll?.cancel();
-    if (status != AppStatus.ready || !_foreground) return;
-    _poll = Timer.periodic(const Duration(seconds: AppConfig.pollSeconds), (_) => _tick());
+    _poll = null;
+    if (status != AppStatus.ready || _cikisSuruyor || _kapandi) return;
+    if (_foreground) {
+      _poll = Timer.periodic(onPlanAraligi, (_) => _tick());
+    } else if (arkaPlanYoklamasi) {
+      _poll = Timer.periodic(arkaPlanAraligi, (_) => _tick(arkaPlan: true));
+    }
   }
 
-  Future<void> _tick() async {
-    await refreshDetail();
-    final id = selectedCircleId;
-    if (id == null) return;
+  /// Bir yoklama turu. [tam]: öne gelindi; yerler ve Akış her durumda yenilenir.
+  /// [arkaPlan]: yalnızca olaylar sorulur ve bildirim gösterilir (ekran çizilmiyor).
+  Future<void> _tick({bool tam = false, bool arkaPlan = false}) async {
+    if (_turSuruyor) {
+      // Üst üste binme yok; öne gelme isteği kaybolmasın, tur bitince yapılır
+      if (tam) _turBekliyor = true;
+      return;
+    }
+    if (status != AppStatus.ready || _cikisSuruyor || _kapandi) return;
+    _turSuruyor = true;
     try {
-      final r = await api.get('/circles/$id/events?after_id=$_lastEventId');
-      final events = (r['events'] as List).map((e) => FeedEvent.fromJson(e as Map<String, dynamic>)).toList();
-      for (final e in events) {
-        _lastEventId = e.id > _lastEventId ? e.id : _lastEventId;
-        // Push çalışıyorsa bildirim zaten geldi; değilse uygulama içinden göster
-        if (!PushService.active && e.actorId != user?.id && e.title != null) {
-          await LocalNotifications.show(id: e.id, title: e.title!, body: e.body, channel: e.type.startsWith('sos') ? 'sos' : 'alerts');
+      var yerler = tam;
+      if (!arkaPlan) {
+        // Ayrıntı alınamasa da (ör. giriş sayfası HTML döner) olaylar yine sorulur
+        try {
+          await refreshDetail();
+        } catch (e) {
+          debugPrint('Çember ayrıntısı yenilenemedi: $e');
+        }
+        // Sunucu yer düzenleme/silme için olay üretmiyor: dakikada bir yerler de yenilenir
+        if (++_turSayaci % 4 == 0) yerler = true;
+      }
+      final secili = selectedCircleId;
+      final turlar = await _yeniOlaylar();
+      final yeni = [for (final c in turlar) ...c.olaylar]..sort((a, b) => a.olay.id.compareTo(b.olay.id));
+      final seciliYeni = yeni.where((o) => o.olay.circleId == secili).toList();
+      if (seciliYeni.any((o) => _yerTurleri.contains(o.olay.type))) yerler = true;
+      if (yerler) {
+        try {
+          await refreshPlaces();
+        } catch (e) {
+          debugPrint('Yerler yenilenemedi: $e');
         }
       }
-      if (events.isNotEmpty) feedVersion++;
-      if (events.any((e) => e.type == 'place_created')) await refreshPlaces();
+      // Başsız motor kapanıyorsa olaylar bu motorda gösterilmez ve imleç ilerlemez:
+      // arayüz motoru aynı olayları kendi yoklamasında alır.
+      if (_kapandi) return;
+      await _bildir(yeni);
+      // İmleç ancak bildirim kararından sonra ilerler: gösterilmesi gereken olay kaybolmaz
+      if (!_cikisSuruyor && status != AppStatus.signedOut) {
+        for (final c in turlar) {
+          for (final o in c.olaylar) {
+            _olayIlerlet(c.cid, o.olay.id);
+          }
+          if (c.yoklandi != null) _sonYoklama[c.cid] = c.yoklandi!;
+        }
+      }
+      if (tam || seciliYeni.isNotEmpty) feedVersion++;
       notifyListeners();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Yoklama turu tamamlanamadı: $e');
+    } finally {
+      _turSuruyor = false;
+      if (_turBekliyor) {
+        _turBekliyor = false;
+        unawaited(_tick(tam: true));
+      }
+    }
+  }
+
+  /// Bu kadar süre yoklanmamış bir çemberin yeni olayları kaçırılmış ([_Olay.telafi]) sayılır
+  /// (arka plan aralığının iki katı: arka plan yoklaması sürüyorsa olaylar canlı sayılır).
+  static const telafiEsigi = Duration(seconds: 120);
+
+  /// Bütün çemberlerin yeni olayları (bildirimler her çemberden gelir). İmleç burada ilerlemez.
+  Future<List<_CemberTuru>> _yeniOlaylar() => Future.wait([for (final c in circles) _cemberOlaylari(c.id)]);
+
+  Future<_CemberTuru> _cemberOlaylari(int cid) async {
+    if (_sonOlay[cid] == null) {
+      // Başlangıç alınamamıştı: şimdi yalnızca en yeni kimlik alınır, geçmiş bildirilmez
+      await _cemberiHazirla(cid);
+      return (cid: cid, olaylar: const <_Olay>[], yoklandi: null);
+    }
+    final basla = DateTime.now();
+    final onceki = _sonYoklama[cid];
+    final telafi = onceki == null || basla.difference(onceki) > telafiEsigi;
+    const sayfa = 100;
+    final out = <_Olay>[];
+    var son = _sonOlay[cid]!;
+    DateTime? yoklandi;
+    try {
+      // Uzun aradan sonra birikenler tek turda alınır (sunucu en eskiden başlayarak sayfalar)
+      for (var i = 0; i < 5; i++) {
+        final r = await api.get('/circles/$cid/events?after_id=$son&limit=$sayfa');
+        final list = (r['events'] as List).cast<Map<String, dynamic>>();
+        for (final j in list) {
+          final e = FeedEvent.fromJson(j);
+          if (e.id <= son) continue;
+          son = e.id;
+          out.add((olay: e, yerId: j['place_id'] as int?, telafi: telafi));
+        }
+        if (list.length < sayfa) break;
+      }
+      yoklandi = basla;
+    } catch (e) {
+      debugPrint('Olaylar alınamadı ($cid): $e');
+    }
+    return (cid: cid, olaylar: out, yoklandi: yoklandi);
+  }
+
+  /// Yeni olaylar yerel bildirim olarak gösterilir:
+  /// - kaçırılan ([_Olay.telafi]) olaylar yalnızca push rızası kapalıysa ya da bu cihazda push
+  ///   hiç kurulamıyorsa ([PushService.available] false: Firebase yapılandırılmamış) (rıza açıksa
+  ///   push ile gelmişlerdir; Akış'ta görünürler),
+  /// - canlı olaylar, bu süreçte push kaydı doğrulanmadıysa ([PushService.active] false).
+  /// Bayat olanlar yalnızca Akış'ta kalır, yer başına bildirim ayarına uyulur, en çok
+  /// [enFazlaBildirim] ayrı bildirim.
+  Future<void> _bildir(List<_Olay> yeni) async {
+    if (yeni.isEmpty) return;
+    final push = PushService.active;
+    // Push bu cihazda hiç kurulamıyorsa kaçırılan olaylar push ile de gelmemiştir
+    final telafiPushIle = pushAbroadConsent && PushService.available && !PushService.sunucuJetonuGecersiz;
+    final simdi = DateTime.now();
+    final yerOnbellek = <int, List<Place>?>{};
+    final gorulen = <String>{};
+    final secilen = <FeedEvent>[];
+    for (final o in yeni) {
+      if (o.telafi ? telafiPushIle : push) continue;
+      if (!await _bildirilsinMi(o, simdi, yerOnbellek)) continue;
+      final e = o.olay;
+      // Aynı uyarı kişinin her çemberine ayrı yazılır (pil, yolculuk): bir kez gösterilir
+      if (!gorulen.add('${e.type}|${e.actorId}|${e.refId}|${e.title}|${e.body}')) continue;
+      secilen.add(e);
+    }
+    final sos = secilen.where((e) => _sosTurleri.contains(e.type));
+    final diger = secilen.where((e) => !_sosTurleri.contains(e.type)).toList();
+    final ayri = diger.length > enFazlaBildirim ? diger.sublist(diger.length - enFazlaBildirim) : diger;
+    final goster = [...sos, ...ayri]..sort((a, b) => a.id.compareTo(b.id));
+    try {
+      for (final e in goster) {
+        await LocalNotifications.show(id: e.id, title: e.title!, body: e.body, channel: _sosTurleri.contains(e.type) ? 'sos' : 'alerts');
+      }
+      if (diger.length > enFazlaBildirim) {
+        final n = secilen.length;
+        await LocalNotifications.show(
+          id: ozetBildirimNo,
+          title: tx('$n yeni bildirim', '$n new alerts'),
+          body: tx('Hepsi Akış sekmesinde.', 'See them all in the Activity tab.'),
+        );
+      }
+    } catch (e) {
+      debugPrint('Bildirim gösterilemedi: $e');
+    }
+  }
+
+  Future<bool> _bildirilsinMi(_Olay o, DateTime simdi, Map<int, List<Place>?> yerOnbellek) async {
+    final e = o.olay;
+    if (e.title == null || !bildirimTurleri.contains(e.type)) return false;
+    // Sunucu da olayı yapana bildirim göndermez
+    if (e.actorId != null && e.actorId == user?.id) return false;
+    final t = e.createdAt;
+    if (t != null && simdi.difference(t) > bayatOlay) return false;
+    if (e.type == 'trip_completed') {
+      // Sunucu geç gelen (bitişi 30 dk'dan eski) yolculuk özetini push'lamaz
+      final bitis = DateTime.tryParse('${e.data['ended_at'] ?? ''}');
+      if (bitis != null && simdi.difference(bitis) > bayatOlay) return false;
+    }
+    if ((e.type == 'arrive' || e.type == 'leave') && o.yerId != null) {
+      final yer = (await _yerAyarlari(e.circleId, yerOnbellek))?.where((p) => p.id == o.yerId).firstOrNull;
+      if (yer != null && !(e.type == 'arrive' ? yer.notifyArrive : yer.notifyLeave)) return false;
+    }
+    return true;
+  }
+
+  /// Kullanıcının yer başına bildirim ayarları: seçili çemberinki elde, diğerleri gerektikçe sorulur.
+  Future<List<Place>?> _yerAyarlari(int cid, Map<int, List<Place>?> onbellek) async {
+    if (cid == selectedCircleId && places.any((p) => p.circleId == cid)) return places;
+    if (onbellek.containsKey(cid)) return onbellek[cid];
+    try {
+      final r = await api.get('/circles/$cid/places');
+      return onbellek[cid] = (r['places'] as List).map((p) => Place.fromJson(p as Map<String, dynamic>)).toList();
+    } catch (_) {
+      return onbellek[cid] = null;
+    }
   }
 
   /// Akış ekranı yeni olay geldiğinde yenilensin diye
@@ -461,9 +844,23 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// iOS başsız motoru, arayüz motoru gelince kapatılmadan önce (AppDelegate → "arkaPlanKapat"):
+  /// zamanlayıcılar ve bu motorun konum akışı durur. Yerel önemli-konum izlemesi açık kalır.
+  Future<void> arkaPlanKapat() async {
+    _kapandi = true;
+    _poll?.cancel();
+    _poll = null;
+    _arkaPlanYenidenDeneme?.cancel();
+    _arkaPlanYenidenDeneme = null;
+    await LocationService.motorKapaniyor();
+  }
+
   @override
   void dispose() {
+    PushService.degisti.removeListener(_pushDegisti);
     _poll?.cancel();
+    _arkaPlanYenidenDeneme?.cancel();
+    _yasamDongusu?.dispose();
     super.dispose();
   }
 }

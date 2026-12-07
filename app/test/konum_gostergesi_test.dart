@@ -39,6 +39,8 @@ class _SahteKonum extends GeolocatorPlatform {
 }
 
 void main() {
+  // Eklentisi olmayan kanallar MissingPluginException verir (anahtarlıkta "öğe yok" sayılır)
+  TestWidgetsFlutterBinding.ensureInitialized();
   late _SahteKonum sahte;
 
   setUp(() {

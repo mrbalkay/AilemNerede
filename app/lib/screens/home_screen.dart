@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/dil.dart';
+import '../services/notifications.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -18,15 +19,46 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+// Ön/arka plan geçişleri AppState'te izlenir (AppState.yasamDongusunuIzle).
+class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
   bool _yolculukSoruldu = false;
+
+  /// Bildirim izni uygulama etkin değilken sorulamadı: öne gelince sorulur
+  AppLifecycleListener? _izinDinleyici;
+  bool _izinSoruluyor = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _yolculukRizasi());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _ilkSorular());
+  }
+
+  /// Ana ekran ilk açılınca: önce yolculuk özeti rızası, sonra (konum akışından bağımsız) bildirim izni.
+  /// Yalnızca izleyen aile üyesi konum iznini atlasa da bildirimleri alabilsin.
+  Future<void> _ilkSorular() async {
+    await _yolculukRizasi();
+    if (!mounted) return;
+    await _bildirimIzni();
+  }
+
+  Future<void> _bildirimIzni() async {
+    if (_izinSoruluyor) return;
+    _izinSoruluyor = true;
+    try {
+      final soruldu = await LocalNotifications.izniBirKezIste();
+      if (!mounted) return;
+      if (soruldu) {
+        _izinDinleyici?.dispose();
+        _izinDinleyici = null;
+      } else {
+        _izinDinleyici ??= AppLifecycleListener(onResume: () {
+          if (mounted) _bildirimIzni();
+        });
+      }
+    } finally {
+      _izinSoruluyor = false;
+    }
   }
 
   /// Bu özellikten önce açılmış hesaplara yolculuk özeti rızası bir kez sorulur.
@@ -45,18 +77,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
+    _izinDinleyici?.dispose();
     super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    final app = context.read<AppState>();
-    if (state == AppLifecycleState.resumed) {
-      app.setForeground(true);
-    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
-      app.setForeground(false);
-    }
   }
 
   @override

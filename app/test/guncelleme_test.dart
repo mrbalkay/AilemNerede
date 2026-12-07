@@ -10,6 +10,10 @@ Api _api(Object? govde, {int durum = 200}) =>
     Api(client: MockClient((_) async => http.Response(jsonEncode(govde), durum, headers: {'content-type': 'application/json'})));
 
 void main() {
+  // Bağlama kurulu: anahtarlık eklentisi yok (MissingPluginException) → jeton yok; kurulu değilse
+  // okuma hatası "anahtarlık okunamadı" sayılır ve istek gönderilmez.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('sürüm ayıklama ve karşılaştırma', () {
     test('derleme numaralı sürümden x.y.z ayıklanır', () {
       expect(surumAyikla('1.0.0 (35)'), [1, 0, 0]);

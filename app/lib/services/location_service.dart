@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/services.dart' show MethodChannel, MissingPluginException, PlatformException;
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
@@ -38,11 +38,21 @@ enum IzinDuzeltme {
 /// * iOS: konum akışı arka planda sürer. "Uygulamayı Kullanırken" izninde iOS ekranın üstünde
 ///   konum göstergesini her zaman gösterir (uygulama kapatamaz). "Her zaman" izninde gösterge
 ///   istenmez; paylaşım durumu uygulamanın içinde görünür. İzin değişirse akış yeniden kurulur.
+///   Süreç sonlanırsa (bellek, yeniden başlatma, güncelleme) standart akış uygulamayı geri getirmez;
+///   bu yüzden yerel taraf (AppDelegate) "önemli konum değişikliği" izler: iOS uygulamayı arka planda
+///   yeniden başlatır; sahne bağlanmazsa başsız motorda arkaPlanMain → bootstrap akışı yeniden kurar. Yerel tarafa paylaşımın açık olduğu
+///   [_kanal] ile bildirilir ve orada saklanır.
 /// * Web: yalnızca görüntüleme; konum gönderilmez.
 class LocationService {
+  /// iOS yerel tarafı (AppDelegate): önemli konum değişikliği izlemesi
+  static const _kanal = MethodChannel('ailemnerede/konum');
+
   static StreamSubscription<Position>? _iosSub;
   static Timer? _iosHeartbeat;
   static bool _running = false;
+
+  /// Bu Dart örneği (iOS başsız motor) kapanıyor: akış yeniden açılmaz ([motorKapaniyor])
+  static bool _motorKapandi = false;
 
   /// Çalışan iOS akışının arka plan göstergesi ayarı
   static bool? _iosGosterge;
@@ -177,8 +187,14 @@ class LocationService {
   /// Paylaşımı başlatır. Zaten çalışıyorsa bir şey yapmaz; iOS'ta izin değiştiyse akışı
   /// yeni izne uygun ayarla yeniden kurar (uygulama öne geldiğinde de çağrılır).
   static Future<void> start() async {
-    if (!supported) return;
-    if (!isAndroid) return _sirayla(_iosBaslat);
+    if (!supported || _motorKapandi) return;
+    if (!isAndroid) {
+      await _sirayla(_iosBaslat);
+      // Akış kurulduktan sonra: yerel taraf geçici köprü akışını kapatır, izlemeyi açar.
+      // Akış kurulamadıysa (izin yok) yerel tarafa "Dart akışı açık" denmez.
+      if (_running) await _yerelIzleme(true);
+      return;
+    }
     final a = await access();
     if (a != LocationAccess.always && a != LocationAccess.whileInUse) return;
 
@@ -239,12 +255,39 @@ class LocationService {
       }
     } else {
       await _sirayla(_iosDurdur);
+      await _yerelIzleme(false);
+    }
+  }
+
+  /// iOS başsız (arka plan) motoru kapatılmadan önce: bu motorun konum akışı ve zamanlayıcıları
+  /// durdurulur, bekleyen gönderim zamanlanmaz. Yerel tarafa "paylaşım durdu" DENMEZ: paylaşım
+  /// açık kalır, arayüz motoru akışı kendisi yeniden kurar. Kuyruk kalıcıdır, orada gönderilir.
+  static Future<void> motorKapaniyor() async {
+    if (!supported || isAndroid) return;
+    _motorKapandi = true;
+    LocationUploader.durdur();
+    await _sirayla(_iosDurdur);
+  }
+
+  @visibleForTesting
+  static void testIcinSifirla() => _motorKapandi = false;
+
+  /// iOS: paylaşım açık/kapalı bilgisini yerel tarafa iletir. Açıkken ve "Her zaman" izni varken
+  /// yerel taraf önemli konum değişikliklerini izler; uygulama sonlansa da iOS onu yeniden başlatır.
+  static Future<void> _yerelIzleme(bool acik) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    try {
+      await _kanal.invokeMethod<Object?>(acik ? 'arkaPlanIzlemeyiBaslat' : 'arkaPlanIzlemeyiDurdur');
+    } on MissingPluginException {
+      // Testler / yerel taraf yok
+    } catch (e) {
+      debugPrint('Arka plan konum izlemesi ayarlanamadı: $e');
     }
   }
 
   /// Anlık konumu hemen gönder (uygulama açılınca, "konumunu güncelle" isteğinde, SOS'ta)
   static Future<Position?> sendNow() async {
-    if (!supported) return null;
+    if (!supported || _motorKapandi) return null;
     try {
       final a = await access();
       if (a != LocationAccess.always && a != LocationAccess.whileInUse) return null;
@@ -255,8 +298,17 @@ class LocationService {
       return p;
     } catch (e) {
       debugPrint('Anlık konum alınamadı: $e');
-      final last = await Geolocator.getLastKnownPosition();
-      if (last != null) await LocationUploader.add(last, force: true);
+      Position? last;
+      try {
+        last = await Geolocator.getLastKnownPosition();
+      } catch (_) {}
+      if (last != null && LocationUploader.yeniNoktaMi(last)) {
+        await LocationUploader.add(last, force: true);
+      } else {
+        // Önbellekteki konum zaten gönderilmiş (ya da yok): aynı eski konumu yeniymiş gibi
+        // yeniden yükleme; yalnızca bekleyenleri gönder. (Sunucu noktasız "canlıyım" kabul etmiyor.)
+        await LocationUploader.flush();
+      }
       return last;
     }
   }
@@ -300,6 +352,8 @@ class LocationTaskHandler extends TaskHandler {
     // (sunucuya giden Accept-Language ve üretilen metinler buna bağlı)
     await Dil.yukle();
     LocationUploader.onSessionLost = () => FlutterForegroundTask.stopService();
+    // Ayrı isolate: ana isolate çıkış yapmış olabilir, jeton her gönderimde yeniden okunur
+    LocationUploader.jetonuHerSeferOku = true;
     _sub = Geolocator.getPositionStream(
       locationSettings: AndroidSettings(
         accuracy: LocationAccuracy.high,

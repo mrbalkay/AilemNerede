@@ -24,7 +24,9 @@ class _FeedTabState extends State<FeedTab> {
   int? _circleId;
   int _version = -1;
 
-  Future<void> _load({bool more = false}) async {
+  /// [sessiz]: yeni olay ya da öne gelme üzerine kendiliğinden yenileme; hata gösterilmez,
+  /// eldeki liste kalır (bağlantı yokken her yoklamada hata çıkmasın).
+  Future<void> _load({bool more = false, bool sessiz = false}) async {
     final app = context.read<AppState>();
     final id = app.selectedCircleId;
     if (id == null) return;
@@ -41,7 +43,7 @@ class _FeedTabState extends State<FeedTab> {
     } catch (e) {
       if (mounted) {
         setState(() => _loading = false);
-        showError(context, e);
+        if (!sessiz) showError(context, e);
       }
     }
   }
@@ -50,9 +52,10 @@ class _FeedTabState extends State<FeedTab> {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     if (_circleId != app.selectedCircleId || _version != app.feedVersion) {
+      final ilk = _version == -1 || _circleId != app.selectedCircleId;
       _circleId = app.selectedCircleId;
       _version = app.feedVersion;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+      WidgetsBinding.instance.addPostFrameCallback((_) => _load(sessiz: !ilk));
     }
     return Scaffold(
       appBar: AppBar(title: Text(tx('Akış', 'Activity'))),

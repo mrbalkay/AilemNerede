@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hazır sürümü App Store incelemesine gönderir (App Store Connect API anahtarıyla)."""
+"""Hazır sürümü App Store incelemesine gönderir ya da (ISLEM=iptal) incelemeden geri çeker."""
 import os, sys, time
 import jwt, requests
 
@@ -30,6 +30,14 @@ print('Sürüm', surum, ver['attributes'].get('appStoreState'))
 # Açık (gönderilmemiş) bir inceleme gönderimi varsa onu kullan
 acik = istek('GET', '/v1/reviewSubmissions', params={'filter[app]': app, 'filter[platform]': 'IOS',
                                                     'filter[state]': 'READY_FOR_REVIEW,WAITING_FOR_REVIEW,IN_REVIEW,UNRESOLVED_ISSUES'})['data']
+if os.environ.get('ISLEM') == 'iptal':
+    for s in acik:
+        if s['attributes'].get('state') in ('WAITING_FOR_REVIEW', 'IN_REVIEW', 'UNRESOLVED_ISSUES'):
+            r = istek('PATCH', f"/v1/reviewSubmissions/{s['id']}", {'data': {'type': 'reviewSubmissions', 'id': s['id'], 'attributes': {'canceled': True}}})
+            print('GERİ ÇEKİLDİ:', s['id'], r['data']['attributes'].get('state'))
+            sys.exit(0)
+    print('İncelemede gönderim yok.')
+    sys.exit(0)
 for s in acik:
     print('Mevcut gönderim:', s['id'], s['attributes'].get('state'))
     if s['attributes'].get('state') in ('WAITING_FOR_REVIEW', 'IN_REVIEW'):
