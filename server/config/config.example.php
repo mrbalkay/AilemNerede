@@ -53,7 +53,7 @@ return [
     'legal' => [
         'controller_name' => '[Veri sorumlusu adı / unvanı]',
         'controller_address' => '[Açık adres]',
-        'contact_email' => '[kvkk iletişim e-postası]',
+        'contact_email' => 'destek@ailemnerede.com.tr',
         // Uygulamadaki harita görüntülerinin (tile) alındığı sağlayıcı. Kendi tile sunucunuzu kurarsanız güncelleyin.
         'map_provider' => 'OpenFreeMap (Hyperknot Software Kft., Macaristan)',
     ],

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8,6 +9,7 @@ import '../services/location_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'bildirim_sesleri_ekrani.dart';
 import 'circle_screen.dart';
 import 'hesap_ekrani.dart';
 import 'map_tab.dart';
@@ -155,6 +157,14 @@ class _MeTabState extends State<MeTab> {
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => _dilSec(context),
         ),
+        if (!kIsWeb)
+          ListTile(
+            leading: const Icon(Icons.music_note_rounded),
+            title: Text(tx('Bildirim sesleri', 'Notification sounds')),
+            subtitle: Text(tx('Varış, ayrılış, yolculuk ve SOS seslerini dinle', 'Listen to the arrival, departure, trip and SOS sounds')),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BildirimSesleriEkrani())),
+          ),
         ListTile(leading: const Icon(Icons.help_outline_rounded), title: Text(tx('Yardım ve destek', 'Help and support')), onTap: () => _open(tx('/destek', '/en/support'))),
         _Section(tx('Gizlilik', 'Privacy')),
         ListTile(leading: const Icon(Icons.privacy_tip_outlined), title: Text(tx('Gizlilik politikası', 'Privacy policy')), onTap: () => _open(tx('/gizlilik', '/en/privacy'))),

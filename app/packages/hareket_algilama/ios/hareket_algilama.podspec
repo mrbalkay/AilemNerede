@@ -5,7 +5,7 @@ Pod::Spec.new do |s|
   s.description      = 'Telefonun hareket algılaması: araçta, yürüyor, koşuyor, bisiklette, duruyor.'
   s.homepage         = 'https://ailemnerede.com.tr'
   s.license          = { :type => 'Proprietary' }
-  s.author           = { 'Ailem Nerede?' => 'destek@balkay.net' }
+  s.author           = { 'Ailem Nerede?' => 'destek@ailemnerede.com.tr' }
   s.source           = { :path => '.' }
   s.source_files     = 'hareket_algilama/Sources/**/*.swift'
   s.dependency 'Flutter'
