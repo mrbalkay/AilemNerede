@@ -56,6 +56,7 @@ dependencies:
   pointer_interceptor: ^0.10.1
   hareket_algilama:
     path: packages/hareket_algilama
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:
