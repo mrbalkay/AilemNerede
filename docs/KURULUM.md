@@ -176,7 +176,27 @@ Uygulama kapalıyken "Okula vardı", SOS gibi bildirimlerin gelmesi için Fireba
 
 ## 4. Otomatik yayın
 
-İlk kurulumu bölüm 1'deki gibi elle yapın. Sonraki güncellemeleri GitHub Actions yükleyebilir:
+İlk kurulumu bölüm 1'deki gibi elle yapın. Sonraki güncellemeler için iki yol var.
+
+### 4.1 Sunucu kendisi çeker (önerilen, GitHub'a anahtar gerekmez)
+
+`main` her güncellendiğinde GitHub Actions paketi sabit adrese yayımlar (`sunucu-son/public_html.zip`). `server/deploy/otomatik-guncelle.sh` betiği sunucuda 5 dakikada bir bu paketin sürümüne bakar. Yeni sürüm varsa paketi indirir, denetler ve `public_html`'e kopyalar; dosya sahibini Hestia kullanıcısı yapar ve migration'ları uygular. `config/config.php`, kurulum kilidi, Firebase ve mağaza anahtarları, `config/*.json` ve Let's Encrypt klasörü korunur. Sunucuya elle eklenmiş kök dosyalar (doğrulama dosyası gibi) silinmez.
+
+Kurulum (root, bir kez):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mrbalkay/AilemNerede/main/server/deploy/otomatik-guncelle.sh -o /root/otomatik-guncelle.sh && AN_KULLANICI=balkay bash /root/otomatik-guncelle.sh --kur
+```
+
+Varsayılan hedef `/home/$AN_KULLANICI/web/ailemnerede.balkay.net/public_html`'dir; başka bir klasör için `AN_HEDEF=...` verin. Sonra:
+
+- Durum: `ailemnerede-guncelle --durum` (kurulu ve GitHub'daki sürüm, son günlük satırları)
+- Hemen güncelle: `ailemnerede-guncelle`
+- Aynı paketi yeniden kur: `ailemnerede-guncelle --zorla`
+- Günlük: `/var/log/ailemnerede-guncelle.log`
+- Kapat: `ailemnerede-guncelle --kaldir`
+
+### 4.2 GitHub Actions gönderir (SSH)
 
 1. Hestia > Kullanıcı > düzenle: **SSH erişimi** `bash` olsun.
 2. Bilgisayarınızda yalnızca yayın için bir anahtar çifti üretin, açık anahtarı Hestia kullanıcısının `~/.ssh/authorized_keys` dosyasına ekleyin (Hestia > Kullanıcı > SSH anahtarları).
