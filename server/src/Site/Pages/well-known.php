@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 // /.well-known/assetlinks.json ve /.well-known/apple-app-site-association
-// Davet bağlantılarının (https://ailemnerede.balkay.net/davet/KOD) doğrudan uygulamada açılması için.
+// Davet bağlantılarının (https://ailemnerede.com.tr/davet/KOD) doğrudan uygulamada açılması için.
 
 // Yalnızca ön denetleyiciden (Site\Router) çağrılır; doğrudan istekte çıktı vermez.
 defined('AN_SAYFA') || exit;

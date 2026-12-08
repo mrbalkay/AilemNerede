@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ailemnerede/api/api.dart';
@@ -26,6 +27,27 @@ void main() {
     test('diğer hatalar ApiException', () async {
       final api = Api(client: MockClient((_) async => http.Response('{"error":{"code":"server_error","message":"x"}}', 500)));
       expect(api.bytes('/users/7/photo'), throwsA(isA<ApiException>()));
+    });
+  });
+
+  group('bağlantı hatası nedeni', () {
+    setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+    test('TLS hatasında ileti teknik nedeni söyler', () async {
+      final api = Api(client: MockClient((_) async => throw const HandshakeException('CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate')));
+      final e = await api.get('/health').then<ApiException?>((_) => null, onError: (Object e) => e as ApiException);
+      expect(e!.isNetwork, isTrue);
+      expect(e.code, 'network');
+      expect(e.message, startsWith('Sunucuya ulaşılamadı.'));
+      expect(e.message, contains('HandshakeException'));
+      expect(e.message, contains('CERTIFICATE_VERIFY_FAILED'));
+    });
+
+    test('ad çözümleme hatasında ileti nedeni söyler', () async {
+      final api = Api(client: MockClient((_) async => throw const SocketException('Failed host lookup: ailemnerede.balkay.net')));
+      final e = await api.get('/health').then<ApiException?>((_) => null, onError: (Object e) => e as ApiException);
+      expect(e!.message, contains('SocketException'));
+      expect(e.message, contains('Failed host lookup'));
     });
   });
 

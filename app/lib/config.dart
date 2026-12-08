@@ -1,16 +1,28 @@
+import 'package:flutter/foundation.dart';
+
 import 'l10n/dil.dart';
 
 /// Derleme zamanı ayarları. GitHub Actions bunları --dart-define ile verir.
 class AppConfig {
-  static const apiBase = String.fromEnvironment(
-    'API_BASE',
-    defaultValue: 'https://ailemnerede.balkay.net/api/v1',
-  );
+  /// Sitenin ve sunucunun asıl adresi. Eski adres (ailemnerede.balkay.net) sunucuda takma ad
+  /// olarak çalışmayı sürdürür: mağazadaki eski sürümler oraya bağlanır.
+  static const varsayilanSite = 'https://ailemnerede.com.tr';
 
-  static const siteBase = String.fromEnvironment(
-    'SITE_BASE',
-    defaultValue: 'https://ailemnerede.balkay.net',
-  );
+  static const _apiEnv = String.fromEnvironment('API_BASE');
+  static const _siteEnv = String.fromEnvironment('SITE_BASE');
+
+  /// Mobilde asıl adres; web uygulaması hangi alan adından açıldıysa o sunucuyu kullanır
+  /// (eski ya da yeni adresten açılan web uygulaması başka alana istek atıp CORS'a takılmasın).
+  static String adres({required bool web, required String origin}) {
+    if (web && origin.startsWith('https://')) return origin;
+    return varsayilanSite;
+  }
+
+  static String get _kok => adres(web: kIsWeb, origin: kIsWeb ? Uri.base.origin : '');
+
+  static String get apiBase => _apiEnv.isNotEmpty ? _apiEnv : '$_kok/api/v1';
+
+  static String get siteBase => _siteEnv.isNotEmpty ? _siteEnv : _kok;
 
   /// Harita stili (MapLibre vektör haritası). Varsayılan OpenFreeMap: anahtar, kayıt ve çerez
   /// gerektirmez. Kendi sunucunuzdaki bir stil için MAP_STYLE_URL verin.

@@ -1,6 +1,6 @@
 # API
 
-Temel adres: `https://ailemnerede.balkay.net/api/v1`
+Temel adres: `https://ailemnerede.com.tr/api/v1`
 
 - İstek ve yanıt gövdeleri JSON'dur (`Content-Type: application/json`).
 - Kimlik doğrulama: `Authorization: Bearer <token>`. Jeton `register` veya `login` yanıtında gelir; sunucuda SHA-256 özeti saklanır, kullanıldıkça süresi uzar (varsayılan 180 gün hareketsizlik).

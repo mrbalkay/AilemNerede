@@ -1,21 +1,21 @@
 # Ailem Nerede? — nginx + PHP-FPM örnek yapılandırması
-# /etc/nginx/sites-available/ailemnerede.balkay.net
-# Sertifika: certbot --nginx -d ailemnerede.balkay.net
+# /etc/nginx/sites-available/ailemnerede.com.tr
+# Sertifika: certbot --nginx -d ailemnerede.com.tr
 
 server {
     listen 80;
     listen [::]:80;
-    server_name ailemnerede.balkay.net;
+    server_name ailemnerede.com.tr;
     return 301 https://$host$request_uri;
 }
 
 server {
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
-    server_name ailemnerede.balkay.net;
+    server_name ailemnerede.com.tr;
 
-    ssl_certificate     /etc/letsencrypt/live/ailemnerede.balkay.net/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/ailemnerede.balkay.net/privkey.pem;
+    ssl_certificate     /etc/letsencrypt/live/ailemnerede.com.tr/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/ailemnerede.com.tr/privkey.pem;
 
     # Düz yerleşim (deploy/paketle.sh çıktısı): public_html. Depo yerleşiminde: server/public
     root /var/www/ailemnerede/public_html;

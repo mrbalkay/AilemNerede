@@ -13,6 +13,8 @@ use AilemNerede\Services\Sigorta;
 use AilemNerede\Site\Layout;
 
 $days = (int) Config::get('retention.history_days', 30);
+// Sitenin alan adı (config app.base_url); eski adres takma ad olarak çalışsa da metinde asıl adres geçer
+$alan = (string) (parse_url((string) Config::get('app.base_url', 'https://ailemnerede.com.tr'), PHP_URL_HOST) ?: 'ailemnerede.com.tr');
 $proDays = max(Plans::PRO_HISTORY_DAYS, $days);
 $acente = Sigorta::agencyName();
 $eventDays = (int) Config::get('retention.events_days', 90);
@@ -29,7 +31,7 @@ Layout::head('Privacy notice (KVKK)', 'Ailem Nerede? privacy notice under the Tu
   <p class="tarih">Version <?= AuthController::TEXT_VERSION ?></p>
   <p class="ceviri-notu">This is an English translation provided for convenience. In case of any discrepancy, the <a href="<?= Layout::e(Layout::switchUrl()) ?>" lang="tr" hreflang="tr">Turkish version</a> prevails.</p>
 
-  <p>This notice has been prepared pursuant to Article 10 of the Turkish Personal Data Protection Law No. 6698 ("KVKK") to inform you about your personal data that is processed when you use the Ailem Nerede? mobile app, the web app and the website <strong>ailemnerede.balkay.net</strong>.</p>
+  <p>This notice has been prepared pursuant to Article 10 of the Turkish Personal Data Protection Law No. 6698 ("KVKK") to inform you about your personal data that is processed when you use the Ailem Nerede? mobile app, the web app and the website <strong><?= htmlspecialchars($alan) ?></strong>.</p>
 
   <h2>1. Data controller</h2>
   <div class="kutu">

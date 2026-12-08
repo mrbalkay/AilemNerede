@@ -19,9 +19,9 @@ App Store'da mağaza adı benzersiz olmalı, en çok 30 karakter. Telefondaki ad
 
 | | Türkçe | İngilizce |
 |---|---|---|
-| Destek URL'si | `https://ailemnerede.balkay.net/destek` | `https://ailemnerede.balkay.net/en/support` |
-| Gizlilik politikası | `https://ailemnerede.balkay.net/gizlilik` | `https://ailemnerede.balkay.net/en/privacy` |
-| Tanıtım sitesi | `https://ailemnerede.balkay.net` | `https://ailemnerede.balkay.net/en` |
+| Destek URL'si | `https://ailemnerede.com.tr/destek` | `https://ailemnerede.com.tr/en/support` |
+| Gizlilik politikası | `https://ailemnerede.com.tr/gizlilik` | `https://ailemnerede.com.tr/en/privacy` |
+| Tanıtım sitesi | `https://ailemnerede.com.tr` | `https://ailemnerede.com.tr/en` |
 
 ## App Store Connect'e yükleme
 
@@ -110,9 +110,9 @@ Play Console'da ayrı izin beyan formu istenmez; Veri güvenliği formunda "Sağ
 \** Teklif talebi kişinin kendi başlattığı ve acenteye gideceğini açıkça onayladığı bir aktarımdır; Google bunu "paylaşım" saymaz. Konum ve sürüş verisi acenteye gitmez.
 
 - Veriler aktarım sırasında şifreleniyor mu? **Evet** (HTTPS).
-- Kullanıcı verilerinin silinmesini isteyebilir mi? **Evet**: uygulamada Ben > Hesap ayarları > Hesabımı sil, web'de https://ailemnerede.balkay.net/hesap-silme
-- Hesap silme bağlantısı (Play Console > Uygulama içeriği): `https://ailemnerede.balkay.net/hesap-silme`
-- Gizlilik politikası: `https://ailemnerede.balkay.net/gizlilik`
+- Kullanıcı verilerinin silinmesini isteyebilir mi? **Evet**: uygulamada Ben > Hesap ayarları > Hesabımı sil, web'de https://ailemnerede.com.tr/hesap-silme
+- Hesap silme bağlantısı (Play Console > Uygulama içeriği): `https://ailemnerede.com.tr/hesap-silme`
+- Gizlilik politikası: `https://ailemnerede.com.tr/gizlilik`
 
 ### Hedef kitle
 

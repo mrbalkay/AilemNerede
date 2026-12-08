@@ -47,8 +47,11 @@ final class AppController
     }
 
     /** @return array{version?:string,url?:string} App Store'daki sürüm ve sayfa (önbellekli) */
-    private static function appStore(): array
+    public static function appStore(): array
     {
+        if (Config::get('app.env') === 'test') {
+            return [];
+        }
         $bundle = (string) Config::get('mobile.ios_bundle_id', '');
         if ($bundle === '') {
             return [];

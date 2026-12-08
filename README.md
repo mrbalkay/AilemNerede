@@ -2,7 +2,7 @@
 
 Aileler için konum paylaşım uygulaması. Çemberdeki herkes uygulamayı **kendi telefonuna kurar**, davet koduyla katılır ve paylaştığını her zaman görür. Gizli takip yoktur.
 
-- **Tanıtım sitesi, web uygulaması ve API:** https://ailemnerede.balkay.net
+- **Tanıtım sitesi, web uygulaması ve API:** https://ailemnerede.com.tr (eski adres ailemnerede.balkay.net de çalışır)
 - **Sunucu:** saf PHP 8.1+ ve MySQL 8, kendi VPS'inizde (Hestia panelde her şey `public_html` altında). Composer veya üçüncü taraf bulut veritabanı gerekmez. Kurulum `setup.php` sihirbazıyla yapılır.
 - **Yönetim paneli:** `/yonetim`. Kullanıcılar, Pro'ya geçenler, site ziyaretçileri (tekil/toplam, insan/bot). İki aşamalı doğrulama, IP kısıtı, işlem günlüğü. Panelde konum görüntüleme yoktur: konum ve konum geçmişi yalnızca kullanıcının ve çemberinindir.
 - **Mobil:** Flutter (Android, iPhone). Web sürümü yalnızca görüntüler, konum paylaşmaz.
