@@ -292,7 +292,7 @@ final class PremiumController
         $info = Magaza::jwsPayload((string) ($payload['data']['signedTransactionInfo'] ?? ''));
         $orig = (string) ($info['originalTransactionId'] ?? '');
         $sub = $orig !== '' ? Abonelik::byAppleOriginal($orig) : null;
-        return new Response(['ok' => true, 'refreshed' => $sub !== null ? Abonelik::refresh($sub) : null]);
+        return new Response(['ok' => true, 'refreshed' => self::webhookRefresh($req, $sub)]);
     }
 
     /**
@@ -311,6 +311,25 @@ final class PremiumController
         }
         $token = (string) ($data['subscriptionNotification']['purchaseToken'] ?? '');
         $sub = $token !== '' ? Abonelik::byGoogleToken($token) : null;
-        return new Response(['ok' => true, 'refreshed' => $sub !== null ? Abonelik::refresh($sub) : null]);
+        return new Response(['ok' => true, 'refreshed' => self::webhookRefresh($req, $sub)]);
+    }
+
+    /**
+     * Bildirimler kimlik doğrulamasızdır: biri aynı kimlikle art arda gönderip mağaza API kotasını
+     * tüketmesin diye IP başına sınır konur ve son bir dakikada sorulmuş abonelik yeniden sorulmaz.
+     *
+     * @param array<string,mixed>|null $sub
+     */
+    private static function webhookRefresh(Request $req, ?array $sub): ?string
+    {
+        RateLimiter::hit('store-webhook:' . $req->ip, 300, 60);
+        if ($sub === null) {
+            return null;
+        }
+        $son = $sub['last_checked_at'] !== null ? strtotime($sub['last_checked_at'] . ' UTC') : 0;
+        if ($son > time() - 60) {
+            return null;
+        }
+        return Abonelik::refresh($sub);
     }
 }

@@ -119,6 +119,10 @@ final class Magaza
                 if (isset($info['revocationDate'])) {
                     $row['status'] = 'refunded';
                 }
+                // Ödeme ek süresinde işlemin bitişi geçmiştedir; erişim ek sürenin sonuna kadar sürer
+                if ($row['status'] === 'grace' && isset($renewal['gracePeriodExpiresDate'])) {
+                    $row['expires_at'] = gmdate('Y-m-d H:i:s', intdiv((int) $renewal['gracePeriodExpiresDate'], 1000));
+                }
                 // Aynı grupta birden çok kayıt: etkin olan, yoksa en geç biten
                 if ($best === null || self::rank($row) > self::rank($best)) {
                     $best = $row;
@@ -286,7 +290,9 @@ final class Magaza
 
     private static function testMode(): bool
     {
-        return Config::get('app.env') === 'test' || Config::get('store.test_receipts') === true;
+        $env = Config::get('app.env');
+        // store.test_receipts yalnızca geliştirme ortamında geçerlidir; canlıda sahte makbuz asla kabul edilmez
+        return $env === 'test' || ($env === 'development' && Config::get('store.test_receipts') === true);
     }
 
     /**

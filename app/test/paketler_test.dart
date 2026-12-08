@@ -25,6 +25,7 @@ class SahteMagaza implements MagazaKaynagi {
   final satinAlinan = <String>[];
   bool hazir = true;
   int geriYuklemeler = 0;
+  int bekleyenSorgulari = 0;
 
   @override
   Future<bool> hazirMi() async => hazir;
@@ -43,6 +44,9 @@ class SahteMagaza implements MagazaKaynagi {
 
   @override
   Future<void> geriYukle() async => geriYuklemeler++;
+
+  @override
+  Future<void> bekleyenleriSor() async => bekleyenSorgulari++;
 
   @override
   Future<void> tamamla(SatinAlma s) async => tamamlananlar.add(s.ref);
@@ -152,6 +156,7 @@ void main() {
     late int durum;
     late int yenilemeler;
     late PaketSatinAlma s;
+    int? cid;
 
     setUp(() {
       _kurulum();
@@ -159,6 +164,7 @@ void main() {
       istekler = [];
       durum = 200;
       yenilemeler = 0;
+      cid = 7;
       final api = Api(client: MockClient((r) async {
         istekler.add({'yol': r.url.path, ...jsonDecode(r.body) as Map<String, dynamic>});
         return http.Response(
@@ -169,7 +175,7 @@ void main() {
           headers: {'content-type': 'application/json'},
         );
       }));
-      s = PaketSatinAlma(kaynak: magaza, api: api, cemberId: () => 7, paketYenile: () async => yenilemeler++)..baslat();
+      s = PaketSatinAlma(kaynak: magaza, api: api, cemberId: () => cid, paketYenile: () async => yenilemeler++)..baslat();
     });
 
     Future<void> bekle() => Future<void>.delayed(const Duration(milliseconds: 20));
@@ -220,6 +226,39 @@ void main() {
       await bekle();
       expect(magaza.tamamlananlar, ['2000000999']);
       expect(s.hata, 'sunucu iletisi');
+    });
+
+    test('açılışta onaylanmamış satın alımlar sorulur (Android iade etmesin)', () async {
+      expect(magaza.bekleyenSorgulari, 1);
+      // Zaten onaylanmış eski abonelik: sunucuya her açılışta sorulmaz
+      magaza.akis.add([const SatinAlma(urunId: 'ailemnerede_pro_aylik', platform: 'google', ref: 'eski', durum: SatinAlmaDurumu.geriYuklendi, tamamlanmali: false)]);
+      await bekle();
+      expect(istekler, isEmpty);
+      // Doğrulanamamış satın alım: taşımadan doğrulanır
+      magaza.akis.add([const SatinAlma(urunId: 'ailemnerede_pro_aylik', platform: 'google', ref: 'yarim', durum: SatinAlmaDurumu.geriYuklendi, tamamlanmali: true)]);
+      await bekle();
+      expect(istekler.single['purchase_token'], 'yarim');
+      expect(istekler.single['move'], isFalse);
+    });
+
+    test('vazgeçilen satın almadan sonra gelen yenileme çembere taşınmaz', () async {
+      await s.satinAl('ailemnerede_pro_aylik');
+      magaza.akis.add([_alim('x', SatinAlmaDurumu.iptal)]);
+      await bekle();
+      magaza.akis.add([_alim('2000000555', SatinAlmaDurumu.geriYuklendi)]);
+      await bekle();
+      expect(istekler.single['move'], isFalse);
+    });
+
+    test('çember seçili değilse işlem takılı kalmaz, hata gösterilir', () async {
+      cid = null;
+      await s.satinAl('ailemnerede_pro_aylik');
+      magaza.akis.add([_alim('2000000666')]);
+      await bekle();
+      expect(s.isleniyor, isFalse);
+      expect(s.hata, isNotNull);
+      expect(istekler, isEmpty);
+      expect(magaza.tamamlananlar, isEmpty);
     });
 
     test('iptal edilen satın alma sessizce kapanır', () async {

@@ -38,6 +38,10 @@ abstract class MagazaKaynagi {
   Future<void> satinAl(String urunId);
   Future<void> geriYukle();
   Future<void> tamamla(SatinAlma s);
+
+  /// Açılışta onaylanmamış satın alımları yeniden iletir. iOS bunu kendisi yapar;
+  /// Google Play yapmaz ve 3 gün içinde onaylanmayan satın alımı iade eder.
+  Future<void> bekleyenleriSor();
 }
 
 class IapMagaza implements MagazaKaynagi {
@@ -91,6 +95,13 @@ class IapMagaza implements MagazaKaynagi {
   Future<void> geriYukle() => InAppPurchase.instance.restorePurchases();
 
   @override
+  Future<void> bekleyenleriSor() async {
+    if (_destekli && defaultTargetPlatform == TargetPlatform.android && await InAppPurchase.instance.isAvailable()) {
+      await InAppPurchase.instance.restorePurchases();
+    }
+  }
+
+  @override
   Future<void> tamamla(SatinAlma s) async {
     final ham = s.ham;
     if (ham is PurchaseDetails && ham.pendingCompletePurchase) {
@@ -100,7 +111,8 @@ class IapMagaza implements MagazaKaynagi {
 }
 
 /// Satın alma akışı: mağazadan gelen satın alımı sunucuya doğrulatır, sonra mağazada tamamlar.
-/// Sunucuya ulaşılamazsa tamamlanmaz; mağaza bir sonraki açılışta yeniden iletir.
+/// Sunucuya ulaşılamazsa tamamlanmaz; bir sonraki açılışta yeniden doğrulanır (iOS kendisi iletir,
+/// Android'de açılışta onaylanmamış satın alımlar sorulur).
 class PaketSatinAlma extends ChangeNotifier {
   PaketSatinAlma({required this.kaynak, required this.api, required this.cemberId, required this.paketYenile});
 
@@ -128,6 +140,8 @@ class PaketSatinAlma extends ChangeNotifier {
       isleniyor = false;
       notifyListeners();
     });
+    // Hata olursa sessiz geçilir: kişi "Satın alımları geri yükle"ye dokunabilir
+    kaynak.bekleyenleriSor().catchError((Object _) {});
   }
 
   Future<void> urunleriYukle(List<String> kimlikler) async {
@@ -159,6 +173,7 @@ class PaketSatinAlma extends ChangeNotifier {
       await kaynak.satinAl(urunId);
     } catch (_) {
       isleniyor = false;
+      _kullaniciIstedi = false;
       hata = tx('Satın alma başlatılamadı. Tekrar dene.', "The purchase couldn't be started. Please try again.");
       notifyListeners();
     }
@@ -174,6 +189,7 @@ class PaketSatinAlma extends ChangeNotifier {
       await kaynak.geriYukle();
       // Geri yüklenecek bir şey yoksa mağaza hiçbir şey iletmez
       Timer(const Duration(seconds: 8), () {
+        _kullaniciIstedi = false;
         if (isleniyor) {
           isleniyor = false;
           bilgi ??= tx('Bu mağaza hesabında geri yüklenecek abonelik bulunamadı.', 'No subscription to restore was found for this store account.');
@@ -182,6 +198,7 @@ class PaketSatinAlma extends ChangeNotifier {
       });
     } catch (_) {
       isleniyor = false;
+      _kullaniciIstedi = false;
       hata = tx('Satın alımlar geri yüklenemedi. Tekrar dene.', "Purchases couldn't be restored. Please try again.");
       notifyListeners();
     }
@@ -195,12 +212,16 @@ class PaketSatinAlma extends ChangeNotifier {
           bilgi = tx('Ödeme onayı bekleniyor…', 'Waiting for payment approval…');
         case SatinAlmaDurumu.iptal:
           isleniyor = false;
+          _kullaniciIstedi = false;
           if (s.tamamlanmali) await kaynak.tamamla(s);
         case SatinAlmaDurumu.hata:
           isleniyor = false;
+          _kullaniciIstedi = false;
           hata = tx('Satın alma tamamlanamadı.', "The purchase couldn't be completed.");
           if (s.tamamlanmali) await kaynak.tamamla(s);
         case SatinAlmaDurumu.tamam || SatinAlmaDurumu.geriYuklendi:
+          // Açılış sorgusunda gelen, zaten onaylanmış eski abonelik: sunucuya her açılışta sorulmaz
+          if (s.durum == SatinAlmaDurumu.geriYuklendi && !s.tamamlanmali && !_kullaniciIstedi) continue;
           await _dogrula(s);
       }
       notifyListeners();
@@ -209,7 +230,14 @@ class PaketSatinAlma extends ChangeNotifier {
 
   Future<void> _dogrula(SatinAlma s) async {
     final cid = cemberId();
-    if (cid == null || s.ref == null) return;
+    if (cid == null || s.ref == null) {
+      // Tamamlanmaz: çember seçilince ya da bir sonraki açılışta yeniden doğrulanır
+      isleniyor = false;
+      _kullaniciIstedi = false;
+      hata = tx('Satın alım doğrulanamadı: önce bir çember seç, sonra "Satın alımları geri yükle"ye dokun.',
+          'The purchase couldn\'t be verified: choose a circle first, then tap "Restore purchases".');
+      return;
+    }
     isleniyor = true;
     notifyListeners();
     try {

@@ -157,6 +157,22 @@ $iade = Magaza::appleParse(['data' => [['lastTransactions' => [
     ['originalTransactionId' => '9', 'status' => 1, 'signedTransactionInfo' => jws(['productId' => 'ailemnerede_pro_aylik', 'expiresDate' => $ms, 'revocationDate' => 1])],
 ]]]], '9', 'Production');
 check('Apple: iade edilen işlem erişim vermez', $iade['status'] === 'refunded');
+$ekSure = Magaza::appleParse(['data' => [['lastTransactions' => [
+    ['originalTransactionId' => '10', 'status' => 4, 'signedTransactionInfo' => jws(['productId' => 'ailemnerede_pro_aylik', 'expiresDate' => (time() - 3600) * 1000]),
+        'signedRenewalInfo' => jws(['autoRenewStatus' => 1, 'gracePeriodExpiresDate' => $ms])],
+]]]], '10', 'Production');
+check('Apple: ödeme ek süresinde bitiş ek sürenin sonu olur (Pro sürer)', $ekSure['status'] === 'grace' && $ekSure['expires_at'] === gmdate('Y-m-d H:i:s', intdiv($ms, 1000)), $ekSure);
+Config::set('app.env', 'production');
+Config::set('store.test_receipts', true);
+try {
+    Magaza::verify('google', 'test-active-bedava');
+    check('canlı ortamda test makbuzu kabul edilmez', false);
+} catch (HttpException $e) {
+    check('canlı ortamda test makbuzu kabul edilmez', $e->status >= 400, $e->errorCode);
+} finally {
+    Config::set('app.env', 'test');
+    Config::set('store.test_receipts', null);
+}
 try {
     Magaza::appleParse(['bundleId' => 'baska.uygulama', 'data' => []], '1', 'Production');
     check('Apple: başka uygulamanın yanıtı reddedilir', false);
@@ -235,11 +251,15 @@ q("INSERT INTO circle_members (circle_id, user_id, role) VALUES (?, ?, 'admin')"
 check('geri dönünce Pro sürer', plan($B, $aile)['tier'] === 'pro');
 
 echo "Webhook ve yeniden sorgu\n";
-q("UPDATE subscriptions SET status = 'expired' WHERE user_id = ?", [$aId]);
+q("UPDATE subscriptions SET status = 'expired', last_checked_at = NULL WHERE user_id = ?", [$aId]);
 check('durum bozulunca Pro kapanır', plan($B, $aile)['tier'] === 'free');
 $orig = (string) q('SELECT original_transaction_id FROM subscriptions WHERE user_id = ?', [$aId])->fetchColumn();
 [$s, $r] = call('POST', '/subscriptions/webhook/apple', ['signedPayload' => jws(['notificationType' => 'DID_RENEW', 'data' => ['signedTransactionInfo' => jws(['originalTransactionId' => $orig, 'status' => 'sahte'])]])]);
 check('Apple bildirimi mağazaya yeniden sorar (içeriğe güvenmez)', $s === 200 && $r['refreshed'] === 'active' && plan($B, $aile)['tier'] === 'pro', $r);
+q("UPDATE subscriptions SET status = 'expired' WHERE user_id = ?", [$aId]);
+[$s, $r] = call('POST', '/subscriptions/webhook/apple', ['signedPayload' => jws(['data' => ['signedTransactionInfo' => jws(['originalTransactionId' => $orig])]])]);
+check('az önce sorulan abonelik için bildirim mağazaya yeniden sormaz', $s === 200 && $r['refreshed'] === null, $r);
+q("UPDATE subscriptions SET status = 'active' WHERE user_id = ?", [$aId]);
 [$s, $r] = call('POST', '/subscriptions/webhook/apple', ['signedPayload' => jws(['data' => ['signedTransactionInfo' => jws(['originalTransactionId' => 'bilinmeyen'])]])]);
 check('bilinmeyen abonelik bildirimi yok sayılır', $s === 200 && $r['refreshed'] === null, $r);
 [$s] = call('POST', '/subscriptions/webhook/apple', ['signedPayload' => 'bozuk']);
@@ -248,7 +268,7 @@ check('bozuk Apple bildirimi 400', $s === 400);
 $token = "test-active-g$run";
 [$s, $r] = call('POST', '/subscriptions/verify', ['circle_id' => $cemin, 'platform' => 'google', 'purchase_token' => $token], $C);
 check('Google satın alımı doğrulanır', $s === 200 && $r['plan']['tier'] === 'pro' && $r['subscription']['platform'] === 'google', $r);
-q("UPDATE subscriptions SET status = 'grace' WHERE platform = 'google' AND user_id = ?", [$cId]);
+q("UPDATE subscriptions SET status = 'grace', last_checked_at = NULL WHERE platform = 'google' AND user_id = ?", [$cId]);
 $msg = base64_encode((string) json_encode(['packageName' => 'net.balkay.ailemnerede', 'subscriptionNotification' => ['notificationType' => 2, 'purchaseToken' => $token]]));
 [$s, $r] = call('POST', '/subscriptions/webhook/google', ['message' => ['data' => $msg]]);
 check('Google bildirimi jetonla aboneliği bulup yeniden sorar', $s === 200 && $r['refreshed'] === 'active', $r);
