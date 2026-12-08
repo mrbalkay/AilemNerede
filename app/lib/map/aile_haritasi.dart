@@ -455,7 +455,12 @@ abstract final class HaritaKatmani {
   static Future<void> _uyeResimleri(MapLibreMapController c, List<Member> uyeler) async {
     for (final m in uyeler.where((m) => m.location != null)) {
       final ad = uyeIkonAdi(m);
-      await _resimler(c).ekle(ad, () async => c.addImage(ad, await HaritaResmi.uye(m, foto: await _foto(m)), false, 3));
+      await _resimler(c).ekle(ad, () async {
+        final foto = await _foto(m);
+        await c.addImage(ad, await HaritaResmi.uye(m, foto: foto), false, 3);
+        // Fotoğraf alınamadıysa baş harf geçicidir: sonraki güncellemede yeniden denenir
+        if (m.photoVersion != null && foto == null) throw const GeciciResim();
+      });
     }
   }
 

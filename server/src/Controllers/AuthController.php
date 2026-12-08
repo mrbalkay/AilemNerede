@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace AilemNerede\Controllers;
 
 use AilemNerede\Core\Auth;
+use AilemNerede\Core\Config;
 use AilemNerede\Core\Db;
 use AilemNerede\Core\HttpException;
 use AilemNerede\Core\RateLimiter;
@@ -220,6 +221,7 @@ final class AuthController
             }
         }
         if (array_key_exists('password', $b)) {
+            self::sifreDenemesi(Auth::id());
             $current = (string) V::str($b, 'current_password', 1, 128);
             $hash = (string) Db::value('SELECT password_hash FROM users WHERE id = ?', [Auth::id()]);
             if (!password_verify($current, $hash)) {
@@ -330,9 +332,19 @@ final class AuthController
         Mailer::send(
             $old,
             'Ailem Nerede? e-posta adresiniz değiştirildi',
-            "Merhaba,\n\nAilem Nerede? hesabınızın e-posta adresi " . self::maskEmail($new) . " olarak değiştirildi. Bundan sonra giriş için yeni adresinizi kullanın.\n\nBu değişikliği siz yapmadıysanız bu e-postayı yanıtlayarak hemen bize bildirin.\n\nAilem Nerede?"
+            "Merhaba,\n\nAilem Nerede? hesabınızın e-posta adresi " . self::maskEmail($new) . " olarak değiştirildi. Bundan sonra giriş için yeni adresinizi kullanın.\n\nBu değişikliği siz yapmadıysanız hemen bizimle iletişime geçin"
+                . (($destek = (string) Config::get('legal.contact_email', '')) !== '' ? ": $destek" : '.') . "\n\nAilem Nerede?"
         );
         return new Response(['user' => self::userOut(self::loadUser($uid))]);
+    }
+
+    /**
+     * Oturum açıkken mevcut şifre denemesi (şifre değiştirme, hesap silme): çalınmış bir jetonla
+     * şifre tahmin edilip diğer oturumlar kapatılamasın diye saatte 10 (test ortamında da).
+     */
+    private static function sifreDenemesi(int $uid): void
+    {
+        RateLimiter::hit('pw-check:' . $uid, 10, 3600, true);
     }
 
     /** "mehmet@alan.com" → "m***@alan.com" */
@@ -350,6 +362,7 @@ final class AuthController
     {
         $password = (string) V::str($req->body, 'password', 1, 128);
         $userId = Auth::id();
+        self::sifreDenemesi($userId);
         $hash = (string) Db::value('SELECT password_hash FROM users WHERE id = ?', [$userId]);
         if (!password_verify($password, $hash)) {
             throw new HttpException(400, 'invalid_credentials', 'Şifre hatalı.');

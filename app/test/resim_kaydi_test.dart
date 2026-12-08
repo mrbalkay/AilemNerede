@@ -84,5 +84,16 @@ void main() {
     await Future.wait([b, c]);
     expect(n, 2);
   });
-}
 
+  test('geçici eklenen resim (ör. fotoğraf alınamadı) kayda girmez, sonra yeniden eklenir', () async {
+    final k = ResimKaydi();
+    var n = 0;
+    await k.ekle('a', () async {
+      n++;
+      throw const GeciciResim();
+    });
+    await k.ekle('a', () async => n++);
+    await k.ekle('a', () async => n++);
+    expect(n, 2);
+  });
+}

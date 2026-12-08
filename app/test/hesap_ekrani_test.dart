@@ -1,11 +1,48 @@
 import 'package:ailemnerede/api/api.dart';
+import 'package:ailemnerede/api/models.dart';
 import 'package:ailemnerede/screens/hesap_ekrani.dart';
+import 'package:ailemnerede/state/app_state.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<void> _ac(WidgetTester t, Widget w) => t.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: w))));
 
 void main() {
+  test('fotoğraf boyutu denetimi', () {
+    expect(fotoBoyutHatasi(120000), isNull);
+    expect(fotoBoyutHatasi(700000), isNull);
+    expect(fotoBoyutHatasi(700001), contains('çok büyük'));
+  });
+
+  testWidgets('hesap ekranı açıkken oturum kapanırsa ekran kapanır', (t) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+    final app = AppState()..user = User(id: 1, name: 'Ayşe', email: 'a@b.c', avatarColor: '#0E7C7B', ageGroup: 'adult');
+    await t.pumpWidget(ChangeNotifierProvider<AppState>.value(
+      value: app,
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HesapEkrani())),
+            child: const Text('kök'),
+          ),
+        ),
+      ),
+    ));
+    await t.tap(find.text('kök'));
+    await t.pumpAndSettle();
+    expect(find.byType(HesapEkrani), findsOneWidget);
+    app.user = null; // başka cihazda şifre değişti, hesap askıya alındı vb.
+    app.notifyListeners();
+    await t.pumpAndSettle();
+    expect(find.byType(HesapEkrani), findsNothing);
+    expect(find.text('kök'), findsOneWidget);
+  });
+
   group('şifre', () {
     late List<(String, String)> kayitlar;
     late int bitti;

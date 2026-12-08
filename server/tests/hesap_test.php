@@ -194,6 +194,29 @@ check('(hazırlık) Exif eklendi', str_contains($exifli, 'Exif') && @getimagesiz
 [$s, $r] = call('POST', '/me/photo', ['photo' => base64_encode($exifli)], $A);
 [, , $govde] = callRaw('GET', "/users/$aId/photo", null, $A);
 check('EXIF atılır', $s === 200 && $govde !== '' && !str_contains($govde, 'Exif') && !str_contains($govde, 'GPS-41'), $s);
+// Telefon fotoğrafı: pikseller yan, EXIF Orientation=6 (90° saat yönünde döndürülerek gösterilir).
+// Saklanan resmin sol yarısı kırmızı, sağ yarısı mavi: doğru döndürülünce kırmızı üstte olur.
+$yan = imagecreatetruecolor(800, 600);
+imagefilledrectangle($yan, 0, 0, 399, 599, imagecolorallocate($yan, 220, 20, 20));
+imagefilledrectangle($yan, 400, 0, 799, 599, imagecolorallocate($yan, 20, 20, 220));
+ob_start();
+imagejpeg($yan, null, 95);
+$yanJpeg = (string) ob_get_clean();
+$tiff = "MM\0*" . pack('N', 8) . pack('n', 1) . pack('nnN', 0x0112, 3, 1) . pack('nn', 6, 0) . pack('N', 0);
+$app1 = "Exif\0\0" . $tiff;
+$yonlu = substr($yanJpeg, 0, 2) . "\xFF\xE1" . pack('n', strlen($app1) + 2) . $app1 . substr($yanJpeg, 2);
+[$s, $r] = call('POST', '/me/photo', ['photo' => base64_encode($yonlu)], $A);
+[, , $govde] = callRaw('GET', "/users/$aId/photo", null, $A);
+$im = $govde !== '' ? @imagecreatefromstring($govde) : false;
+$renk = function ($im, int $x, int $y): array {
+    $c = imagecolorat($im, $x, $y);
+    return [($c >> 16) & 0xFF, $c & 0xFF];
+};
+[$ustK, $ustM] = $im ? $renk($im, 256, 40) : [0, 0];
+[$altK, $altM] = $im ? $renk($im, 256, 470) : [0, 0];
+check('EXIF yönü uygulanır (yan çekilmiş fotoğraf dik görünür)', $s === 200 && $ustK > 150 && $ustM < 100 && $altM > 150 && $altK < 100, [$s, $ustK, $ustM, $altK, $altM]);
+[$s, $r] = call('POST', '/me/photo', ['photo' => base64_encode($exifli)], $A);
+[, , $govde] = callRaw('GET', "/users/$aId/photo", null, $A);
 check('küçük kare kendi boyutunda kalır', (@getimagesizefromstring($govde) ?: [0])[0] === 300);
 check('yeni yükleme sürümü değiştirir', ($r['user']['photo_version'] ?? 0) !== $surum, $r);
 
@@ -286,6 +309,10 @@ check('eski adresle giriş yapılamaz', giris($bEmail) === '');
 $eski = array_values(array_filter(postalar($bEmail), fn ($m) => str_contains($m['subject'], 'değiştirildi')));
 $maskeli = substr($yeni, 0, 1) . '***@example.com';
 check('eski adrese bilgi gider', count($eski) === 1 && str_contains($eski[0]['text'], $maskeli) && !str_contains($eski[0]['text'], $yeni), $eski);
+$destek = (string) Config::get('legal.contact_email', '');
+check('bilgi e-postası yanıtlamaya değil destek adresine yönlendirir', count($eski) === 1 && !str_contains($eski[0]['text'], 'yanıtlayarak')
+    && ($destek === '' || str_contains($eski[0]['text'], $destek)), [$destek, $eski[0]['text'] ?? '']);
+
 [$s, $r] = call('POST', '/me/email/verify', ['code' => $k4], $B);
 check('kod ikinci kez kullanılamaz', $s === 400, $r);
 
@@ -298,6 +325,18 @@ $gelen = array_slice(postalar($aEmail), $once);
 check('kullanılan adres sızdırılmaz', $s === 200 && ($r['ok'] ?? false) === true && count($gelen) === 1
     && !preg_match('/\b\d{6}\b/', $gelen[0]['text']) && str_contains($gelen[0]['text'], 'zaten')
     && $s2 === 400 && ($ra['user']['email'] ?? '') === $aEmail, [$r, $gelen, $s2]);
+
+echo "Şifre denemesi sınırı\n";
+[$D, $dId] = kaydol('Deniz', "hesap-d+$run@example.com");
+$durumlar = [];
+for ($i = 0; $i < 10; $i++) {
+    [$durumlar[]] = call('PATCH', '/me', ['current_password' => "yanlis-$i", 'password' => 'yeni-sifre-12'], $D);
+}
+[$s11] = call('PATCH', '/me', ['current_password' => 'gizli-sifre-1', 'password' => 'yeni-sifre-12'], $D);
+[$sSil] = call('DELETE', '/me', ['password' => 'gizli-sifre-1'], $D);
+check('mevcut şifre denemeleri saatte 10 ile sınırlı', array_unique($durumlar) === [400] && $s11 === 429 && $sSil === 429, [$durumlar, $s11, $sSil]);
+[$s] = call('PATCH', '/me', ['name' => 'Deniz K'], $D);
+check('şifresiz profil değişikliği sınırdan etkilenmez', $s === 200, $s);
 
 echo "\n$passed başarılı, $failures başarısız\n";
 exit($failures === 0 ? 0 : 1);

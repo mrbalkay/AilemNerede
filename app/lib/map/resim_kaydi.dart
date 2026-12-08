@@ -18,9 +18,16 @@ class ResimKaydi {
       try {
         await ekle();
         eklenen.add(ad);
+      } on GeciciResim {
+        // Haritaya eklendi ama eksik (ör. profil fotoğrafı alınamadı): sonraki çağrı yeniden çizer
       } finally {
         suruyor.remove(ad);
       }
     }();
   }
+}
+
+/// Resim haritaya eklendi ama geçici bir yedekle (ör. fotoğraf yerine baş harf); kayda girmez.
+class GeciciResim implements Exception {
+  const GeciciResim();
 }

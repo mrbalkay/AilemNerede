@@ -18,6 +18,14 @@ const _renkler = ['#0E7C7B', '#F2724B', '#6C5CE7', '#E84393', '#00A8E8', '#F5A62
 
 final _epostaBicimi = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
+/// Sunucunun kabul ettiği en büyük fotoğraf (çözülmüş bayt)
+const fotoEnFazla = 700000;
+
+/// Seçilen fotoğraf sunucuya gönderilemeyecek kadar büyükse kullanıcıya gösterilecek metin.
+/// PNG'de (ekran görüntüsü) seçicinin kalite ayarı işlemez, bu yüzden boyut ayrıca denetlenir.
+String? fotoBoyutHatasi(int bayt) =>
+    bayt > fotoEnFazla ? 'Bu fotoğraf çok büyük. Kamerayla çekilmiş bir fotoğraf seç ya da daha küçük bir resim dene.' : null;
+
 /// Hesap: profil (fotoğraf, ad, renk), e-posta, şifre, bildirim tercihleri, rızalar, verilerim.
 class HesapEkrani extends StatefulWidget {
   const HesapEkrani({super.key});
@@ -118,7 +126,13 @@ class _HesapEkraniState extends State<HesapEkrani> {
           preferredCameraDevice: CameraDevice.front,
         );
         if (dosya == null) return;
-        await app.fotoYukle(await dosya.readAsBytes());
+        final bayt = await dosya.readAsBytes();
+        final hata = fotoBoyutHatasi(bayt.length);
+        if (hata != null) {
+          if (mounted) showInfo(context, hata);
+          return;
+        }
+        await app.fotoYukle(bayt);
       }
     } catch (e) {
       if (mounted) showError(context, e);
@@ -179,7 +193,13 @@ class _HesapEkraniState extends State<HesapEkrani> {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final u = app.user;
-    if (u == null) return const Scaffold(body: SizedBox.shrink());
+    if (u == null) {
+      // Oturum başka yerden kapandı (şifre başka cihazda değişti, askı): giriş ekranı kökte
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+      });
+      return const Scaffold(body: SizedBox.shrink());
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('Hesap')),
       body: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
