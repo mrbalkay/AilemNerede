@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/dil.dart';
+import '../services/bildirim_yonlendirme.dart';
 import '../services/notifications.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'afet_ekrani.dart';
 import 'feed_tab.dart';
 import 'map_tab.dart';
 import 'me_tab.dart';
@@ -31,7 +33,28 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _ilkSorular());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _ilkSorular();
+      // Uygulama bir afet bildirimine dokunularak açıldıysa
+      _afetBildirimi();
+    });
+    BildirimYonlendirme.bekleyen.addListener(_afetBildirimi);
+  }
+
+  /// Afet bildirimine dokunuldu: ilgili çember seçilir ve afet ekranı açılır
+  void _afetBildirimi() {
+    final cid = BildirimYonlendirme.bekleyen.value;
+    if (cid == null || !mounted) return;
+    BildirimYonlendirme.islendi();
+    final app = context.read<AppState>();
+    if (!app.afetModu || !app.circles.any((c) => c.id == cid)) return;
+    if (app.selectedCircleId != cid) {
+      app.selectCircle(cid).catchError((Object e) => debugPrint('Çember seçilemedi: $e'));
+    }
+    setState(() => _tab = 0);
+    final nav = Navigator.of(context);
+    nav.popUntil((r) => r.isFirst);
+    nav.push(MaterialPageRoute<void>(builder: (_) => AfetEkrani(circleId: cid)));
   }
 
   /// Ana ekran ilk açılınca: önce yolculuk özeti rızası, sonra (konum akışından bağımsız) bildirim izni.
@@ -77,6 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    BildirimYonlendirme.bekleyen.removeListener(_afetBildirimi);
     _izinDinleyici?.dispose();
     super.dispose();
   }

@@ -8,6 +8,7 @@ import '../api/api.dart';
 import '../config.dart';
 import '../l10n/dil.dart';
 import '../state/session_store.dart';
+import 'bildirim_yonlendirme.dart';
 import 'location_service.dart';
 import 'notifications.dart';
 
@@ -96,6 +97,22 @@ class PushService {
   }
 
   static PushArka get _arka => arka ?? const _FirebaseArka();
+
+  static StreamSubscription<RemoteMessage>? _dokunma;
+
+  /// Push bildirimine dokunulunca (uygulama arka planda ya da kapalıyken) yönlendirme. Yalnızca
+  /// arayüz uygulamasında, Firebase başlatıldıktan sonra çağrılır; rızadan bağımsızdır (kapalıysa
+  /// zaten push gelmez).
+  static Future<void> dokunmalariDinle() async {
+    if (!_initialized || _dokunma != null) return;
+    try {
+      _dokunma = FirebaseMessaging.onMessageOpenedApp.listen((m) => BildirimYonlendirme.veriDokunuldu(m.data));
+      final ilk = await FirebaseMessaging.instance.getInitialMessage();
+      if (ilk != null) BildirimYonlendirme.veriDokunuldu(ilk.data);
+    } catch (e) {
+      debugPrint('Bildirim dokunuşları dinlenemedi: $e');
+    }
+  }
 
   /// Rıza verildiyse jetonu sunucuya kaydeder ve dinleyicileri (bir kez) kurar. Başarısızsa
   /// [active] false olur ve artan aralıkla yeniden denenir.
@@ -235,7 +252,10 @@ class PushService {
     }
     final n = m.notification;
     if (n == null) return;
+    final tur = m.data['type']?.toString() ?? '';
+    final cember = int.tryParse(m.data['circle_id']?.toString() ?? '');
     LocalNotifications.show(
+      payload: cember == null ? null : BildirimYonlendirme.yuk(tur, cember),
       id: int.tryParse(m.data['event_id']?.toString() ?? '') ?? m.hashCode,
       title: n.title ?? 'Ailem Nerede?',
       body: n.body ?? '',

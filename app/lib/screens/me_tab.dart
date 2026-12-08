@@ -9,6 +9,7 @@ import '../services/location_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'afet_hazirligi_ekrani.dart';
 import 'bildirim_sesleri_ekrani.dart';
 import 'circle_screen.dart';
 import 'hesap_ekrani.dart';
@@ -129,6 +130,17 @@ class _MeTabState extends State<MeTab> {
           title: Text(tx('Çember kur veya koda katıl', 'Create a circle or join with a code')),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CircleSetupScreen(standalone: true))),
         ),
+        // Afet modu bayrağı açıksa (web'de değil: SMS, 112 ve yerel hatırlatmalar telefonda)
+        if (app.afetModu && !kIsWeb) ...[
+          _Section(tx('Afet', 'Emergencies')),
+          ListTile(
+            leading: const Icon(Icons.health_and_safety_rounded, color: Renk.sos),
+            title: Text(tx('Afet hazırlığı', 'Emergency preparedness')),
+            subtitle: Text(tx('Buluşma noktası, toplanma alanı, afet çantası, son depremler', 'Meeting point, assembly area, emergency kit, recent earthquakes')),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AfetHazirligiEkrani())),
+          ),
+        ],
         if (app.paketlerGorunur) ...[
           _Section(tx('Paketler', 'Plans')),
           ListTile(

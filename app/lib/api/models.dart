@@ -203,6 +203,9 @@ class CircleDetail {
   final List<Member> members;
   final Plan plan;
 
+  /// Etkin afet kontrolü (afet modu); yoksa ya da bayrak kapalıysa null
+  final AfetKontrol? disaster;
+
   CircleDetail({
     required this.id,
     required this.name,
@@ -211,10 +214,23 @@ class CircleDetail {
     required this.invite,
     required this.members,
     this.plan = Plan.ucretsiz,
+    this.disaster,
   });
 
   bool get isAdmin => myRole == 'admin';
   Member? get me => members.where((m) => m.isMe).firstOrNull;
+
+  /// Aynı çember, başka afet kontrolüyle (afet ekranı yenilemesi)
+  CircleDetail afetle(AfetKontrol? k) => CircleDetail(
+        id: id,
+        name: name,
+        myRole: myRole,
+        mySharingEnabled: mySharingEnabled,
+        invite: invite,
+        members: members,
+        plan: plan,
+        disaster: k,
+      );
 
   factory CircleDetail.fromJson(Map<String, dynamic> j) {
     final c = j['circle'] as Map<String, dynamic>;
@@ -226,6 +242,8 @@ class CircleDetail {
       invite: c['invite'] is Map<String, dynamic> ? Invite.fromJson(c['invite'] as Map<String, dynamic>) : null,
       members: (j['members'] as List).map((m) => Member.fromJson(m as Map<String, dynamic>)).toList(),
       plan: c['plan'] is Map<String, dynamic> ? Plan.fromJson(c['plan'] as Map<String, dynamic>) : Plan.ucretsiz,
+      // Tasarımda üst düzeyde; çember nesnesinin içinde gelirse de okunur
+      disaster: AfetKontrol.jsondan(j['disaster'] ?? c['disaster']),
     );
   }
 }
@@ -475,4 +493,290 @@ class SosAlert {
         status: j['status'] as String? ?? 'active',
         createdAt: _date(j['created_at']),
       );
+}
+
+// ---------------- Afet modu ----------------
+
+/// Sayı ya da sayı metni (MySQL DECIMAL metin olarak gelebilir)
+double? _sayi(dynamic v) => v is num ? v.toDouble() : (v is String ? double.tryParse(v.replaceAll(',', '.')) : null);
+int? _tamsayi(dynamic v) => v is int ? v : (v is num ? v.toInt() : (v is String ? int.tryParse(v) : null));
+bool _dogru(dynamic v) => v == true || v == 1 || v == '1';
+String? _metin(dynamic v) => v is String && v.trim().isNotEmpty ? v : null;
+
+/// AFAD deprem bilgisi. Saatler sunucudan UTC gelir, yerel saate çevrilir.
+class Deprem {
+  final int id;
+  final String source;
+  final String? eventId;
+  final double magnitude;
+  final String? magType;
+  final String location;
+  final double? lat;
+  final double? lng;
+  final double? depthKm;
+  final DateTime? occurredAt;
+
+  /// Etki yarıçapı; yalnızca afet kontrolüne bağlı depremde dolu
+  final int? radiusKm;
+  final String attribution;
+
+  const Deprem({
+    required this.id,
+    this.source = 'afad',
+    this.eventId,
+    required this.magnitude,
+    this.magType,
+    required this.location,
+    this.lat,
+    this.lng,
+    this.depthKm,
+    this.occurredAt,
+    this.radiusKm,
+    this.attribution = afadAtfi,
+  });
+
+  /// Deprem verisinin tek kaynağı
+  static const afadAtfi = 'AFAD Deprem Dairesi Başkanlığı';
+
+  factory Deprem.fromJson(Map<String, dynamic> j, {String? atif}) => Deprem(
+        id: _tamsayi(j['id']) ?? 0,
+        source: _metin(j['source']) ?? 'afad',
+        eventId: j['event_id']?.toString(),
+        magnitude: _sayi(j['magnitude']) ?? 0,
+        magType: _metin(j['mag_type']),
+        location: _metin(j['location']) ?? '',
+        lat: _sayi(j['lat']),
+        lng: _sayi(j['lng']),
+        depthKm: _sayi(j['depth_km']),
+        occurredAt: _date(j['occurred_at']),
+        radiusKm: _tamsayi(j['radius_km']),
+        attribution: _metin(j['attribution']) ?? atif ?? afadAtfi,
+      );
+
+  /// "5,2" (Türkçe) / "5.2" (İngilizce)
+  String get buyuklukMetni {
+    final m = magnitude.toStringAsFixed(1);
+    return Dil.ingilizce ? m : m.replaceAll('.', ',');
+  }
+}
+
+/// Yanıtla birlikte gönderilen konum (yalnızca yanıt satırında saklanır). Sunucu paylaşımı kapalı
+/// üyeninkini (kendisi değilse) null döndürür. Zamanı yanıtın zamanıdır ([AfetUye.respondedAt]).
+class AfetKonumu {
+  final double lat;
+  final double lng;
+  final double? accuracy;
+
+  const AfetKonumu({required this.lat, required this.lng, this.accuracy});
+
+  /// Nesne değilse ya da enlem/boylam eksikse null
+  static AfetKonumu? jsondan(Object? j) {
+    if (j is! Map) return null;
+    final lat = _sayi(j['lat']), lng = _sayi(j['lng']);
+    if (lat == null || lng == null) return null;
+    return AfetKonumu(lat: lat, lng: lng, accuracy: _sayi(j['accuracy']));
+  }
+}
+
+/// Afet kontrolünde bir üyenin durumu
+class AfetUye {
+  final int userId;
+
+  /// Etki alanındaydı (ya da elle başlatıldı): "İyi misin?" soruldu
+  final bool asked;
+
+  /// pending | safe | help
+  final String status;
+  final String? note;
+  final DateTime? respondedAt;
+
+  /// Depreme uzaklık; yalnızca konumu paylaşılan üyelerde
+  final double? distanceKm;
+
+  /// Yanıt anındaki konum; yalnızca konumu paylaşılan üyelerde (ya da kendisi)
+  final AfetKonumu? location;
+
+  const AfetUye({required this.userId, this.asked = false, this.status = 'pending', this.note, this.respondedAt, this.distanceKm, this.location});
+
+  factory AfetUye.fromJson(Map<String, dynamic> j) => AfetUye(
+        userId: _tamsayi(j['user_id']) ?? 0,
+        asked: _dogru(j['asked']),
+        status: switch (j['status']) { 'safe' => 'safe', 'help' => 'help', _ => 'pending' },
+        note: _metin(j['note']),
+        respondedAt: _date(j['responded_at']),
+        distanceKm: _sayi(j['distance_km']),
+        location: AfetKonumu.jsondan(j['location']),
+      );
+
+  bool get iyi => status == 'safe';
+  bool get yardim => status == 'help';
+  bool get bekliyor => status == 'pending';
+}
+
+/// Çemberin etkin afet kontrolü ("İyi misin?")
+class AfetKontrol {
+  final int id;
+
+  /// earthquake | manual
+  final String trigger;
+
+  /// Deneme: bildirimler "Deneme: " önekiyle gider, ekranda DENEME etiketi
+  final bool isTest;
+  final DateTime? createdAt;
+  final DateTime? endedAt;
+
+  /// Elle başlatan üye
+  final int? startedBy;
+  final Deprem? earthquake;
+  final List<AfetUye> members;
+  final int askedCount;
+  final int safeCount;
+  final int helpCount;
+  final int pendingCount;
+
+  const AfetKontrol({
+    required this.id,
+    required this.trigger,
+    this.isTest = false,
+    this.createdAt,
+    this.endedAt,
+    this.startedBy,
+    this.earthquake,
+    this.members = const [],
+    this.askedCount = 0,
+    this.safeCount = 0,
+    this.helpCount = 0,
+    this.pendingCount = 0,
+  });
+
+  /// Sunucu nesnesi; null ya da nesne değilse null
+  static AfetKontrol? jsondan(Object? j) => j is Map<String, dynamic> && j['id'] != null ? AfetKontrol.fromJson(j) : null;
+
+  factory AfetKontrol.fromJson(Map<String, dynamic> j) {
+    final uyeler = ((j['members'] as List?) ?? const []).whereType<Map<String, dynamic>>().map(AfetUye.fromJson).toList();
+    final c = j['counts'] is Map ? j['counts'] as Map : const {};
+    final sb = j['started_by'];
+    return AfetKontrol(
+      id: _tamsayi(j['id']) ?? 0,
+      trigger: j['trigger'] == 'manual' ? 'manual' : 'earthquake',
+      isTest: _dogru(j['is_test']),
+      createdAt: _date(j['created_at']),
+      endedAt: _date(j['ended_at']),
+      startedBy: sb is Map ? _tamsayi(sb['id']) : _tamsayi(sb),
+      earthquake: j['earthquake'] is Map<String, dynamic> ? Deprem.fromJson(j['earthquake'] as Map<String, dynamic>) : null,
+      members: uyeler,
+      // Sayılar gelmezse üye listesinden hesaplanır
+      askedCount: _tamsayi(c['asked']) ?? uyeler.where((u) => u.asked).length,
+      safeCount: _tamsayi(c['safe']) ?? uyeler.where((u) => u.iyi).length,
+      helpCount: _tamsayi(c['help']) ?? uyeler.where((u) => u.yardim).length,
+      pendingCount: _tamsayi(c['pending']) ?? uyeler.where((u) => u.asked && u.bekliyor).length,
+    );
+  }
+
+  bool get elle => trigger == 'manual';
+  bool get etkin => endedAt == null;
+
+  /// Soru gidenlerden yanıt verenler. safe/help sayıları sorulmadan yanıt verenleri de içerir;
+  /// "yanıt/sorulan" oranı onlarla aşılmasın diye sorulanlardan bekleyenler çıkarılır.
+  int get yanitSayisi => (askedCount - pendingCount).clamp(0, askedCount);
+
+  AfetUye? uye(int userId) => members.where((u) => u.userId == userId).firstOrNull;
+}
+
+/// Aile buluşma noktası (çember başına en fazla 3)
+class BulusmaNoktasi {
+  final int id;
+  final int? circleId;
+  final String name;
+  final double lat;
+  final double lng;
+  final String? note;
+
+  const BulusmaNoktasi({required this.id, this.circleId, required this.name, required this.lat, required this.lng, this.note});
+
+  static const enFazla = 3;
+
+  factory BulusmaNoktasi.fromJson(Map<String, dynamic> j) => BulusmaNoktasi(
+        id: _tamsayi(j['id']) ?? 0,
+        circleId: _tamsayi(j['circle_id']),
+        name: _metin(j['name']) ?? '',
+        lat: _sayi(j['lat']) ?? 0,
+        lng: _sayi(j['lng']) ?? 0,
+        note: _metin(j['note']),
+      );
+}
+
+/// Resmî açık veriden toplanma alanı
+class ToplanmaAlani {
+  final int id;
+  final String name;
+  final String? address;
+  final String? district;
+  final String? province;
+  final double lat;
+  final double lng;
+  final int? distanceM;
+  final String? source;
+  final String? license;
+  final String? attribution;
+
+  const ToplanmaAlani({
+    required this.id,
+    required this.name,
+    this.address,
+    this.district,
+    this.province,
+    required this.lat,
+    required this.lng,
+    this.distanceM,
+    this.source,
+    this.license,
+    this.attribution,
+  });
+
+  factory ToplanmaAlani.fromJson(Map<String, dynamic> j) => ToplanmaAlani(
+        id: _tamsayi(j['id']) ?? 0,
+        name: _metin(j['name']) ?? '',
+        address: _metin(j['address']),
+        district: _metin(j['district']),
+        province: _metin(j['province']),
+        lat: _sayi(j['lat']) ?? 0,
+        lng: _sayi(j['lng']) ?? 0,
+        distanceM: _sayi(j['distance_m'])?.round(),
+        source: _metin(j['source']),
+        license: _metin(j['license']),
+        attribution: _metin(j['attribution']),
+      );
+}
+
+/// GET /assembly-areas yanıtı: en yakın alanlar ve bölgede kayıt olup olmadığı
+class ToplanmaSonucu {
+  final List<ToplanmaAlani> areas;
+  final bool coverage;
+
+  const ToplanmaSonucu({this.areas = const [], this.coverage = false});
+
+  factory ToplanmaSonucu.fromJson(Map<String, dynamic> j) => ToplanmaSonucu(
+        areas: ((j['areas'] as List?) ?? const []).whereType<Map<String, dynamic>>().map(ToplanmaAlani.fromJson).toList(),
+        coverage: _dogru(j['coverage']),
+      );
+
+  /// Gösterilecek alan var
+  bool get kapsamVar => coverage && areas.isNotEmpty;
+}
+
+/// GET /earthquakes yanıtı
+class SonDepremler {
+  final List<Deprem> earthquakes;
+  final String attribution;
+
+  const SonDepremler({this.earthquakes = const [], this.attribution = Deprem.afadAtfi});
+
+  factory SonDepremler.fromJson(Map<String, dynamic> j) {
+    final atif = _metin(j['attribution']) ?? Deprem.afadAtfi;
+    return SonDepremler(
+      earthquakes: ((j['earthquakes'] as List?) ?? const []).whereType<Map<String, dynamic>>().map((e) => Deprem.fromJson(e, atif: atif)).toList(),
+      attribution: atif,
+    );
+  }
 }
