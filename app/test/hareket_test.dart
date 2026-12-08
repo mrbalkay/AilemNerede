@@ -114,4 +114,77 @@ void main() {
     expect(Hareket.apiden('ucuyor'), isNull);
     expect(Hareket.apiden(null), isNull);
   });
+
+  group('gözden geçirme bulguları', () {
+    final t0 = DateTime.utc(2026, 12, 8, 9);
+    DateTime sn(int s) => t0.add(Duration(seconds: s));
+
+    test('arabaya yürüyüp binince eski yürüyüş etiketi kırmızı ışıkta yürüyor yapmaz', () {
+      final b = HareketBirlestirici();
+      expect(b.guncelle(cihaz: Hareket.walking, cihazZamani: t0, hizMs: 1.3, zaman: sn(0)), Hareket.walking);
+      b.guncelle(cihaz: Hareket.walking, cihazZamani: t0, hizMs: 5, zaman: sn(60));
+      expect(b.guncelle(cihaz: Hareket.walking, cihazZamani: t0, hizMs: 6, zaman: sn(85)), Hareket.driving, reason: '15 km/sa üstü 20 sn sürdü');
+      for (final (s, v) in [(100, 0.0), (130, 5.0), (150, 0.5), (170, 10.0), (200, 0.0)]) {
+        expect(b.guncelle(cihaz: Hareket.walking, cihazZamani: t0, hizMs: v, zaman: sn(s)), Hareket.driving, reason: '$s. sn');
+      }
+    });
+
+    test('tek hızlı örnek (GPS sıçraması) yürüyüşü araç yapmaz', () {
+      final b = HareketBirlestirici()..guncelle(cihaz: Hareket.walking, cihazZamani: t0, hizMs: 1.3, zaman: sn(0));
+      expect(b.guncelle(cihaz: Hareket.walking, cihazZamani: t0, hizMs: 6, zaman: sn(10)), Hareket.walking);
+      expect(b.guncelle(cihaz: Hareket.walking, cihazZamani: t0, hizMs: 1.2, zaman: sn(17)), Hareket.walking);
+      expect(b.guncelle(cihaz: Hareket.walking, cihazZamani: t0, hizMs: 6, zaman: sn(40)), Hareket.walking);
+    });
+
+    test('sürüş başladıktan sonra gelen yürüyüş etiketi araçtan çıkarır', () {
+      final b = HareketBirlestirici()..guncelle(cihaz: Hareket.driving, cihazZamani: t0, hizMs: 14, zaman: sn(10));
+      expect(b.guncelle(cihaz: Hareket.walking, cihazZamani: sn(300), hizMs: 1.4, zaman: sn(310)), Hareket.walking);
+    });
+
+    test("10 dk'dan uzun bisiklet sürüşü araç olmaz", () {
+      final b = HareketBirlestirici()..guncelle(cihaz: Hareket.cycling, cihazZamani: t0, hizMs: 5, zaman: sn(5));
+      expect(b.guncelle(cihaz: Hareket.cycling, cihazZamani: t0, hizMs: 6, zaman: sn(900)), Hareket.cycling);
+      expect(b.guncelle(cihaz: Hareket.cycling, cihazZamani: t0, hizMs: 6, zaman: sn(930)), Hareket.cycling);
+    });
+
+    test('eski duruş etiketi yürüyüşü engellemez', () {
+      final b = HareketBirlestirici();
+      expect(b.guncelle(cihaz: Hareket.still, cihazZamani: t0, hizMs: 1.4, zaman: sn(1800)), Hareket.walking);
+    });
+
+    test('eski araç etiketi durumu dondurmaz', () {
+      final b = HareketBirlestirici()..guncelle(hizMs: 0, zaman: sn(1700));
+      expect(b.guncelle(cihaz: Hareket.driving, cihazZamani: t0, hizMs: 1.4, zaman: sn(1800)), Hareket.walking);
+    });
+
+    test('park edince nokta gelmese de 3 dk sonra araçtan çıkar', () {
+      final b = HareketBirlestirici()..guncelle(hizMs: 14, zaman: sn(0));
+      expect(b.zamanAsimi(sn(120)), isFalse);
+      expect(b.durum, Hareket.driving);
+      expect(b.zamanAsimi(sn(181)), isTrue);
+      expect(b.durum, Hareket.still);
+      expect(b.zamanAsimi(sn(400)), isFalse);
+    });
+
+    test('uzun boşluktan sonraki yavaş nokta araçtan çıkarır', () {
+      final b = HareketBirlestirici()..guncelle(hizMs: 14, zaman: sn(0));
+      expect(b.guncelle(hizMs: 0.2, zaman: sn(600)), Hareket.still);
+    });
+
+    test('izin yokken hızlı yürüyüş (1,5 m/sn) 3 dk sonra araçtan çıkarır', () {
+      final b = HareketBirlestirici()..guncelle(hizMs: 14, zaman: sn(0));
+      for (var s = 20; s <= 180; s += 20) {
+        b.guncelle(hizMs: 1.5, zaman: sn(s));
+      }
+      expect(b.guncelle(hizMs: 1.5, zaman: sn(205)), Hareket.walking);
+    });
+
+    test('cihaz araç derken trafikte sürünmek 5 dk boyunca araçta tutar', () {
+      final b = HareketBirlestirici()..guncelle(cihaz: Hareket.driving, cihazZamani: t0, hizMs: 14, zaman: sn(0));
+      for (var s = 20; s <= 300; s += 20) {
+        expect(b.guncelle(cihaz: Hareket.driving, cihazZamani: t0, hizMs: 1.0, zaman: sn(s)), Hareket.driving, reason: '$s. sn');
+      }
+      expect(b.guncelle(cihaz: Hareket.driving, cihazZamani: t0, hizMs: 1.0, zaman: sn(340)), Hareket.walking);
+    });
+  });
 }

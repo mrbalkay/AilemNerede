@@ -41,7 +41,8 @@ class HareketAlgilamaPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             "izinVar", "izinIste" -> result.success(izinVar())
             "baslat" -> baslat(result)
             "durdur" -> durdur(result)
-            "son" -> result.success(GecisAlici.son(baglam))
+            // İzin Ayarlar'dan geri alındıysa eski geçiş kullanılmaz
+            "son" -> result.success(if (izinVar()) GecisAlici.son(baglam) else null)
             else -> result.notImplemented()
         }
     }

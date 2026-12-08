@@ -3,6 +3,7 @@ package net.balkay.hareket_algilama
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import com.google.android.gms.location.ActivityTransitionResult
 import com.google.android.gms.location.DetectedActivity
 
@@ -30,17 +31,17 @@ class GecisAlici : BroadcastReceiver() {
         private const val DOSYA = "hareket_algilama"
         private const val DURUM = "durum"
         private const val ZAMAN = "zaman"
-        private const val GECERLILIK_MS = 10 * 60 * 1000L
-
-        fun son(context: Context): String? {
+        /**
+         * Son geçiş ve zamanı. Geçişler yalnızca durum değişince gelir; eskiliğe Dart tarafı
+         * karar verir. Telefon yeniden başladıysa kayıt düşmüştür: önceki geçiş yok sayılır.
+         */
+        fun son(context: Context): Map<String, Any>? {
             val t = context.getSharedPreferences(DOSYA, Context.MODE_PRIVATE)
             val zaman = t.getLong(ZAMAN, 0L)
-            val durum = t.getString(DURUM, null)
-            // Geçişler yalnızca durum değişince gelir: aynı durumda uzun süre kalmak (ör. araçta)
-            // eskimiş sayılmaz; yalnızca araç dışı durumlar 10 dk sonra güvenilmez olur.
-            if (durum == null) return null
-            if (durum != "driving" && durum != "still" && System.currentTimeMillis() - zaman > GECERLILIK_MS) return null
-            return durum
+            val durum = t.getString(DURUM, null) ?: return null
+            val acilis = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+            if (zaman < acilis) return null
+            return mapOf("durum" to durum, "zaman" to zaman)
         }
 
         fun temizle(context: Context) {

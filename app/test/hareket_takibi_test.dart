@@ -3,6 +3,7 @@ import 'package:ailemnerede/services/hareket_takibi.dart';
 import 'package:ailemnerede/services/uploader.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:hareket_algilama/hareket_algilama.dart';
 
 Position konum({double hiz = 0, double dogruluk = 10, DateTime? zaman}) => Position(
       latitude: 41,
@@ -22,6 +23,24 @@ void main() {
   DateTime sn(int s) => t0.add(Duration(seconds: s));
 
   group('HareketTakibi', () {
+    test('yerel yanıt çözülür; bozuk yanıt yok sayılır', () {
+      expect(HareketAlgilama.cozumle({'durum': 'driving', 'zaman': 1765184400000}), (durum: 'driving', zaman: DateTime.fromMillisecondsSinceEpoch(1765184400000, isUtc: true)));
+      expect(HareketAlgilama.cozumle(null), isNull);
+      expect(HareketAlgilama.cozumle('driving'), isNull);
+      expect(HareketAlgilama.cozumle({'durum': 'driving'}), isNull);
+    });
+
+    test('park edince zaman aşımı araçtan çıkarır ve ayar değişir', () async {
+      final t = HareketTakibi(cihaz: () async => null);
+      await t.nokta(konum(hiz: 14, zaman: t0));
+      expect(t.ayarDegisti(sn(0)), isTrue);
+      expect(t.zamanAsimi(sn(100)), isFalse);
+      expect(t.zamanAsimi(sn(200)), isTrue);
+      expect(t.durum, Hareket.still);
+      expect(t.ayarDegisti(sn(200)), isTrue);
+      expect(t.ayar, gonderimAyari(Hareket.still));
+    });
+
     test('araca geçince ayar değişir', () async {
       final t = HareketTakibi(cihaz: () async => null);
       expect(await t.nokta(konum(hiz: 0, zaman: t0)), Hareket.still);
@@ -43,7 +62,7 @@ void main() {
     });
 
     test('cihazın algıladığı durum kullanılır', () async {
-      final t = HareketTakibi(cihaz: () async => 'cycling');
+      final t = HareketTakibi(cihaz: () async => (durum: 'cycling', zaman: t0));
       expect(await t.nokta(konum(hiz: 4, zaman: t0)), Hareket.cycling);
     });
 

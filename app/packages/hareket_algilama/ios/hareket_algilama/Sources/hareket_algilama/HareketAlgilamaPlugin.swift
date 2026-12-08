@@ -10,9 +10,6 @@ public final class HareketAlgilamaPlugin: NSObject, FlutterPlugin {
   private var sonZaman: Date?
   private var calisiyor = false
 
-  /// Araç ve duruş dışındaki durumlar bu süreden sonra güvenilmez sayılır
-  private let gecerlilik: TimeInterval = 10 * 60
-
   public static func register(with registrar: FlutterPluginRegistrar) {
     let kanal = FlutterMethodChannel(name: "net.balkay/hareket_algilama", binaryMessenger: registrar.messenger())
     let eklenti = HareketAlgilamaPlugin()
@@ -91,11 +88,11 @@ public final class HareketAlgilamaPlugin: NSObject, FlutterPlugin {
     sonZaman = nil
   }
 
-  private func son() -> String? {
-    guard let durum = sonDurum, let zaman = sonZaman else { return nil }
-    if durum != "driving" && durum != "still" && Date().timeIntervalSince(zaman) > gecerlilik {
-      return nil
-    }
-    return durum
+  /// Son durum ve başlangıç zamanı (ms). Eskiliğe Dart tarafı karar verir; izin geri alındıysa nil.
+  private func son() -> [String: Any]? {
+    guard CMMotionActivityManager.authorizationStatus() == .authorized,
+      let durum = sonDurum, let zaman = sonZaman
+    else { return nil }
+    return ["durum": durum, "zaman": Int64(zaman.timeIntervalSince1970 * 1000)]
   }
 }

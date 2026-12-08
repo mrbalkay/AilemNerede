@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+/// Telefonun algıladığı son durum ve o duruma geçiş zamanı
+typedef CihazHareketi = ({String durum, DateTime zaman});
+
 /// Telefonun kendi hareket algılaması. Android: Activity Transition API (Google Play hizmetleri),
 /// iOS: Core Motion. Son algılanan durumu verir: still, walking, running, cycling, driving, unknown.
 ///
@@ -44,6 +47,16 @@ abstract final class HareketAlgilama {
 
   static Future<void> durdur() => _cagir<void>('durdur');
 
-  /// Son algılanan durum; 10 dakikadan eskiyse ya da hiç algılanmadıysa null
-  static Future<String?> son() => _cagir<String>('son');
+  /// Son algılanan durum ve geçiş zamanı. İzin yoksa, hiç algılanmadıysa ya da geçiş son
+  /// kayıttan (ör. yeniden başlatmadan) önceyse null. Eskiliğe çağıran karar verir.
+  static Future<CihazHareketi?> son() async => cozumle(await _cagir<Object>('son'));
+
+  /// Yerel yanıtı ({durum, zaman: ms}) çözer
+  @visibleForTesting
+  static CihazHareketi? cozumle(Object? yanit) {
+    if (yanit is! Map) return null;
+    final durum = yanit['durum'], zaman = yanit['zaman'];
+    if (durum is! String || zaman is! num) return null;
+    return (durum: durum, zaman: DateTime.fromMillisecondsSinceEpoch(zaman.toInt(), isUtc: true));
+  }
 }

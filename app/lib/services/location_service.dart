@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'dart:ui' show Color;
+import 'dart:ui' show AppLifecycleState, Color;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -31,6 +32,10 @@ class LocationService {
   static HareketTakibi? _iosTakip;
   static LocationAccess? _iosIzin;
   static Timer? _iosHeartbeat;
+  static Timer? _iosZamanAsimi;
+
+  /// Arka planda ertelenen akış ayarı (uygulama öne gelince uygulanır)
+  static bool _iosBekleyenAyar = false;
   static bool _running = false;
 
   /// Çalışan iOS akışının arka plan göstergesi ayarı
@@ -51,7 +56,8 @@ class LocationService {
 
   /// iOS akış ayarı: mesafe süzgeci ve etkinlik türü hareket durumuna göre (araçta sık, dururken seyrek)
   static AppleSettings iosAkisAyari(LocationAccess a, {Hareket hareket = Hareket.unknown}) => AppleSettings(
-    accuracy: hareket == Hareket.driving ? LocationAccuracy.bestForNavigation : LocationAccuracy.high,
+    // bestForNavigation şarjdaki navigasyon içindir; araçta da yüksek doğruluk yeterli (pil)
+    accuracy: LocationAccuracy.high,
     distanceFilter: gonderimAyari(hareket).mesafeM,
     activityType: switch (hareket) {
       Hareket.driving => ActivityType.automotiveNavigation,
@@ -179,7 +185,15 @@ class LocationService {
       return;
     }
     final gosterge = iosGostergeGerekli(a);
-    if (_running && _iosGosterge == gosterge) return;
+    if (_running && _iosGosterge == gosterge) {
+      // Arka planda ertelenen akış ayarı öne gelince uygulanır
+      final takip = _iosTakip;
+      if (_iosBekleyenAyar && takip != null) {
+        _iosBekleyenAyar = false;
+        _iosAkisKur(a, takip);
+      }
+      return;
+    }
     // İzin değişti: gösterge ayarı ancak akış yeniden kurulunca uygulanır
     final yenileme = _running;
     await _iosDurdur();
@@ -190,6 +204,10 @@ class LocationService {
     unawaited(_hareketBaslat());
     _iosAkisKur(a, takip);
     _iosHeartbeat = Timer.periodic(const Duration(minutes: AppConfig.heartbeatMinutes), (_) => sendNow());
+    // Park edince akış nokta göndermez: araç durumu zaman aşımıyla biter, yeni durum hemen gider
+    _iosZamanAsimi = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (takip.zamanAsimi(DateTime.now())) unawaited(sendNow());
+    });
     if (!yenileme) unawaited(sendNow());
   }
 
@@ -199,16 +217,34 @@ class LocationService {
         .listen((p) => _iosNokta(p, takip), onError: (Object e) => debugPrint('Konum akışı hatası: $e'));
   }
 
-  static Future<void> _iosNokta(Position p, HareketTakibi takip) async {
+  static Future<void> _iosNokta(Position p, HareketTakibi takip, {bool force = false}) async {
     final h = await takip.nokta(p);
-    await LocationUploader.add(p, activity: h.api);
+    await LocationUploader.add(p, force: force, activity: h.api);
     if (takip.ayarDegisti(DateTime.now())) {
       LocationUploader.yuklemeAraligi = takip.ayar.yukleme;
+      // "Uygulamayı Kullanırken" izninde iOS, arka planda yeniden başlatılan akışı sürdürmeyebilir:
+      // akış yalnızca öndeyken ya da "Her zaman" izninde yeniden kurulur, yoksa öne gelince
+      if (_iosIzin != LocationAccess.always && !_onPlanda()) {
+        _iosBekleyenAyar = true;
+        return;
+      }
       // Akış yeni ayarla, sıradaki başlatma/durdurmalarla çakışmadan yeniden kurulur
       await _sirayla(() async {
         final a = _iosIzin;
-        if (_running && identical(_iosTakip, takip) && a != null) _iosAkisKur(a, takip);
+        if (_running && identical(_iosTakip, takip) && a != null) {
+          _iosBekleyenAyar = false;
+          _iosAkisKur(a, takip);
+        }
       });
+    }
+  }
+
+  static bool _onPlanda() {
+    try {
+      final d = WidgetsBinding.instance.lifecycleState;
+      return d == null || d == AppLifecycleState.resumed;
+    } catch (_) {
+      return true;
     }
   }
 
@@ -219,6 +255,9 @@ class LocationService {
     _iosIzin = null;
     _iosHeartbeat?.cancel();
     _iosHeartbeat = null;
+    _iosZamanAsimi?.cancel();
+    _iosZamanAsimi = null;
+    _iosBekleyenAyar = false;
     _running = false;
     _iosGosterge = null;
     await sub?.cancel();
@@ -246,7 +285,11 @@ class LocationService {
         locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 25)),
       );
       final takip = _iosTakip;
-      await LocationUploader.add(p, force: true, activity: takip == null ? null : (await takip.nokta(p)).api);
+      if (takip != null) {
+        await _iosNokta(p, takip, force: true);
+      } else {
+        await LocationUploader.add(p, force: true);
+      }
       return p;
     } catch (e) {
       debugPrint('Anlık konum alınamadı: $e');
@@ -288,12 +331,19 @@ void locationTaskCallback() {
 
 class LocationTaskHandler extends TaskHandler {
   StreamSubscription<Position>? _sub;
+  Timer? _zamanAsimi;
   final _takip = HareketTakibi();
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
     LocationUploader.onSessionLost = () => FlutterForegroundTask.stopService();
+    // Telefon yeniden başlayınca servis kendiliğinden açılır; hareket geçiş kaydı da yenilenir
+    unawaited(LocationService._hareketBaslat());
     _akisKur(_takip.ayar);
+    // Park edince akış nokta göndermez: araç durumu zaman aşımıyla biter, yeni durum hemen gider
+    _zamanAsimi = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (_takip.zamanAsimi(DateTime.now())) _heartbeat();
+    });
     await _heartbeat();
   }
 
@@ -312,9 +362,9 @@ class LocationTaskHandler extends TaskHandler {
     );
   }
 
-  Future<void> _nokta(Position p) async {
+  Future<void> _nokta(Position p, {bool force = false}) async {
     final h = await _takip.nokta(p);
-    await LocationUploader.add(p, activity: h.api);
+    await LocationUploader.add(p, force: force, activity: h.api);
     if (_takip.ayarDegisti(DateTime.now())) {
       LocationUploader.yuklemeAraligi = _takip.ayar.yukleme;
       _akisKur(_takip.ayar);
@@ -332,7 +382,7 @@ class LocationTaskHandler extends TaskHandler {
       final p = await Geolocator.getCurrentPosition(
         locationSettings: AndroidSettings(accuracy: LocationAccuracy.high, timeLimit: const Duration(seconds: 25)),
       );
-      await LocationUploader.add(p, force: true, activity: (await _takip.nokta(p)).api);
+      await _nokta(p, force: true);
     } catch (_) {
       await LocationUploader.flush();
     }
@@ -345,6 +395,7 @@ class LocationTaskHandler extends TaskHandler {
 
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    _zamanAsimi?.cancel();
     await _sub?.cancel();
     await LocationUploader.flush();
   }
