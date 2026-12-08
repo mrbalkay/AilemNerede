@@ -25,7 +25,7 @@ App Store'da mağaza adı benzersiz olmalı, en çok 30 karakter. Telefondaki ad
 
 ## App Store Connect'e yükleme
 
-**Mağaza (App Store Connect)** iş akışı (`.github/workflows/magaza.yml`) `app/magaza/` altındaki metinleri ve ekran görüntülerini App Store Connect'teki sürüm sayfasına yükler. `app/magaza/**` değişince kendiliğinden, ya da Actions > Mağaza > Run workflow ile çalışır. İncelemeye **göndermez**.
+**Mağaza (App Store Connect)** iş akışı (`.github/workflows/magaza.yml`) `app/magaza/` altındaki metinleri ve ekran görüntülerini App Store Connect'teki sürüm sayfasına yükler. Yalnızca elle çalışır: Actions > Mağaza > Run workflow. İncelemeye **göndermez**. Push ile çalışmaz, çünkü fastlane incelemede bekleyen sürümü de düzenler. Bir sürüm incelemedeyken bu iş akışını çalıştırmayın ve `app/pubspec.yaml` sürümünü yükseltmeyin; yeni sürümü, önceki sürüm yayımlandıktan sonra hazırlayın.
 
 - Ekran görüntüleri: `app/magaza/screenshots/<dil>/1.png` … `5.png`, 6,9 inç (1320×2868). App Store aramasında ilk üçü görünür.
 - **Header and Search Results** (iOS 27 ve sonrası, isteğe bağlı): `app/magaza/creative/<dil>/header.png` (3840×1646, 21:9) ve `search.png` (3840×2560, 3:2). İş akışı bunları yüklemez: App Store Connect > sürüm sayfası > Product Page Information > **Header and Search Results** sekmesinde Header ve Search Results alanlarına her dil için sürükleyip bırakın. Yeniden üretmek için `app/magaza/creative/olustur.js`.

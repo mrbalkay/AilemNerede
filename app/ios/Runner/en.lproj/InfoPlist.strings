@@ -2,3 +2,6 @@
 "CFBundleDisplayName" = "Ailem Nerede?";
 "NSLocationWhenInUseUsageDescription" = "Used to share your location with your family circle and show it on the map. Only the members of your circle can see your location.";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Used to keep sharing your location with your circle when the app is closed, and to notify your family when you arrive at school or home. You can turn sharing off in the app at any time.";
+"NSMotionUsageDescription" = "Used to show your circle whether you are driving, walking or still, and to save battery. Your motion data is not shared; only your status (e.g. \"Driving\") is shown.";
+"NSPhotoLibraryUsageDescription" = "Used to choose a profile photo. Your photo is visible only to your circle.";
+"NSCameraUsageDescription" = "Used to take a profile photo. Your photo is visible only to your circle.";

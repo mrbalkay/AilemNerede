@@ -4,10 +4,9 @@ name: VPS'e yayın
 # Gerekli secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY,
 #   VPS_PATH = Hestia'daki public_html (ör. /home/KULLANICI/web/ailemnerede.balkay.net/public_html)
 # İsteğe bağlı: VPS_PORT (varsayılan 22), VPS_KNOWN_HOSTS (ssh-keyscan çıktısı)
+# Yalnızca elle başlatılır. Asıl yayın yolu sunucunun kendisinin çekmesidir
+# (server/deploy/otomatik-guncelle.sh, docs/KURULUM.md 4.1); bu iş akışı yedek yoldur.
 on:
-  push:
-    branches: [main]
-    paths: ['server/**', 'app/**', '.github/workflows/yayin.yml']
   workflow_dispatch:
 
 concurrency:

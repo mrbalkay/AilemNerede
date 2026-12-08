@@ -125,6 +125,12 @@ class LocalNotifications {
     );
     await _kanallariKur();
     _ready = true;
+    // Dil uygulamadan ya da telefondan değişince kanal adları yeniden başlatmadan güncellensin
+    Dil.degisim.addListener(_dilDegisti);
+  }
+
+  static void _dilDegisti() {
+    _kanallariKur().catchError((Object e) => debugPrint('Bildirim kanalları yenilenemedi: $e'));
   }
 
   /// Kanalları geçerli dilde oluşturur; var olan kanalın adı ve açıklaması güncellenir.
@@ -198,6 +204,7 @@ class LocalNotifications {
   /// Testler arasında durumu sıfırlar
   @visibleForTesting
   static void testIcinSifirla() {
+    Dil.degisim.removeListener(_dilDegisti);
     _ready = false;
     _kanalDili = null;
   }

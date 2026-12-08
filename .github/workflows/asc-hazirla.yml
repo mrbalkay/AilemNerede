@@ -3,11 +3,9 @@ name: App Store Connect hazırlığı
 # Sürümü incelemeye hazırlar: build seçimi, yaş derecelendirmesi, fiyat/ülkeler, içerik hakları,
 # inceleme bilgisi. İncelemeye GÖNDERMEZ. Betik: .github/scripts/asc_hazirla.py
 
+# Yalnızca elle başlatılır: incelemedeki sürüme push ile dokunulmasın (bkz. magaza.yml)
 on:
   workflow_dispatch:
-  push:
-    branches: [main, 'claude/**']
-    paths: ['.github/scripts/asc_hazirla.py', 'app/magaza/app_privacy.json', '.github/workflows/asc-hazirla.yml', 'app/magaza/metadata/review_information/**']
 
 concurrency: { group: magaza, cancel-in-progress: false }
 

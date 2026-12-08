@@ -1,5 +1,6 @@
 // Özgün bildirim sesleri: olay türü → kanal → ses eşlemesi, Android kanalları (eskiler kayıttan sonra silinir)
 // ve iOS'ta gösterilen bildirimin ses dosyası.
+import 'package:ailemnerede/l10n/dil.dart';
 import 'package:ailemnerede/services/notifications.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -128,6 +129,18 @@ void main() {
       etkinBildirimler = [{'id': 7, 'channelId': 'sos', 'title': 'SOS', 'body': 'Yardım'}];
       await LocalNotifications.eskiKanallariSil();
       expect(silinenler(), {'alerts'});
+    });
+
+    test('dil değişince kanal adları yeni dilde yeniden kurulur (uygulama yeniden başlamadan)', () async {
+      Dil.testIcin('tr');
+      addTearDown(() => Dil.testIcin('tr'));
+      await LocalNotifications.init();
+      expect(kurulanlar()['varis']!['name'], 'Varış bildirimleri');
+      cagrilar.clear();
+      Dil.testIcin('en');
+      await pumpEventQueue();
+      expect(kurulanlar()['varis']!['name'], 'Arrival alerts');
+      expect(kurulanlar()['acil']!['name'], 'SOS and crash alerts');
     });
 
     test('eski kanal yoksa (yeni kurulum) silme denenmez', () async {

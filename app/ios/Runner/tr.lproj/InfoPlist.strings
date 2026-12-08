@@ -2,3 +2,6 @@
 "CFBundleDisplayName" = "Ailem Nerede?";
 "NSLocationWhenInUseUsageDescription" = "Konumunu aile çemberinle paylaşmak ve haritada göstermek için kullanılır. Konumunu yalnızca çemberindekiler görür.";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Uygulama kapalıyken de konumunu çemberinle paylaşmak ve okula veya eve vardığında ailene bildirim göndermek için kullanılır. Paylaşımı uygulamadan istediğin an kapatabilirsin.";
+"NSMotionUsageDescription" = "Araçta, yürürken ya da dururken olduğunu çemberine göstermek ve pili korumak için hareket durumun kullanılır. Hareket verin kimseyle paylaşılmaz, yalnızca durumun (ör. \"Araçta\") görünür.";
+"NSPhotoLibraryUsageDescription" = "Profil fotoğrafı seçmek için kullanılır. Fotoğrafın yalnızca çemberindekilere görünür.";
+"NSCameraUsageDescription" = "Profil fotoğrafı çekmek için kullanılır. Fotoğrafın yalnızca çemberindekilere görünür.";

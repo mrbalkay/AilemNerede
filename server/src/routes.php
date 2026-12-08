@@ -13,12 +13,21 @@ use AilemNerede\Controllers\SigortaController as G;
 use AilemNerede\Core\Response;
 use AilemNerede\Core\Router;
 use AilemNerede\Core\Surum;
+use AilemNerede\Services\Migrator;
 
 return static function (Router $r): void {
     // Genel
     // Mağazadaki son sürüm (uygulamanın "Güncelle" barı); oturum gerekmez
     $r->add('GET', '/app/version', [AppController::class, 'version'], false);
-    $r->add('GET', '/health', static fn () => new Response(['ok' => true, 'version' => Surum::metin(), 'time' => gmdate('c')]), false);
+    // db: 'ok', 'migration_pending' (güncelleme yarım kalmış) ya da 'error' (veritabanına ulaşılamıyor)
+    $r->add('GET', '/health', static function (): Response {
+        try {
+            $db = Migrator::pending() === [] ? 'ok' : 'migration_pending';
+        } catch (\Throwable) {
+            $db = 'error';
+        }
+        return new Response(['ok' => true, 'version' => Surum::metin(), 'db' => $db, 'time' => gmdate('c')]);
+    }, false);
 
     // Hesap
     $r->add('POST', '/auth/register', [A::class, 'register'], false);
