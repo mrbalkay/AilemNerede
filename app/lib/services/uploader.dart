@@ -15,7 +15,15 @@ class LocationUploader {
   static const _kQueue = 'an_pending_points';
   static const _maxQueue = 1000;
   static const _batch = 200;
-  static const _minInterval = Duration(seconds: 15);
+  static const _varsayilanAralik = Duration(seconds: 15);
+
+  /// Bundan kötü doğruluktaki nokta, son iyi noktadan kısa süre sonra geldiyse gönderilmez (m)
+  static const kotuDogruluk = 150.0;
+  static const _kotuNoktaSuresi = Duration(seconds: 120);
+
+  /// En sık yükleme aralığı: hareket durumuna göre değişir (araçta 5 sn)
+  static Duration yuklemeAraligi = _varsayilanAralik;
+  static DateTime? _sonIyi;
 
   static final _prefs = SharedPreferencesAsync();
   static final _api = Api();
@@ -26,22 +34,30 @@ class LocationUploader {
   /// Oturum geçersizse çağrılır (arka plan servisi kendini durdurur)
   static void Function()? onSessionLost;
 
-  static Map<String, dynamic> toPoint(Position p) => {
+  /// Baz istasyonu/Wi-Fi kaynaklı kötü nokta, az önceki iyi GPS noktasının yerine gönderilmez
+  static bool gonderilsinMi(Position p, DateTime? sonIyiZaman) =>
+      p.accuracy <= kotuDogruluk || sonIyiZaman == null || p.timestamp.difference(sonIyiZaman) >= _kotuNoktaSuresi;
+
+  static Map<String, dynamic> toPoint(Position p, {String? activity}) => {
         'lat': double.parse(p.latitude.toStringAsFixed(6)),
         'lng': double.parse(p.longitude.toStringAsFixed(6)),
         'accuracy': double.parse(p.accuracy.toStringAsFixed(1)),
         if (p.speed >= 0) 'speed': double.parse(p.speed.toStringAsFixed(2)),
         if (p.heading >= 0) 'heading': double.parse(p.heading.toStringAsFixed(1)),
         'altitude': double.parse(p.altitude.toStringAsFixed(1)),
+        'activity': ?activity,
         'recorded_at': p.timestamp.toUtc().toIso8601String(),
       };
 
-  static Future<void> add(Position p, {bool force = false}) async {
+  /// [force]: nabız ya da anlık istek; doğruluk süzgecinden muaftır ve hemen gönderilir
+  static Future<void> add(Position p, {bool force = false, String? activity}) async {
+    if (!force && !gonderilsinMi(p, _sonIyi)) return;
+    if (p.accuracy <= kotuDogruluk) _sonIyi = p.timestamp;
     final queue = await _readQueue();
-    queue.add(toPoint(p));
+    queue.add(toPoint(p, activity: activity));
     if (queue.length > _maxQueue) queue.removeRange(0, queue.length - _maxQueue);
     await _writeQueue(queue);
-    if (force || DateTime.now().difference(_lastUpload) >= _minInterval) {
+    if (force || DateTime.now().difference(_lastUpload) >= yuklemeAraligi) {
       await flush();
     }
   }

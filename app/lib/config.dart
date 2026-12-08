@@ -34,8 +34,7 @@ class AppConfig {
   static bool get firebaseConfigured =>
       firebaseApiKey.isNotEmpty && firebaseProjectId.isNotEmpty && firebaseSenderId.isNotEmpty;
 
-  /// Konum gönderim ayarları
-  static const distanceFilterMeters = 30;
+  /// Konum gönderim ayarları (mesafe süzgeci ve aralık hareket durumuna göre: services/hareket.dart)
   static const heartbeatMinutes = 10;
   static const pollSeconds = 15;
 }

@@ -22,6 +22,10 @@ abstract final class HareketAlgilama {
     } on PlatformException catch (e) {
       debugPrint('Hareket algılama ($yontem): ${e.code} ${e.message}');
       return null;
+    } catch (e) {
+      // Hareket algılama yardımcıdır: hiçbir hatası konum paylaşımını durdurmamalı
+      debugPrint('Hareket algılama ($yontem): $e');
+      return null;
     }
   }
 
