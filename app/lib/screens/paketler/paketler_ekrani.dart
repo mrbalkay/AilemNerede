@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../api/models.dart';
 import '../../config.dart';
 import '../../l10n/dil.dart';
 import '../../services/magaza.dart';
@@ -153,7 +154,14 @@ class _ProKarti extends StatelessWidget {
         if (plan.pro)
           _ProEtkin(cemberAdi: app.detail?.name ?? '')
         else if (satilik)
-          ChangeNotifierProvider<PaketSatinAlma>.value(value: app.satinAlma, child: _ProSatinAl(cemberAdi: app.detail?.name ?? ''))
+          ChangeNotifierProvider<PaketSatinAlma>.value(
+            value: app.satinAlma,
+            child: _ProSatinAl(
+              cemberAdi: app.detail?.name ?? '',
+              // Kişinin aboneliği başka çemberdeyse ikinci abonelik satılmaz, taşıma önerilir
+              baskaCember: app.kendiAbonelik != null && app.kendiAbonelik!.cemberId != app.detail?.id ? app.kendiAbonelik : null,
+            ),
+          )
         else
           Text(tx('Pro mağazalarda çok yakında. Bugün kullandığın hiçbir şey değişmez.', "Pro is coming to the stores very soon. Nothing you use today changes."),
               style: const TextStyle(color: Renk.gri)),
@@ -192,9 +200,10 @@ Future<void> aboneligiYonet() => launchUrl(
     );
 
 class _ProSatinAl extends StatelessWidget {
-  const _ProSatinAl({required this.cemberAdi});
+  const _ProSatinAl({required this.cemberAdi, this.baskaCember});
 
   final String cemberAdi;
+  final KendiAbonelik? baskaCember;
 
   void _ac(String yol) => launchUrl(Uri.parse('${AppConfig.siteBase}$yol'), mode: LaunchMode.externalApplication);
 
@@ -202,8 +211,26 @@ class _ProSatinAl extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.watch<PaketSatinAlma>();
     final ios = defaultTargetPlatform == TargetPlatform.iOS;
+    final baska = baskaCember;
+    final buMagaza = baska != null && baska.platform == (ios ? 'apple' : 'google');
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (s.yukleniyor)
+      if (baska != null) ...[
+        Text(
+          tx('Pro aboneliğin "${baska.cemberAdi}" çemberinde. Bir abonelik tek çemberi kapsar; ikinci bir abonelik almak yerine onu bu çembere taşıyabilirsin. "${baska.cemberAdi}" çemberi o zaman ücretsiz pakete döner.',
+              'Your Pro subscription is on the "${baska.cemberAdi}" circle. One subscription covers one circle; instead of buying a second one you can move it to this circle. The "${baska.cemberAdi}" circle then goes back to the free plan.'),
+          style: const TextStyle(height: 1.4),
+        ),
+        const SizedBox(height: 8),
+        if (buMagaza)
+          FilledButton(onPressed: s.isleniyor ? null : s.geriYukle, child: Text(tx('Aboneliği bu çembere taşı', 'Move subscription to this circle')))
+        else
+          Text(
+            baska.platform == 'apple'
+                ? tx('Aboneliğin App Store\'da. Taşımak için bu ekranı iPhone\'unda aç.', 'Your subscription is on the App Store. Open this screen on your iPhone to move it.')
+                : tx('Aboneliğin Google Play\'de. Taşımak için bu ekranı Android telefonunda aç.', 'Your subscription is on Google Play. Open this screen on your Android phone to move it.'),
+            style: const TextStyle(color: Renk.gri),
+          ),
+      ] else if (s.yukleniyor)
         const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()))
       else if (!s.hazir || s.urunler.isEmpty)
         Text(tx('Mağazaya şu an ulaşılamıyor. Biraz sonra tekrar dene.', "The store can't be reached right now. Please try again later."),

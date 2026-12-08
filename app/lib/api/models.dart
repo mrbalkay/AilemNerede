@@ -252,6 +252,21 @@ class Plan {
       );
 }
 
+/// Kişinin kendi satın aldığı, hâlâ geçerli Pro aboneliği hangi çemberde (GET /features premium.own)
+class KendiAbonelik {
+  const KendiAbonelik({required this.cemberId, required this.cemberAdi, required this.platform});
+
+  final int cemberId;
+  final String cemberAdi;
+
+  /// apple | google
+  final String platform;
+
+  static KendiAbonelik? fromJson(Object? j) => j is Map<String, dynamic>
+      ? KendiAbonelik(cemberId: (j['circle_id'] as num).toInt(), cemberAdi: j['circle_name'] as String? ?? '', platform: j['platform'] as String? ?? '')
+      : null;
+}
+
 /// Gold ön gösterimi: sigorta teklif talebinin açık olup olmadığı ve acente bilgileri (GET /features)
 class SigortaAyari {
   final bool available;

@@ -36,7 +36,8 @@ final class PremiumController
         $uid = Auth::id();
         return new Response([
             'flags' => (object) $flags,
-            'premium' => ['active' => Plans::userIsPro($uid)],
+            // own: kişinin kendi etkin aboneliği hangi çemberde (ikinci bir abonelik yerine taşınsın diye)
+            'premium' => ['active' => Plans::userIsPro($uid), 'own' => Plans::ownSubscription($uid)],
             'store' => ['products' => array_keys(Magaza::products())],
             'gold' => ['interested' => (bool) Db::value('SELECT 1 FROM gold_interest WHERE user_id = ?', [$uid])],
             'insurance' => Sigorta::config(),
@@ -273,8 +274,12 @@ final class PremiumController
         }
         return new Response([
             'premium' => Plans::userIsPro($uid),
-            // Yalnızca kişinin kendi satın aldıkları ayrıntılı; diğerlerinde kimin aldığı ve durum
-            'subscriptions' => array_map(static fn ($r) => Abonelik::out($r) + ['mine' => (int) $r['user_id'] === $uid], $rows),
+            // Yalnızca kişinin kendi satın aldıkları ayrıntılı; diğerlerinde yalnızca paket ve durum
+            'subscriptions' => array_map(static function ($r) use ($uid) {
+                $mine = (int) $r['user_id'] === $uid;
+                $o = Abonelik::out($r) + ['mine' => $mine];
+                return $mine ? $o : array_intersect_key($o, array_flip(['id', 'circle_id', 'tier', 'status', 'mine']));
+            }, $rows),
             'plans' => (object) $plans,
         ]);
     }
@@ -311,7 +316,40 @@ final class PremiumController
         }
         $token = (string) ($data['subscriptionNotification']['purchaseToken'] ?? '');
         $sub = $token !== '' ? Abonelik::byGoogleToken($token) : null;
+        if ($sub === null && $token !== '') {
+            return new Response(['ok' => true, 'refreshed' => self::googleLinked($req, $token, $secret !== '')]);
+        }
         return new Response(['ok' => true, 'refreshed' => self::webhookRefresh($req, $sub)]);
+    }
+
+    /**
+     * Google Play'de abonelik bittikten sonra yeniden abone olunca yeni bir satın alma jetonu doğar;
+     * mağaza onu linkedPurchaseToken ile eski jetona bağlar. Eski jeton bizde kayıtlıysa yeni abonelik
+     * aynı kişiye ve çembere bağlanır. Bilinmeyen jeton mağazaya sorulduğu için bu yol yalnızca
+     * bildirim adresi gizli anahtarla korunuyorsa (ya da test ortamında) çalışır.
+     */
+    private static function googleLinked(Request $req, string $token, bool $guarded): ?string
+    {
+        if (!$guarded && Config::get('app.env') !== 'test') {
+            return null;
+        }
+        RateLimiter::hit('store-webhook:' . $req->ip, 300, 60);
+        try {
+            $v = Magaza::verify('google', $token);
+        } catch (HttpException) {
+            return null;
+        }
+        $old = ($v['linked_token'] ?? null) !== null ? Abonelik::byGoogleToken((string) $v['linked_token']) : null;
+        if ($old === null || $old['circle_id'] === null) {
+            return null;
+        }
+        try {
+            Abonelik::save($v, 'google', (int) $old['user_id'], (int) $old['circle_id'], false);
+        } catch (HttpException) {
+            return null;
+        }
+        Plans::reset();
+        return $v['status'];
     }
 
     /**

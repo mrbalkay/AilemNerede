@@ -243,6 +243,15 @@ check('mağaza anahtarı yokken gerçek makbuz 503', $s === 503 && ($r['error'][
 [$s, $r] = call('GET', '/subscriptions/status', null, $B);
 check('abonelik durumu: üye görür, satın alan o değil', $s === 200 && $r['premium'] === true && count($r['subscriptions']) === 1
     && $r['subscriptions'][0]['mine'] === false && $r['plans'][(string) $aile]['tier'] === 'pro' && !isset($r['subscriptions'][0]['receipt']), $r);
+check('diğer üye satın alanın ürününü, bitişini ve yenileme durumunu görmez', !array_key_exists('auto_renew', $r['subscriptions'][0])
+    && !array_key_exists('expires_at', $r['subscriptions'][0]) && !array_key_exists('product_id', $r['subscriptions'][0]) && $r['subscriptions'][0]['status'] === 'active', $r['subscriptions'][0]);
+[$s, $r] = call('GET', '/subscriptions/status', null, $A);
+check('satın alan kendi ayrıntılarını görür', $s === 200 && $r['subscriptions'][0]['mine'] === true && array_key_exists('auto_renew', $r['subscriptions'][0])
+    && $r['subscriptions'][0]['product_id'] === 'ailemnerede_pro_yillik', $r);
+[, $fa] = call('GET', '/features', null, $A);
+[, $fb] = call('GET', '/features', null, $B);
+check('özellikler kişinin kendi aboneliğinin hangi çemberde olduğunu söyler', ($fa['premium']['own']['circle_id'] ?? null) === $aile
+    && ($fa['premium']['own']['circle_name'] ?? null) === 'Aile' && $fb['premium']['own'] === null, [$fa['premium'], $fb['premium']]);
 
 echo "Satın alan çemberden ayrılırsa\n";
 q('DELETE FROM circle_members WHERE circle_id = ? AND user_id = ?', [$aile, $aId]);
@@ -272,6 +281,16 @@ q("UPDATE subscriptions SET status = 'grace', last_checked_at = NULL WHERE platf
 $msg = base64_encode((string) json_encode(['packageName' => 'net.balkay.ailemnerede', 'subscriptionNotification' => ['notificationType' => 2, 'purchaseToken' => $token]]));
 [$s, $r] = call('POST', '/subscriptions/webhook/google', ['message' => ['data' => $msg]]);
 check('Google bildirimi jetonla aboneliği bulup yeniden sorar', $s === 200 && $r['refreshed'] === 'active', $r);
+$yeniJeton = "test-active-y$run@$token";
+$msg = base64_encode((string) json_encode(['packageName' => 'net.balkay.ailemnerede', 'subscriptionNotification' => ['notificationType' => 4, 'purchaseToken' => $yeniJeton]]));
+[$s, $r] = call('POST', '/subscriptions/webhook/google', ['message' => ['data' => $msg]]);
+$yeni = q('SELECT user_id, circle_id, status FROM subscriptions WHERE token_hash = ?', [hash('sha256', $yeniJeton)])->fetch(PDO::FETCH_ASSOC);
+check('Google\'da yeniden abone olununca yeni jeton eski aboneliğin sahibine ve çemberine bağlanır', $s === 200 && $r['refreshed'] === 'active'
+    && $yeni && (int) $yeni['user_id'] === $cId && (int) $yeni['circle_id'] === $cemin, [$r, $yeni]);
+$msg = base64_encode((string) json_encode(['packageName' => 'net.balkay.ailemnerede', 'subscriptionNotification' => ['notificationType' => 4, 'purchaseToken' => "test-active-z$run@bilinmeyen"]]));
+[$s, $r] = call('POST', '/subscriptions/webhook/google', ['message' => ['data' => $msg]]);
+check('bağlı jetonu tanınmayan yeni abonelik kaydedilmez', $s === 200 && $r['refreshed'] === null
+    && !q('SELECT 1 FROM subscriptions WHERE token_hash = ?', [hash('sha256', "test-active-z$run@bilinmeyen")])->fetchColumn(), $r);
 
 q("UPDATE subscriptions SET status = 'expired', last_checked_at = NULL WHERE platform = 'google' AND user_id = ?", [$cId]);
 q("UPDATE subscriptions SET status = 'active', last_checked_at = NULL WHERE platform = 'google' AND user_id = ?", [$cId]);
@@ -279,6 +298,16 @@ q("UPDATE subscriptions SET expires_at = UTC_TIMESTAMP() + INTERVAL 1 HOUR, last
 $cikti = shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/cron/abonelik.php') . ' 2>&1');
 $yeniBitis = (string) q('SELECT expires_at FROM subscriptions WHERE user_id = ?', [$aId])->fetchColumn();
 check('saatlik görev süresi yaklaşanı yeniden sorar', str_contains((string) $cikti, 'güncellendi') && strtotime($yeniBitis . ' UTC') > time() + 86400 * 20, [$cikti, $yeniBitis]);
+q("INSERT INTO subscriptions (user_id, circle_id, platform, product_id, original_transaction_id, status) VALUES (?, ?, 'apple', 'ailemnerede_pro_aylik', ?, 'pending_verification')", [$cId, $cemin, "test-active-eski$run"]);
+$eskiId = (int) db()->lastInsertId();
+$cikti = shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/cron/abonelik.php') . ' 2>&1');
+check('eski uç noktanın doğrulanmamış kaydı mağazaya sorulmadan kapanır', q('SELECT status FROM subscriptions WHERE id = ?', [$eskiId])->fetchColumn() === 'expired', $cikti);
+$kilit = fopen(sys_get_temp_dir() . '/ailemnerede-abonelik.lock', 'c');
+flock($kilit, LOCK_EX);
+$cikti = shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/cron/abonelik.php') . ' 2>&1');
+flock($kilit, LOCK_UN);
+fclose($kilit);
+check('saatlik görev önceki çalışma sürerken yeniden başlamaz', str_contains((string) $cikti, 'zaten çalışıyor') && !str_contains((string) $cikti, 'güncellendi'), $cikti);
 
 echo "Pro sınırları\n";
 $yer = static function (string $t, int $cid, int $i): int {

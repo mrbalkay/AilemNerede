@@ -241,13 +241,22 @@ class PaketSatinAlma extends ChangeNotifier {
     isleniyor = true;
     notifyListeners();
     try {
-      await api.post('/subscriptions/verify', {
+      final r = await api.post('/subscriptions/verify', {
         'circle_id': cid,
         'platform': s.platform,
         if (s.platform == 'apple') 'transaction_id': s.ref else 'purchase_token': s.ref,
         'move': _kullaniciIstedi,
       });
       await kaynak.tamamla(s);
+      final durum = (r['subscription'] as Map?)?['status'];
+      if (durum != 'active' && durum != 'grace') {
+        // Sunucu doğruladı ama mağaza aboneliği etkin saymıyor (süresi dolmuş, iade edilmiş)
+        bilgi = null;
+        hata = tx('Bu aboneliğin süresi dolmuş ya da iade edilmiş; Pro açılmadı. Yeniden abone olabilirsin.',
+            'This subscription has expired or was refunded, so Pro is not active. You can subscribe again.');
+        await paketYenile();
+        return;
+      }
       hata = null;
       bilgi = s.durum == SatinAlmaDurumu.geriYuklendi
           ? tx('Aboneliğin geri yüklendi.', 'Your subscription has been restored.')

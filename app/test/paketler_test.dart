@@ -10,6 +10,7 @@ import 'package:ailemnerede/screens/paketler/surus_raporu_ekrani.dart';
 import 'package:ailemnerede/screens/paketler/teklif_talebi_ekrani.dart';
 import 'package:ailemnerede/services/magaza.dart';
 import 'package:ailemnerede/state/app_state.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -154,6 +155,7 @@ void main() {
     late SahteMagaza magaza;
     late List<Map<String, dynamic>> istekler;
     late int durum;
+    late String aboneDurumu;
     late int yenilemeler;
     late PaketSatinAlma s;
     int? cid;
@@ -163,13 +165,14 @@ void main() {
       magaza = SahteMagaza();
       istekler = [];
       durum = 200;
+      aboneDurumu = 'active';
       yenilemeler = 0;
       cid = 7;
       final api = Api(client: MockClient((r) async {
         istekler.add({'yol': r.url.path, ...jsonDecode(r.body) as Map<String, dynamic>});
         return http.Response(
           jsonEncode(durum == 200
-              ? {'subscription': {'status': 'active'}, 'plan': {'tier': 'pro'}}
+              ? {'subscription': {'status': aboneDurumu}, 'plan': {'tier': aboneDurumu == 'active' ? 'pro' : 'free'}}
               : {'error': {'code': durum == 409 ? 'subscription_in_use' : 'store_unavailable', 'message': 'sunucu iletisi'}}),
           durum,
           headers: {'content-type': 'application/json'},
@@ -250,6 +253,16 @@ void main() {
       expect(istekler.single['move'], isFalse);
     });
 
+    test('süresi dolmuş satın alım "Pro etkin" demez', () async {
+      aboneDurumu = 'expired';
+      await s.satinAl('ailemnerede_pro_aylik');
+      magaza.akis.add([_alim('2000000777')]);
+      await bekle();
+      expect(s.bilgi, isNull);
+      expect(s.hata, contains('süresi dolmuş'));
+      expect(magaza.tamamlananlar, ['2000000777']);
+    });
+
     test('çember seçili değilse işlem takılı kalmaz, hata gösterilir', () async {
       cid = null;
       await s.satinAl('ailemnerede_pro_aylik');
@@ -278,9 +291,11 @@ void main() {
       AppState.magazaKaynagi = IapMagaza.new;
     });
 
-    Future<AppState> ac(WidgetTester t, Widget ekran, {Map<String, bool> bayraklar = const {}, Plan plan = Plan.ucretsiz, SigortaAyari? sigorta, Api? api}) async {
+    Future<AppState> ac(WidgetTester t, Widget ekran,
+        {Map<String, bool> bayraklar = const {}, Plan plan = Plan.ucretsiz, SigortaAyari? sigorta, Api? api, KendiAbonelik? kendi}) async {
       final app = AppState(istemci: api)
         ..features = bayraklar
+        ..kendiAbonelik = kendi
         ..magazaUrunleri = const ['ailemnerede_pro_aylik', 'ailemnerede_pro_yillik']
         ..sigorta = sigorta ?? const SigortaAyari()
         ..detail = _cember(plan: plan);
@@ -341,6 +356,37 @@ void main() {
       expect(find.text('Etkin'), findsOneWidget);
       expect(find.text('Aboneliği yönet'), findsOneWidget);
       expect(find.textContaining('Aylık'), findsNothing);
+    });
+
+    testWidgets('başka çemberde aboneliği olana ikinci abonelik yerine taşıma sunulur', (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final magaza = SahteMagaza();
+      AppState.magazaKaynagi = () => magaza;
+      await ac(t, const PaketlerEkrani(), bayraklar: {'premium': true}, kendi: const KendiAbonelik(cemberId: 3, cemberAdi: 'İş', platform: 'apple'));
+      expect(find.textContaining('Pro aboneliğin "İş" çemberinde'), findsOneWidget);
+      expect(find.textContaining('Aylık ·'), findsNothing);
+      await t.tap(find.text('Aboneliği bu çembere taşı'));
+      await t.pump();
+      expect(magaza.geriYuklemeler, 1);
+      await t.pump(const Duration(seconds: 9));
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('abonelik başka mağazadaysa taşıma düğmesi yok, nereden taşınacağı söylenir', (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      AppState.magazaKaynagi = SahteMagaza.new;
+      await ac(t, const PaketlerEkrani(), bayraklar: {'premium': true}, kendi: const KendiAbonelik(cemberId: 3, cemberAdi: 'İş', platform: 'google'));
+      expect(find.textContaining('Google Play'), findsWidgets);
+      expect(find.text('Aboneliği bu çembere taşı'), findsNothing);
+      expect(find.textContaining('Aylık ·'), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    test('kendi aboneliği özelliklerden okunur', () {
+      final k = KendiAbonelik.fromJson({'circle_id': 3, 'circle_name': 'İş', 'platform': 'google', 'tier': 'pro'})!;
+      expect(k.cemberId, 3);
+      expect(k.cemberAdi, 'İş');
+      expect(k.platform, 'google');
     });
 
     testWidgets('İngilizce paketler ekranı', (t) async {

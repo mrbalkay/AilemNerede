@@ -74,6 +74,9 @@ class AppState extends ChangeNotifier {
   /// Mağazadaki abonelik ürünleri (fiyatlar mağazadan okunur)
   List<String> magazaUrunleri = const [];
   bool goldIlgi = false;
+
+  /// Kişinin kendi Pro aboneliği (başka çemberdeyse ikinci abonelik yerine taşıma önerilir)
+  KendiAbonelik? kendiAbonelik;
   SigortaAyari sigorta = const SigortaAyari();
   bool pushAbroadConsent = false;
 
@@ -367,6 +370,7 @@ class AppState extends ChangeNotifier {
       final r = await api.get('/features');
       features = (r['flags'] as Map<String, dynamic>).map((k, v) => MapEntry(k, v == true));
       premium = (r['premium'] as Map?)?['active'] == true;
+      kendiAbonelik = KendiAbonelik.fromJson((r['premium'] as Map?)?['own']);
       magazaUrunleri = ((r['store'] as Map?)?['products'] as List?)?.whereType<String>().toList() ?? const [];
       goldIlgi = (r['gold'] as Map?)?['interested'] == true;
       sigorta = r['insurance'] is Map<String, dynamic> ? SigortaAyari.fromJson(r['insurance'] as Map<String, dynamic>) : const SigortaAyari();

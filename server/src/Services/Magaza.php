@@ -253,6 +253,8 @@ final class Magaza
             'auto_renew' => isset($best['autoRenewingPlan']['autoRenewEnabled']) ? (int) (bool) $best['autoRenewingPlan']['autoRenewEnabled'] : null,
             'environment' => isset($json['testPurchase']) ? 'sandbox' : 'production',
             'token' => $token,
+            // Yeniden abone olununca yeni jeton eskisine bağlanır
+            'linked_token' => isset($json['linkedPurchaseToken']) ? (string) $json['linkedPurchaseToken'] : null,
         ];
     }
 
@@ -301,7 +303,9 @@ final class Magaza
      */
     private static function fake(string $platform, string $ref): array
     {
-        $parts = explode('-', $ref, 4);
+        // test-...@<eski jeton>: Google'da yeniden abonelik (linkedPurchaseToken)
+        [$base, $linked] = explode('@', $ref, 2) + [1 => null];
+        $parts = explode('-', $base, 4);
         $state = $parts[1] ?? 'active';
         $product = $parts[3] ?? 'ailemnerede_pro_aylik';
         if (!isset(self::products()[$product]) || !in_array($state, ['active', 'grace', 'expired', 'refunded', 'cancelled'], true)) {
@@ -322,6 +326,7 @@ final class Magaza
             'auto_renew' => $state === 'active' ? 1 : 0,
             'environment' => 'sandbox',
             'token' => $platform === 'google' ? $ref : null,
+            'linked_token' => $platform === 'google' ? $linked : null,
         ];
     }
 

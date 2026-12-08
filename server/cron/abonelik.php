@@ -13,6 +13,13 @@ if (PHP_SAPI !== 'cli') {
 
 require dirname(__DIR__) . '/src/bootstrap.php';
 
+// Yüzlerce aboneliği sırayla sormak bir saati aşabilir: önceki çalışma sürerken ikincisi başlamaz
+$kilit = fopen(sys_get_temp_dir() . '/ailemnerede-abonelik.lock', 'c');
+if ($kilit === false || !flock($kilit, LOCK_EX | LOCK_NB)) {
+    echo date('c') . " önceki çalışma zaten çalışıyor, atlandı\n";
+    exit(0);
+}
+
 use AilemNerede\Core\Db;
 use AilemNerede\Services\Abonelik;
 
@@ -26,8 +33,9 @@ $subs = Db::all(
 );
 $sayac = ['güncellendi' => 0, 'ulaşılamadı' => 0];
 foreach ($subs as $s) {
-    if ($s['original_transaction_id'] === null) {
-        // Eski (doğrulama öncesi) kayıt: mağazaya sorulamaz
+    if ($s['original_transaction_id'] === null || $s['environment'] === null) {
+        // Eski uç noktanın bıraktığı, mağazada doğrulanmamış kayıt: kimliği istemciden geldiği için
+        // mağazaya sorulup etkinleştirilmez (sahiplik denetimi yapılmamıştır), kapatılır
         Db::run("UPDATE subscriptions SET status = 'expired', last_checked_at = UTC_TIMESTAMP() WHERE id = ?", [$s['id']]);
         continue;
     }

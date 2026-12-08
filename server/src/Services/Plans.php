@@ -57,6 +57,23 @@ final class Plans
         );
     }
 
+    /**
+     * Kişinin kendi satın aldığı, hâlâ geçerli abonelik hangi çemberde.
+     * @return array{circle_id:int,circle_name:string,platform:string,tier:string}|null
+     */
+    public static function ownSubscription(int $userId): ?array
+    {
+        $r = Db::one(
+            'SELECT s.circle_id, c.name, s.platform, s.tier FROM subscriptions s
+               JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = s.user_id
+               JOIN circles c ON c.id = s.circle_id
+              WHERE s.user_id = ? AND ' . self::ACTIVE_SQL . '
+              ORDER BY s.expires_at DESC LIMIT 1',
+            [$userId]
+        );
+        return $r === null ? null : ['circle_id' => (int) $r['circle_id'], 'circle_name' => (string) $r['name'], 'platform' => (string) $r['platform'], 'tier' => (string) $r['tier']];
+    }
+
     /** Pro çemberlerin id'lerini veren alt sorgu */
     public static function proCircleSql(): string
     {

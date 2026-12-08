@@ -48,10 +48,10 @@ Yönetim paneli > Özellikler'den açılıp kapanır. Kapalıyken API `403 featu
 3. **Google hizmet hesabı.** Google Cloud'da bir hizmet hesabı oluşturup Play Console > Kullanıcılar ve izinler'de uygulamaya "Finansal verileri görüntüleme" ve "Siparişleri ve abonelikleri yönetme" izniyle ekleyin. JSON'u `config/play-hizmet-hesabi.php` olarak kaydedin (FCM dosyasıyla aynı biçim) ve `store.google.service_account_file` ile gösterin.
 4. **Mağaza bildirimleri.**
    - Apple: App Store Connect > uygulama > App Information > App Store Server Notifications: **Version 2**, üretim ve sandbox adresi `https://ailemnerede.balkay.net/api/v1/subscriptions/webhook/apple`.
-   - Google: Play Console > Para kazanma kurulumu > Gerçek zamanlı geliştirici bildirimleri için bir Pub/Sub konusu; konuya push aboneliği, uç nokta `https://ailemnerede.balkay.net/api/v1/subscriptions/webhook/google?token=GIZLI` (GIZLI = `store.google.rtdn_token`).
+   - Google: Play Console > Para kazanma kurulumu > Gerçek zamanlı geliştirici bildirimleri için bir Pub/Sub konusu; konuya push aboneliği, uç nokta `https://ailemnerede.balkay.net/api/v1/subscriptions/webhook/google?token=GIZLI` (GIZLI = `store.google.rtdn_token`). Bu anahtar ayarlı değilse Google'da abonelik bittikten sonra yeniden abone olanın yeni jetonu eski aboneliğe bağlanmaz (uygulama açılınca yine doğrulanır).
    - Bildirimin içeriğine güvenilmez: sunucu yalnızca hangi aboneliğin değiştiğini öğrenir ve durumu mağaza API'sinden okur.
 5. **Cron.** Bildirim kaçarsa diye saatlik: `7 * * * * php /yol/public_html/cron/abonelik.php`.
-6. **Deneme.** TestFlight ve Play iç test kanalında sandbox hesabıyla satın alın. `store.apple.environment = 'auto'` önce canlıya, bulamazsa sandbox'a sorar (App Review satın alımları sandbox'tadır).
+6. **Deneme.** TestFlight ve Play iç test kanalında sandbox hesabıyla satın alın. `store.apple.environment = 'auto'` önce canlıya, bulamazsa sandbox'a sorar (App Review satın alımları sandbox'tadır). Bu yüzden TestFlight testçilerinin sandbox satın alımları da canlıda Pro açar; sandbox abonelikleri hızlı yenilenip kısa sürede kendiliğinden biter, yönetim panelinde ortamı `sandbox` görünür. Kişi başka çemberde Pro aboneliği varken Paketler'i açarsa ikinci abonelik satılmaz, aboneliği bu çembere taşıması önerilir (Android'de aylık/yıllık ikinci abonelik oluşmasın diye).
 7. **Aç.** Yönetim paneli > Özellikler > `premium`. Yönetim paneli > Pro sayfası satın alımları gösterir.
 
 Nasıl çalışır:
