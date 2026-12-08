@@ -64,10 +64,11 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PATH: ${{ secrets.VPS_PATH }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
-        # Sunucudaki ayar, kurulum kilidi ve Firebase anahtarı korunur (--delete bunlara dokunmaz).
+        # Sunucudaki ayar, kurulum kilidi, Firebase ve mağaza anahtarları korunur (--delete bunlara dokunmaz).
         run: |
           rsync -az --delete -e "ssh -p ${VPS_PORT:-22}" \
             --exclude 'config/config.php' --exclude 'config/kurulum-*.php' --exclude 'config/firebase*' \
+            --exclude 'config/apple-iap*' --exclude 'config/play-hizmet*' \
             --exclude '.well-known/acme-challenge/' \
             dist/public_html/ "$VPS_USER@$VPS_HOST:$VPS_PATH/"
       - name: Migration

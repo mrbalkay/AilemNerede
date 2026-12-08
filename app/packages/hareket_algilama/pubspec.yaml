@@ -1,0 +1,21 @@
+name: hareket_algilama
+description: "Ailem Nerede? için telefonun hareket algılaması (Android Activity Transition API, iOS Core Motion)."
+version: 0.1.0
+publish_to: 'none'
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.35.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: net.balkay.hareket_algilama
+        pluginClass: HareketAlgilamaPlugin
+      ios:
+        pluginClass: HareketAlgilamaPlugin

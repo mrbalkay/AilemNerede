@@ -14,8 +14,8 @@ Layout::head('Delete account', 'How to delete your Ailem Nerede? account and all
   <p class="ceviri-notu">This is an English translation provided for convenience. In case of any discrepancy, the <a href="<?= Layout::e(Layout::switchUrl()) ?>" lang="tr" hreflang="tr">Turkish version</a> prevails.</p>
   <p>When you delete your account, all of the data below is deleted immediately and permanently. This cannot be undone.</p>
   <ul>
-    <li>Name, e-mail and password hash</li>
-    <li>Location history, last location and battery information</li>
+    <li>Name, e-mail, password hash and profile photo</li>
+    <li>Location history, motion status, trip summaries, last location and battery information</li>
     <li>Circle memberships, SOS records and your events in the circle activity feed</li>
     <li>Device and notification records, sessions, consent records</li>
   </ul>
@@ -24,7 +24,7 @@ Layout::head('Delete account', 'How to delete your Ailem Nerede? account and all
   <h2>From the app</h2>
   <ol>
     <li>Open the Ailem Nerede? app.</li>
-    <li>Go to the <strong>Me</strong> tab, then to the <strong>Privacy</strong> section.</li>
+    <li>Go to the <strong>Me</strong> tab, then to <strong>Account settings</strong>.</li>
     <li>Tap <strong>Delete my account</strong> and confirm by entering your password.</li>
   </ol>
 

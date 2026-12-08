@@ -15,6 +15,8 @@ use AilemNerede\Core\V;
 use AilemNerede\Services\Circles;
 use AilemNerede\Services\Events;
 use AilemNerede\Services\Geo;
+use AilemNerede\Services\Plans;
+use AilemNerede\Services\SonKonum;
 use AilemNerede\Services\Yolculuk;
 
 final class LocationController
@@ -32,7 +34,8 @@ final class LocationController
     public static function upload(Request $req): Response
     {
         $uid = Auth::id();
-        RateLimiter::hit('loc:' . $uid, 240, 3600);
+        // Araçtayken telefon ~5 sn'de bir gönderir
+        RateLimiter::hit('loc:' . $uid, 720, 3600);
         $raw = $req->body['points'] ?? null;
         if (!is_array($raw) || $raw === [] || count($raw) > self::MAX_BATCH) {
             throw HttpException::badRequest(Dil::t('points 1-' . self::MAX_BATCH . ' öğe içermelidir.', 'points must contain 1-' . self::MAX_BATCH . ' items.'));
@@ -63,6 +66,8 @@ final class LocationController
                 'speed' => self::clampNullable(V::num($p, 'speed', -1, 200, false)),
                 'heading' => self::clampNullable(V::num($p, 'heading', -1, 360, false)),
                 'altitude' => V::num($p, 'altitude', -1000, 20000, false),
+                // Geçersiz ya da bilinmeyen durum noktayı reddettirmez, yalnızca yok sayılır
+                'activity' => SonKonum::aktivite($p['activity'] ?? null),
                 'recorded_at' => $recorded,
                 'ts' => $ts,
             ];
@@ -71,9 +76,8 @@ final class LocationController
             return new Response(['accepted' => 0, 'server_time' => gmdate('Y-m-d\TH:i:s\Z')]);
         }
         usort($points, static fn ($a, $b) => strcmp($a['recorded_at'], $b['recorded_at']));
-        $latest = $points[count($points) - 1];
 
-        Db::transaction(static function () use ($uid, $points, $latest, $battery, $charging) {
+        Db::transaction(static function () use ($uid, $points, $battery, $charging) {
             // Kullanıcı satırı kilidi: rıza değişikliği (AuthController::updateConsents) ile aynı kullanıcının
             // yüklemeleri sırayla işlenir; geri alınan rızayla yolculuk yeniden oluşmaz. İlk okuma bu kilit
             // olduğu için işlemin sonraki okumaları rıza değişikliğinin sonucunu görür.
@@ -83,31 +87,48 @@ final class LocationController
             $params = [];
             foreach ($points as $i => $p) {
                 $isLast = $i === count($points) - 1;
-                $vals[] = '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+                $vals[] = '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
                 array_push(
                     $params,
-                    $uid, $p['lat'], $p['lng'], $p['accuracy'], $p['speed'], $p['heading'], $p['altitude'],
+                    $uid, $p['lat'], $p['lng'], $p['accuracy'], $p['speed'], $p['heading'], $p['activity'], $p['altitude'],
                     $isLast ? $battery : null, $isLast && $charging !== null ? (int) $charging : null, $p['recorded_at']
                 );
             }
             Db::run(
-                'INSERT INTO locations (user_id, lat, lng, accuracy, speed, heading, altitude, battery, charging, recorded_at) VALUES '
+                'INSERT INTO locations (user_id, lat, lng, accuracy, speed, heading, activity, altitude, battery, charging, recorded_at) VALUES '
                 . implode(', ', $vals),
                 $params
             );
 
-            // 2) Son konum (yalnızca daha yeniyse)
-            $prev = Db::one('SELECT recorded_at, battery_low_notified FROM last_locations WHERE user_id = ? FOR UPDATE', [$uid]);
-            if ($prev === null || strcmp($latest['recorded_at'], (string) $prev['recorded_at']) > 0) {
+            // 2) Son konum: daha yeni ve haritadaki iyi konumu bozmayan en yeni nokta (SonKonum)
+            $prev = Db::one('SELECT recorded_at, accuracy, battery_low_notified FROM last_locations WHERE user_id = ? FOR UPDATE', [$uid]);
+            $onceki = $prev === null ? null : [
+                'accuracy' => $prev['accuracy'] !== null ? (float) $prev['accuracy'] : null,
+                'ts' => (int) strtotime(substr((string) $prev['recorded_at'], 0, 19) . ' UTC'),
+            ];
+            $secilen = null;
+            for ($i = count($points) - 1; $i >= 0; $i--) {
+                if (SonKonum::guncellensinMi($onceki, ['accuracy' => $points[$i]['accuracy'] !== null ? (float) $points[$i]['accuracy'] : null, 'ts' => $points[$i]['ts']])) {
+                    $secilen = $points[$i];
+                    break;
+                }
+            }
+            if ($secilen !== null) {
                 Db::run(
-                    'INSERT INTO last_locations (user_id, lat, lng, accuracy, speed, heading, battery, charging, recorded_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    'INSERT INTO last_locations (user_id, lat, lng, accuracy, speed, heading, activity, battery, charging, recorded_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                      ON DUPLICATE KEY UPDATE lat = VALUES(lat), lng = VALUES(lng), accuracy = VALUES(accuracy),
-                        speed = VALUES(speed), heading = VALUES(heading),
+                        speed = VALUES(speed), heading = VALUES(heading), activity = VALUES(activity),
                         battery = COALESCE(VALUES(battery), battery), charging = COALESCE(VALUES(charging), charging),
                         recorded_at = VALUES(recorded_at)',
-                    [$uid, $latest['lat'], $latest['lng'], $latest['accuracy'], $latest['speed'], $latest['heading'],
-                        $battery, $charging !== null ? (int) $charging : null, $latest['recorded_at']]
+                    [$uid, $secilen['lat'], $secilen['lng'], $secilen['accuracy'], $secilen['speed'], $secilen['heading'], $secilen['activity'],
+                        $battery, $charging !== null ? (int) $charging : null, $secilen['recorded_at']]
+                );
+            } elseif ($battery !== null) {
+                // Konum değişmese de pil bilgisi tazelenir
+                Db::run(
+                    'UPDATE last_locations SET battery = ?, charging = COALESCE(?, charging) WHERE user_id = ?',
+                    [$battery, $charging !== null ? (int) $charging : null, $uid]
                 );
             }
 
@@ -298,7 +319,7 @@ final class LocationController
         if ($day === false) {
             throw HttpException::badRequest(Dil::t('date YYYY-MM-DD olmalıdır.', 'date must be in YYYY-MM-DD format.'));
         }
-        $days = (int) Config::get('retention.history_days', 30);
+        $days = Plans::historyDays($cid);
         $oldest = (new \DateTimeImmutable('now', $tz))->setTime(0, 0)->modify("-$days days");
         if ($day < $oldest) {
             return new Response(['date' => $dateStr, 'points' => [], 'events' => [], 'retention_days' => $days]);
@@ -308,7 +329,7 @@ final class LocationController
         $to = $day->modify('+1 day')->setTimezone($utc)->format('Y-m-d H:i:s');
 
         $rows = Db::all(
-            'SELECT lat, lng, accuracy, speed, battery, recorded_at FROM locations
+            'SELECT lat, lng, accuracy, speed, activity, battery, recorded_at FROM locations
               WHERE user_id = ? AND recorded_at >= ? AND recorded_at < ?
               ORDER BY recorded_at',
             [$target, $from, $to]
@@ -322,6 +343,9 @@ final class LocationController
             [$cid, $target, $from, $to]
         );
 
+        // Hız yalnızca güncel yolculuk rızasıyla (kişi kendininkini her zaman görür)
+        $hiz = $target === $me || Circles::hizGorunur($target);
+
         return new Response([
             'date' => $dateStr,
             'retention_days' => $days,
@@ -329,7 +353,8 @@ final class LocationController
                 'lat' => (float) $r['lat'],
                 'lng' => (float) $r['lng'],
                 'accuracy' => $r['accuracy'] !== null ? (float) $r['accuracy'] : null,
-                'speed' => $r['speed'] !== null ? (float) $r['speed'] : null,
+                'speed' => $hiz && $r['speed'] !== null ? (float) $r['speed'] : null,
+                'activity' => $r['activity'],
                 'battery' => $r['battery'] !== null ? (int) $r['battery'] : null,
                 'recorded_at' => Circles::iso((string) $r['recorded_at']),
             ], $rows),

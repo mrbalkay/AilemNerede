@@ -244,8 +244,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
               value: _trip,
               onChanged: (v) => setState(() => _trip = v),
               child: Text(tx(
-                'İsteğe bağlı: Araçla yaptığım yolculukların özetinin (mesafe, süre, en yüksek hız) çemberlerimin üyelerine bildirilmesine açık rıza veriyorum.',
-                'Optional: I give my explicit consent for a summary of the trips I make by vehicle (distance, duration, top speed) to be reported to the members of my circles.',
+                'İsteğe bağlı: Araçtayken anlık hızımın ve gidiş yönümün, yolculuk özetlerimin (mesafe, süre, en yüksek hız) çemberlerimin üyelerine gösterilmesine açık rıza veriyorum.',
+                'Optional: I give my explicit consent for my live speed and heading while in a vehicle, and my trip summaries (distance, duration, top speed), to be shown to the members of my circles.',
               )),
             ),
             if (PushService.available)

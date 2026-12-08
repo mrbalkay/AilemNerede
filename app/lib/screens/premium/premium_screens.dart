@@ -1,4 +1,5 @@
-// Tam paket ekranları. Sunucudaki özellik bayrakları (feature_flags) açılınca görünür.
+// Çember sohbeti. Sunucudaki chat bayrağı (feature_flags) açılınca görünür.
+// Paketler (Pro, Gold) lib/screens/paketler altında.
 // Sohbet çalışır durumdadır; sürüş, kaza algılama ve abonelik altyapı + yer tutucu olarak hazırdır.
 // Yol haritası: docs/TAM-PAKET.md
 
@@ -114,83 +115,4 @@ class _ChatScreenState extends State<ChatScreen> {
       ]),
     );
   }
-}
-
-class _ComingSoon extends StatelessWidget {
-  const _ComingSoon({required this.title, required this.icon, required this.points});
-
-  final String title;
-  final IconData icon;
-  final List<String> points;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: ListView(padding: const EdgeInsets.all(24), children: [
-        Icon(icon, size: 64, color: Renk.turkuaz),
-        const SizedBox(height: 16),
-        Text(title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Renk.deniz)),
-        const SizedBox(height: 12),
-        for (final p in points)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.check_circle_rounded, color: Renk.turkuaz, size: 20),
-              const SizedBox(width: 10),
-              Expanded(child: Text(p, style: const TextStyle(fontSize: 16, height: 1.4))),
-            ]),
-          ),
-        const SizedBox(height: 16),
-        Text(tx('Bu özellik geliştirme aşamasında.', 'This feature is still in development.'), style: const TextStyle(color: Renk.gri)),
-      ]),
-    );
-  }
-}
-
-class DrivingScreen extends StatelessWidget {
-  const DrivingScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => _ComingSoon(
-        title: tx('Sürüş raporları', 'Driving reports'),
-        icon: Icons.directions_car_rounded,
-        points: [
-          tx('Her yolculuğun başlangıcı, bitişi, mesafesi ve en yüksek hızı', 'Start, end, distance and top speed of every trip'),
-          tx('Sert fren, ani hızlanma ve hız aşımı olayları', 'Hard braking, rapid acceleration and speeding events'),
-          tx('Sürüş sırasında telefon kullanımı', 'Phone use while driving'),
-          tx('Haftalık sürüş puanı', 'Weekly driving score'),
-        ],
-      );
-}
-
-class CrashDetectionScreen extends StatelessWidget {
-  const CrashDetectionScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => _ComingSoon(
-        title: tx('Kaza algılama', 'Crash detection'),
-        icon: Icons.car_crash_rounded,
-        points: [
-          tx('Araçtayken ani darbe algılanınca telefon seni arar ve sorar', "If a sudden impact is detected while you're in a vehicle, your phone checks in with you"),
-          tx('Yanıt vermezsen çemberine konumunla birlikte acil bildirim gider', "If you don't respond, your circle gets an emergency alert with your location"),
-          tx('Yanlış alarmı tek dokunuşla iptal edebilirsin', 'You can cancel a false alarm with one tap'),
-        ],
-      );
-}
-
-class PremiumScreen extends StatelessWidget {
-  const PremiumScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => _ComingSoon(
-        title: 'Ailem Nerede? Premium',
-        icon: Icons.workspace_premium_rounded,
-        points: [
-          tx('Tek abonelik tüm çemberi kapsar', 'One subscription covers the whole circle'),
-          tx('30 yerine 90 günlük konum geçmişi', '90 days of location history instead of 30'),
-          tx('Sınırsız yer tanımı', 'Unlimited places'),
-          tx('Sürüş raporları ve kaza algılama', 'Driving reports and crash detection'),
-        ],
-      );
 }

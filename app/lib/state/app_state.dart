@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
@@ -7,11 +8,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/api.dart';
 import '../api/models.dart';
 import '../config.dart';
+import '../services/foto_onbellegi.dart';
+import '../services/magaza.dart';
 import '../l10n/dil.dart';
 import '../services/guncelleme.dart';
 import '../services/location_service.dart';
 import '../services/notifications.dart';
 import '../services/push.dart';
+import '../widgets/common.dart';
+import '../screens/yolculuk_rizasi.dart';
 import 'session_store.dart';
 
 /// offline: oturum var ama açılışta sunucuya ulaşılamadı (ağ yok, zaman aşımı, 5xx).
@@ -25,12 +30,25 @@ typedef _Olay = ({FeedEvent olay, int? yerId, bool telafi});
 /// Bir çemberin yoklama sonucu: yeni olaylar ve (bütün sayfalar alındıysa) yoklamanın başladığı an
 typedef _CemberTuru = ({int cid, List<_Olay> olaylar, DateTime? yoklandi});
 
+/// Varsayılanı açık bayraklar: bayrak listesi yüklenemezse de açık sayılır
+const _varsayilanAcik = {'activity_status', 'satellite_map', 'history_timeline'};
+
+/// Haritayı yoklama aralığı: çemberde (benden başka) hareket eden biri varsa 5 sn, yoksa 15 sn
+Duration yoklamaAraligi(List<Member> uyeler, {DateTime? simdi}) {
+  final canli = uyeler.any((m) =>
+      !m.isMe && m.sharingEnabled && konumTaze(m.location, simdi: simdi) && (m.location!.activity?.hareketli ?? false));
+  return Duration(seconds: canli ? AppConfig.canliPollSeconds : AppConfig.pollSeconds);
+}
+
 /// Uygulamanın tek durum kaynağı: oturum, çemberler, seçili çember, yerler, akış yoklaması.
 class AppState extends ChangeNotifier {
   /// [arkaPlan]: iOS'un konum olayıyla arka planda başlattığı başsız motorda (arkaPlanMain) çalışır.
   /// Ekran yoktur: hiçbir izin sorulmaz, ön plan yoklaması yapılmaz, güncelleme denetlenmez;
   /// yalnızca konum paylaşımı ve (push yoksa) seyrek olay yoklaması sürer.
-  AppState({this.arkaPlan = false}) : _foreground = !arkaPlan {
+  AppState({this.arkaPlan = false, Api? istemci})
+      : api = istemci ?? Api(),
+        _foreground = !arkaPlan {
+    FotoOnbellegi.bagla(api.bytes);
     api.onUnauthorized = (e) {
       signOutMessage = e.isSuspended ? e.message : null;
       _signOutLocal();
@@ -41,7 +59,7 @@ class AppState extends ChangeNotifier {
 
   final bool arkaPlan;
 
-  final Api api = Api();
+  final Api api;
   final _prefs = SharedPreferencesAsync();
 
   AppStatus status = AppStatus.loading;
@@ -52,6 +70,14 @@ class AppState extends ChangeNotifier {
   List<Place> places = [];
   Map<String, bool> features = {};
   bool premium = false;
+
+  /// Mağazadaki abonelik ürünleri (fiyatlar mağazadan okunur)
+  List<String> magazaUrunleri = const [];
+  bool goldIlgi = false;
+
+  /// Kişinin kendi Pro aboneliği (başka çemberdeyse ikinci abonelik yerine taşıma önerilir)
+  KendiAbonelik? kendiAbonelik;
+  SigortaAyari sigorta = const SigortaAyari();
   bool pushAbroadConsent = false;
 
   /// Yolculuk özeti rızası; null: hiç sorulmamış (eski hesap), ana ekranda bir kez sorulur.
@@ -113,7 +139,7 @@ class AppState extends ChangeNotifier {
 
   CircleSummary? get selectedCircle => circles.where((c) => c.id == selectedCircleId).firstOrNull;
   bool get sharingAnywhere => circles.any((c) => c.sharingEnabled);
-  bool feature(String key) => features[key] ?? false;
+  bool feature(String key) => features[key] ?? _varsayilanAcik.contains(key);
 
   // ---------------- Güncelleme ----------------
 
@@ -285,7 +311,7 @@ class AppState extends ChangeNotifier {
           if (minor) 'guardian': guardian,
           if (minor) 'age_13_plus': true,
           'push_abroad': pushAbroad,
-          'trip_summary': tripSummary,
+          ...yolculukRizasi(tripSummary),
         },
       };
 
@@ -330,6 +356,8 @@ class AppState extends ChangeNotifier {
       debugPrint('İlk yükleme eksik kaldı: $e');
     }
     _startPolling();
+    // Yarım kalan satın alım ya da yenileme varsa mağaza şimdi iletir; sunucuya doğrulatılır
+    if (!arkaPlan && feature('premium')) satinAlma.baslat();
     try {
       await syncTracking();
     } catch (e) {
@@ -342,9 +370,43 @@ class AppState extends ChangeNotifier {
       final r = await api.get('/features');
       features = (r['flags'] as Map<String, dynamic>).map((k, v) => MapEntry(k, v == true));
       premium = (r['premium'] as Map?)?['active'] == true;
+      kendiAbonelik = KendiAbonelik.fromJson((r['premium'] as Map?)?['own']);
+      magazaUrunleri = ((r['store'] as Map?)?['products'] as List?)?.whereType<String>().toList() ?? const [];
+      goldIlgi = (r['gold'] as Map?)?['interested'] == true;
+      sigorta = r['insurance'] is Map<String, dynamic> ? SigortaAyari.fromJson(r['insurance'] as Map<String, dynamic>) : const SigortaAyari();
     } catch (_) {
       features = {};
     }
+  }
+
+  /// Paketler ekranı: satın alma ya da Gold ön gösterimi açıksa ya da çember zaten Pro ise görünür
+  bool get paketlerGorunur => feature('premium') || feature('gold_preview') || (detail?.plan.pro ?? false);
+
+  /// Seçili çemberin paketi
+  Plan get plan => detail?.plan ?? Plan.ucretsiz;
+
+  Future<void> goldIlgiAyarla(bool ilgili) async {
+    final r = ilgili ? await api.post('/gold/interest') : await api.delete('/gold/interest');
+    goldIlgi = r['interested'] == true;
+    notifyListeners();
+  }
+
+  /// Mağaza kaynağı (testlerde sahtesiyle değiştirilir)
+  static MagazaKaynagi Function() magazaKaynagi = IapMagaza.new;
+  PaketSatinAlma? _satinAlma;
+
+  /// Satın alma akışı; ilk kullanımda mağazayı dinlemeye başlar (bekleyen satın alımlar da gelir)
+  PaketSatinAlma get satinAlma => _satinAlma ??= PaketSatinAlma(
+        kaynak: magazaKaynagi(),
+        api: api,
+        cemberId: () => selectedCircleId,
+        paketYenile: paketiYenile,
+      )..baslat();
+
+  /// Satın alma ya da geri yüklemeden sonra paket ve özellikler yeniden okunur
+  Future<void> paketiYenile() async {
+    await Future.wait([_loadFeatures(), refreshDetail()]);
+    notifyListeners();
   }
 
   Future<void> logout() async {
@@ -485,9 +547,47 @@ class AppState extends ChangeNotifier {
     await reloadCircles();
   }
 
+  void _kullaniciGuncelle(Map<String, dynamic> r) {
+    final u = r['user'];
+    if (u is Map<String, dynamic>) user = User.fromJson(u);
+    notifyListeners();
+  }
+
+  /// Ad ve renk; haritadaki kendi işaretin de yenilenir
+  Future<void> profilKaydet(String ad, String renk) async {
+    _kullaniciGuncelle(await api.patch('/me', {'name': ad.trim(), 'avatar_color': renk}));
+    await refreshDetail();
+  }
+
+  /// Sunucu bu cihaz dışındaki oturumları kapatır
+  Future<void> sifreDegistir(String mevcut, String yeni) async =>
+      _kullaniciGuncelle(await api.patch('/me', {'current_password': mevcut, 'password': yeni}));
+
+  /// Sunucu kare 512 px JPEG'e çevirir, konum üst verisini atar
+  Future<void> fotoYukle(Uint8List bayt) async {
+    _kullaniciGuncelle(await api.post('/me/photo', {'photo': base64Encode(bayt)}));
+    await refreshDetail();
+  }
+
+  Future<void> fotoSil() async {
+    _kullaniciGuncelle(await api.delete('/me/photo'));
+    await refreshDetail();
+  }
+
+  /// Yeni adrese 6 haneli kod gider (adres kullanılıyor olsa da yanıt aynıdır)
+  Future<void> epostaKoduIste(String eposta, String sifre) async {
+    await api.post('/me/email', {'email': eposta.trim(), 'current_password': sifre});
+  }
+
+  Future<void> epostaDogrula(String kod) async => _kullaniciGuncelle(await api.post('/me/email/verify', {'code': kod.trim()}));
+
+  /// Kişinin kendi alacağı düşük pil ve yolculuk özeti bildirimleri
+  Future<void> bildirimTercihi({bool? dusukPil, bool? yolculuk}) async =>
+      _kullaniciGuncelle(await api.patch('/me', {'notify_battery_low': ?dusukPil, 'notify_trips': ?yolculuk}));
+
   /// Geri alınırsa sunucu saklanan yolculuk özetlerini siler.
   Future<void> setTripSummaryConsent(bool granted) async {
-    await api.put('/me/consents', {'trip_summary': granted});
+    await api.put('/me/consents', yolculukRizasi(granted));
     tripSummaryConsent = granted;
     // Geri alınınca sunucu akıştaki özetleri siler: akış yeniden yüklensin
     if (!granted) feedVersion++;
@@ -640,6 +740,7 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Duration? _pollAraligi;
   /// Arka planda olay yoklaması sürsün mü: push çalışmıyorsa ve konum paylaşımı süreci canlı
   /// tutabiliyorsa. Süreç askıya alınırsa zamanlayıcı ateşlenmez; bu bir sorun değildir.
   bool get arkaPlanYoklamasi => !PushService.active && LocationService.supported && permissionIntroDone && sharingAnywhere;
@@ -652,12 +753,21 @@ class AppState extends ChangeNotifier {
   void _startPolling() {
     _poll?.cancel();
     _poll = null;
+    _pollAraligi = null;
     if (status != AppStatus.ready || _cikisSuruyor || _kapandi) return;
     if (_foreground) {
-      _poll = Timer.periodic(onPlanAraligi, (_) => _tick());
+      // Çemberde hareket eden biri varken daha sık (yoklamaAraligi)
+      final aralik = _pollAraligi = yoklamaAraligi(detail?.members ?? const []);
+      _poll = Timer.periodic(aralik, (_) => _tick());
     } else if (arkaPlanYoklamasi) {
       _poll = Timer.periodic(arkaPlanAraligi, (_) => _tick(arkaPlan: true));
     }
+  }
+
+  /// Biri hareket etmeye başlayınca ya da durunca ön plan yoklamasının sıklığı değişir
+  void _yoklamaAraliginiGuncelle() {
+    if (!_foreground || _pollAraligi == null || _poll == null || !_poll!.isActive) return;
+    if (yoklamaAraligi(detail?.members ?? const []) != _pollAraligi) _startPolling();
   }
 
   /// Bir yoklama turu. [tam]: öne gelindi; yerler ve Akış her durumda yenilenir.
@@ -679,6 +789,7 @@ class AppState extends ChangeNotifier {
         } catch (e) {
           debugPrint('Çember ayrıntısı yenilenemedi: $e');
         }
+        _yoklamaAraliginiGuncelle();
         // Sunucu yer düzenleme/silme için olay üretmiyor: dakikada bir yerler de yenilenir
         if (++_turSayaci % 4 == 0) yerler = true;
       }
@@ -861,6 +972,7 @@ class AppState extends ChangeNotifier {
     _poll?.cancel();
     _arkaPlanYenidenDeneme?.cancel();
     _yasamDongusu?.dispose();
+    _satinAlma?.dispose();
     super.dispose();
   }
 }

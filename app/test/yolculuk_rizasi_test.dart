@@ -19,7 +19,8 @@ void main() {
     ));
     await tester.tap(find.text('aç'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('mesafe, süre ve en yüksek hız'), findsOneWidget);
+    expect(find.textContaining('anlık hızın ve gidiş yönün'), findsOneWidget);
+    expect(find.textContaining('"Araçta" durumun yine görünür'), findsOneWidget);
     await tester.tap(find.text(dugme));
     await tester.pumpAndSettle();
     expect(kapandi, isTrue);
@@ -45,5 +46,10 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
     expect(find.text('Paylaşma'), findsOneWidget);
+  });
+
+  test('rıza isteği gösterilen metnin sürümünü taşır (sunucu yalnızca bununla hızı açar)', () {
+    expect(yolculukRizasi(true), {'trip_summary': true, 'trip_summary_version': '2026-12-v4'});
+    expect(yolculukRizasi(false), {'trip_summary': false, 'trip_summary_version': '2026-12-v4'});
   });
 }

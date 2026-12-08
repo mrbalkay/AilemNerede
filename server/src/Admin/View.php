@@ -12,6 +12,7 @@ final class View
         'ozet' => ['/yonetim', 'Özet'],
         'kullanicilar' => ['/yonetim/kullanicilar', 'Kullanıcılar'],
         'pro' => ['/yonetim/pro', 'Pro'],
+        'sigorta' => ['/yonetim/sigorta', 'Sigorta'],
         'ziyaretciler' => ['/yonetim/ziyaretciler', 'Ziyaretçiler'],
         'ozellikler' => ['/yonetim/ozellikler', 'Özellikler'],
         'yoneticiler' => ['/yonetim/yoneticiler', 'Yöneticiler'],

@@ -44,7 +44,7 @@ final class Events
 
         if ($push && self::text($type, $data, Dil::VARSAYILAN)[0] !== null) {
             // Her alıcıya kendi kayıtlı dilinde (users.lang): alıcılar dile göre gruplanır
-            $to = $recipients ?? Circles::memberIds($circleId, $actorId);
+            $to = self::bildirimAlicilari($type, $recipients ?? Circles::memberIds($circleId, $actorId));
             foreach (Push::byLang($to) as $lang => $ids) {
                 [$title, $body, $channel] = self::text($type, $data, $lang);
                 Push::toUsers($ids, (string) $title, $body, [
@@ -57,6 +57,26 @@ final class Events
             }
         }
         return $id;
+    }
+
+    /**
+     * Kişinin kapatabildiği bildirimler (düşük pil, yolculuk özeti) için alıcıları tercihe göre süzer.
+     * @param list<int> $ids @return list<int>
+     */
+    public static function bildirimAlicilari(string $type, array $ids): array
+    {
+        $sutun = match ($type) {
+            'battery_low' => 'notify_battery_low',
+            'trip_completed' => 'notify_trips',
+            default => null,
+        };
+        if ($sutun === null || $ids === []) {
+            return array_values($ids);
+        }
+        $ids = array_values(array_map('intval', $ids));
+        $yer = implode(',', array_fill(0, count($ids), '?'));
+        $acik = array_map('intval', array_column(Db::all("SELECT id FROM users WHERE id IN ($yer) AND $sutun = 1", $ids), 'id'));
+        return array_values(array_filter($ids, static fn ($id) => in_array($id, $acik, true)));
     }
 
     /**

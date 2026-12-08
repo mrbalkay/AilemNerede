@@ -19,19 +19,28 @@ class AppConfig {
     defaultValue: 'https://tiles.openfreemap.org/styles/liberty',
   );
 
+  /// Harita verisi kaynakları: haritada ⓘ düğmesinin içinde gösterilir
   static const mapAttribution = String.fromEnvironment(
     'MAP_ATTRIBUTION',
     defaultValue: _varsayilanAtif,
   );
 
-  static const _varsayilanAtif = 'OpenFreeMap · OpenMapTiles · OpenStreetMap katkıcıları';
+  /// Uydu görünümü için Esri (ArcGIS Location Platform) anahtarı. Boşsa uydu düğmesi gizlenir.
+  /// Mobil ve web için ayrı, kısıtlı anahtarlar kullanılır (web anahtarı site adresine kısıtlı).
+  static const esriApiKey = String.fromEnvironment('ESRI_API_KEY');
+
+  static const esriAttribution = 'Esri, Maxar, Earthstar Geographics';
+  static const _varsayilanAtif = 'OpenStreetMap katkıcıları · OpenMapTiles · OpenFreeMap';
 
   /// Ekranda gösterilecek atıf: varsayılan metin geçerli dile göre, özel metin olduğu gibi.
   static String get mapAttributionText => mapAttribution == _varsayilanAtif
-      ? tx(_varsayilanAtif, 'OpenFreeMap · OpenMapTiles · OpenStreetMap contributors')
+      ? tx(_varsayilanAtif, 'OpenStreetMap contributors · OpenMapTiles · OpenFreeMap')
       : mapAttribution;
 
   static const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.0');
+
+  /// Google Play paket adı (abonelik yönetimi bağlantısı)
+  static const androidPaketAdi = 'net.balkay.ailemnerede';
 
   // Firebase (bildirimler). Boşsa bildirimler yalnızca uygulama açıkken yoklama ile gelir.
   static const firebaseApiKey = String.fromEnvironment('FIREBASE_API_KEY');
@@ -43,8 +52,10 @@ class AppConfig {
   static bool get firebaseConfigured =>
       firebaseApiKey.isNotEmpty && firebaseProjectId.isNotEmpty && firebaseSenderId.isNotEmpty;
 
-  /// Konum gönderim ayarları
-  static const distanceFilterMeters = 30;
+  /// Konum gönderim ayarları (mesafe süzgeci ve aralık hareket durumuna göre: services/hareket.dart)
   static const heartbeatMinutes = 10;
   static const pollSeconds = 15;
+
+  /// Çemberde hareket eden biri varken harita yoklama aralığı
+  static const canliPollSeconds = 5;
 }

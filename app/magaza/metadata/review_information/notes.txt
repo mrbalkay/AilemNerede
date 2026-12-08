@@ -12,7 +12,10 @@ LANGUAGE
 The app follows the device language: Turkish on Turkish devices, English otherwise. It can be changed under Me > Language.
 
 ACCOUNT DELETION
-Me > Delete my account (in-app, immediate and permanent). Please test deletion on a NEW account created with "Create account" on the sign-in screen, so that the demo account stays available for the rest of the review.
+Me > Account settings > Delete my account (in-app, immediate and permanent). Please test deletion on a NEW account created with "Create account" on the sign-in screen, so that the demo account stays available for the rest of the review.
+
+PLANS (Me > Plans)
+Everything in this build is free. "Pro" is announced as "Coming very soon" and cannot be bought in this version; when it launches it will be an auto-renewable In-App Purchase subscription that covers the whole circle. "Gold" is announced as "Coming soon". Its free preview lets you answer five short questions to see general insurance suggestions; the answers and the suggestions stay on the device. Where "Request a quote" is available, it sends only the name, e-mail address, phone number, insurance type and note the user enters, after a separate explicit consent, to our licensed insurance agency partner, who contacts the user. Location, history and driving data are never shared with the agency or any insurer, and location data is never sold.
 
 NOT IN THIS VERSION
-There are no in-app purchases, subscriptions, ads or third-party analytics. Sign-up is by e-mail and password only.
+There are no in-app purchases (Pro is coming soon), ads or third-party analytics. Sign-up is by e-mail and password only.

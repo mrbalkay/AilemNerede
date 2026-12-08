@@ -22,6 +22,8 @@ final class Config
         'AN_IOS_LATEST' => 'mobile.ios_latest_version',
         'AN_ANDROID_LATEST' => 'mobile.android_latest_version',
         'AN_APP_STORE_URL' => 'mobile.app_store_url',
+        'AN_INSURANCE_AGENCY_NAME' => 'insurance.agency_name',
+        'AN_INSURANCE_AGENCY_EMAIL' => 'insurance.agency_email',
     ];
 
     public static function load(string $dir): void

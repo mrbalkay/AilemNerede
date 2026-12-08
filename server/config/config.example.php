@@ -55,6 +55,41 @@ return [
         'map_provider' => 'OpenFreeMap (Hyperknot Software Kft., Macaristan)',
     ],
 
+    // Uygulama içi abonelik (Pro) doğrulaması. Anahtarlar girilmeden satın alımlar doğrulanmaz (503).
+    // Satın alma ekranı yönetim panelindeki "premium" bayrağıyla açılır. Ayrıntı: docs/TAM-PAKET.md
+    'store' => [
+        // Ürün kimliği => paket. Mağazalarda aynı kimliklerle otomatik yenilenen abonelik oluşturun.
+        'products' => [
+            'ailemnerede_pro_aylik' => 'pro',
+            'ailemnerede_pro_yillik' => 'pro',
+        ],
+        'apple' => [
+            // App Store Connect > Kullanıcılar ve Erişim > Entegrasyonlar > App Store Connect API (In-App Purchase anahtarı)
+            'issuer_id' => '',
+            'key_id' => '',
+            // .p8 içeriğini döndüren PHP dosyası (public_html altında indirilemesin diye): <?php return '-----BEGIN PRIVATE KEY-----...';
+            'private_key_file' => __DIR__ . '/apple-iap-anahtari.php',
+            'bundle_id' => 'net.balkay.ailemnerede',
+            'environment' => 'auto', // auto: önce canlı, bulunamazsa sandbox (TestFlight ve App Review)
+        ],
+        'google' => [
+            'package_name' => 'net.balkay.ailemnerede',
+            // Play Console > Kullanıcılar ve izinler'de "Finansal verileri görüntüleme" ve "Siparişleri yönetme" izni verilen hizmet hesabı
+            'service_account_file' => __DIR__ . '/play-hizmet-hesabi.php',
+            // Pub/Sub push aboneliğinin adresine ?token=... olarak eklenir
+            'rtdn_token' => '',
+        ],
+    ],
+
+    // Gold ön gösterimi: sigorta teklif talepleri bu acenteye e-postayla iletilir.
+    // agency_name ve agency_email boşsa uygulama teklif talebi yerine "yakında" gösterir.
+    'insurance' => [
+        'agency_name' => '',
+        'agency_email' => '',
+        'agency_license' => '', // Uygulamada görünür: SEDDK / TOBB levha kayıt numarası
+        'agency_phone' => '',
+    ],
+
     // Mobil uygulama bağlantıları (davet sayfası ve app links)
     'mobile' => [
         'android_package' => 'net.balkay.ailemnerede',

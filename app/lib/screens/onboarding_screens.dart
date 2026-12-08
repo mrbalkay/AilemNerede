@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hareket_algilama/hareket_algilama.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/dil.dart';
@@ -121,7 +122,7 @@ class PermissionIntroScreen extends StatelessWidget {
                       'Your sharing status is always shown on the Me tab, and your status in the selected circle is always shown above the map.'),
             ),
             _Bullet(icon: Icons.toggle_off_rounded, text: tx('Ben sekmesinden paylaşımı istediğin an kapatabilirsin. Kapattığında çemberin bunu görür.', 'You can turn sharing off at any time from the Me tab. When you do, your circle can see that it is off.')),
-            _Bullet(icon: Icons.delete_sweep_rounded, text: tx('Konum geçmişi 30 gün sonra otomatik silinir. Reklam veya satış için kullanılmaz.', 'Location history is deleted automatically after 30 days. It is never used for advertising or sold.')),
+            _Bullet(icon: Icons.delete_sweep_rounded, text: tx('Konum geçmişi 30 gün sonra (Pro pakette 90 gün) otomatik silinir. Reklam veya satış için kullanılmaz.', 'Location history is deleted automatically after 30 days (90 days with Pro). It is never used for advertising or sold.')),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(14),
@@ -142,6 +143,13 @@ class PermissionIntroScreen extends StatelessWidget {
                 var access = LocationAccess.denied;
                 try {
                   access = await LocationService.requestPermissions();
+                  // Konum izni verildiyse hareket algılama ayrı ve atlanabilir bir ekranla sorulur
+                  if ((access == LocationAccess.always || access == LocationAccess.whileInUse) &&
+                      context.mounted &&
+                      await HareketIzniEkrani.sorulmali() &&
+                      context.mounted) {
+                    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HareketIzniEkrani()));
+                  }
                 } finally {
                   // İzin isteği hata verse de ekran kapanmalı (kullanıcı burada takılı kalmasın)
                   await app.markPermissionIntroDone();
@@ -163,6 +171,52 @@ class PermissionIntroScreen extends StatelessWidget {
               },
               child: Text(tx('Şimdi değil', 'Not now')),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Hareket algılama izni öncesi açıklama. Konum izninden sonra gösterilir; atlanabilir.
+class HareketIzniEkrani extends StatelessWidget {
+  const HareketIzniEkrani({super.key});
+
+  /// Cihaz destekliyor ve izin henüz verilmemişse
+  static Future<bool> sorulmali() async =>
+      LocationService.supported && await HareketAlgilama.destekleniyor() && !await HareketAlgilama.izinVar();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+          children: [
+            const Icon(Icons.directions_walk_rounded, size: 56, color: Renk.turkuaz),
+            const SizedBox(height: 16),
+            Text(tx('Hareket algılama', 'Motion detection'), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Renk.deniz, height: 1.1)),
+            const SizedBox(height: 16),
+            Text(
+              tx('Telefonunun hareket algılaması araçta, yürürken ya da dururken olduğunu daha doğru anlamamızı sağlar.',
+                  "Your phone's motion detection helps us tell more accurately whether you're driving, walking or still."),
+              style: const TextStyle(fontSize: 16.5, height: 1.5),
+            ),
+            const SizedBox(height: 20),
+            _Bullet(icon: Icons.directions_car_rounded, text: tx('Çemberindekiler haritada "Araçta" ya da "Yürüyor" olduğunu görür.', 'Your circle sees on the map whether you are "Driving" or "Walking".')),
+            _Bullet(icon: Icons.battery_saver_rounded, text: tx('Dururken konum daha seyrek gönderilir, pilin korunur.', 'While you are still, your location is sent less often to save battery.')),
+            _Bullet(icon: Icons.lock_rounded, text: tx('Hareket verin kimseyle paylaşılmaz; yalnızca durumun (ör. "Araçta") görünür.', 'Your motion data is not shared with anyone; only your status (e.g. "Driving") is shown.')),
+            _Bullet(icon: Icons.toggle_off_rounded, text: tx('Ben > Hesap ayarları\'ndan istediğin an kapatabilirsin.', 'You can turn it off at any time in Me > Account settings.')),
+            const SizedBox(height: 24),
+            BusyButton(
+              label: tx('İzin ver', 'Allow'),
+              onPressed: () async {
+                await LocationService.hareketIzniIste();
+                if (context.mounted) Navigator.of(context).pop();
+              },
+            ),
+            const SizedBox(height: 8),
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tx('Şimdi değil', 'Not now'))),
           ],
         ),
       ),

@@ -38,6 +38,35 @@ void main() {
     expect(b['paint']['fill-extrusion-opacity'], 0.92);
   });
 
+  group('Esri uydu', () {
+    Map<String, dynamic> arkaPlanli() => {
+          'version': 8,
+          'sources': {'openmaptiles': {'type': 'vector'}},
+          'layers': [
+            {'id': 'background', 'type': 'background'},
+            {'id': 'water', 'type': 'fill', 'source': 'openmaptiles', 'source-layer': 'water'},
+          ],
+        };
+
+    test('esri anahtarıyla uydu kaynağı arka planın üstüne gizli eklenir', () {
+      final s = stiliUyarla(arkaPlanli(), esriAnahtar: 'ANAHTAR');
+      final kaynak = (s['sources'] as Map)['esri-uydu'] as Map;
+      expect(kaynak['type'], 'raster');
+      expect(kaynak['tileSize'], 256);
+      expect((kaynak['tiles'] as List).single, contains('World_Imagery/MapServer/tile/{z}/{y}/{x}?token=ANAHTAR'));
+      final l = (s['layers'] as List).cast<Map<String, dynamic>>();
+      expect(l.map((k) => k['id']), ['background', 'esri-uydu', 'water']);
+      expect(l[1]['type'], 'raster');
+      expect(l[1]['layout'], {'visibility': 'none'});
+    });
+
+    test('anahtarsız uydu eklenmez', () {
+      final s = stiliUyarla(arkaPlanli());
+      expect((s['sources'] as Map).containsKey('esri-uydu'), isFalse);
+      expect((s['layers'] as List).length, 2);
+    });
+  });
+
   group('yukle', () {
     tearDown(HaritaStili.sifirla);
 

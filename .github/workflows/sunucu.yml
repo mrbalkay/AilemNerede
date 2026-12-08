@@ -33,6 +33,8 @@ jobs:
       AN_DB_NAME: ailemnerede_test
       AN_DB_USER: an
       AN_DB_PASS: an
+      AN_INSURANCE_AGENCY_NAME: Test Sigorta
+      AN_INSURANCE_AGENCY_EMAIL: acente@example.com
     defaults:
       run:
         working-directory: server
@@ -41,12 +43,14 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: pdo_mysql, curl, openssl, mbstring
+          extensions: pdo_mysql, curl, openssl, mbstring, gd
           coverage: none
       - name: Sözdizimi denetimi
         run: find . -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
       - name: Yolculuk algılama (birim)
         run: php tests/yolculuk_test.php
+      - name: Son konum seçimi (birim)
+        run: php tests/son_konum_test.php
       - name: Veritabanı şeması
         run: php database/migrate.php
       - name: Uçtan uca API testi
@@ -54,6 +58,8 @@ jobs:
           php -S 127.0.0.1:8080 -t public tests/dev-router.php > /tmp/php-server.log 2>&1 &
           for i in $(seq 1 20); do curl -sf http://127.0.0.1:8080/api/v1/health > /dev/null && break; sleep 0.5; done
           php tests/api_test.php http://127.0.0.1:8080
+          php tests/hesap_test.php http://127.0.0.1:8080
+          php tests/paket_test.php http://127.0.0.1:8080
       - name: Saklama süresi temizliği
         run: php cron/temizlik.php
       - name: Kurulum sihirbazı ve yönetim paneli testi
@@ -73,6 +79,8 @@ jobs:
       SITE_BASE: ${{ vars.SITE_BASE }}
       MAP_STYLE_URL: ${{ vars.MAP_STYLE_URL }}
       MAP_ATTRIBUTION: ${{ vars.MAP_ATTRIBUTION }}
+      # Web anahtarı tarayıcıda görünür: Esri panelinde site adresine kısıtlıdır
+      ESRI_API_KEY: ${{ secrets.ESRI_API_KEY_WEB }}
       FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
       FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
       FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}

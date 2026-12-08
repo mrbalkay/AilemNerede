@@ -21,6 +21,8 @@ env:
   SITE_BASE: ${{ vars.SITE_BASE }}
   MAP_STYLE_URL: ${{ vars.MAP_STYLE_URL }}
   MAP_ATTRIBUTION: ${{ vars.MAP_ATTRIBUTION }}
+  # Uydu görünümü: mobil anahtarı (web işi aşağıda site adresine kısıtlı ayrı anahtarı alır)
+  ESRI_API_KEY: ${{ secrets.ESRI_API_KEY }}
   # Firebase (bildirimler). Boşsa uygulama bildirimleri yalnızca açıkken yoklama ile alır.
   FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
   FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
@@ -162,6 +164,8 @@ jobs:
     defaults: { run: { working-directory: app } }
     env:
       APP_VERSION: ${{ needs.denetim.outputs.surum }} (${{ github.run_number }})
+      # Web anahtarı tarayıcıda görünür: Esri panelinde site adresine kısıtlıdır
+      ESRI_API_KEY: ${{ secrets.ESRI_API_KEY_WEB }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2

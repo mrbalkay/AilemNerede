@@ -119,6 +119,19 @@ final class Circles
         }
     }
 
+    /**
+     * Kişinin anlık hızı ve yönü çemberine gösterilebilir mi: son yolculuk rızası verilmiş ve güncel
+     * metin sürümünde olmalı (anlık hız eski metinde yoktu). Kişi kendi hızını her zaman görür.
+     */
+    public static function hizGorunur(int $userId): bool
+    {
+        $r = Db::one(
+            "SELECT granted, version FROM consents WHERE user_id = ? AND type = 'trip_summary' ORDER BY id DESC LIMIT 1",
+            [$userId]
+        );
+        return $r !== null && (int) $r['granted'] === 1 && $r['version'] === \AilemNerede\Controllers\AuthController::TRIP_CONSENT_VERSION;
+    }
+
     public static function iso(?string $mysqlUtc): ?string
     {
         if ($mysqlUtc === null) {

@@ -1,13 +1,25 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/api.dart';
 import '../api/models.dart';
+import '../services/foto_onbellegi.dart';
+import '../services/hareket.dart';
 import '../l10n/dil.dart';
 import '../theme.dart';
 
 /// Üye avatarı: renkli daire + baş harf. Konumu eskiyse soluk görünür.
 class MemberAvatar extends StatelessWidget {
-  const MemberAvatar({super.key, required this.name, required this.color, this.size = 44, this.stale = false, this.sos = false});
+  const MemberAvatar({
+    super.key,
+    required this.name,
+    required this.color,
+    this.size = 44,
+    this.stale = false,
+    this.sos = false,
+    this.userId,
+    this.photoVersion,
+  });
 
   final String name;
   final String color;
@@ -15,9 +27,37 @@ class MemberAvatar extends StatelessWidget {
   final bool stale;
   final bool sos;
 
+  /// İkisi de doluysa profil fotoğrafı gösterilir (yüklenene kadar baş harf)
+  final int? userId;
+  final int? photoVersion;
+
+  Widget _bas(Color c) => CircleAvatar(
+        backgroundColor: stale ? Color.lerp(c, Colors.grey, 0.55) : c,
+        child: Text(
+          initialOf(name),
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * 0.4),
+        ),
+      );
+
+  Widget _foto(Uint8List bayt) {
+    final resim = CircleAvatar(backgroundColor: Colors.white, backgroundImage: MemoryImage(bayt));
+    return stale ? ColorFiltered(colorFilter: ColorFilter.mode(Colors.grey.withValues(alpha: 0.55), BlendMode.srcATop), child: resim) : resim;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = Renk.hex(color);
+    final id = userId;
+    Widget ic = _bas(c);
+    if (id != null && photoVersion != null) {
+      final hazir = FotoOnbellegi.hazir(id, photoVersion);
+      ic = hazir != null
+          ? _foto(hazir)
+          : FutureBuilder<Uint8List?>(
+              future: FotoOnbellegi.getir(id, photoVersion),
+              builder: (context, s) => s.data != null ? _foto(s.data!) : _bas(c),
+            );
+    }
     return Container(
       width: size,
       height: size,
@@ -28,13 +68,7 @@ class MemberAvatar extends StatelessWidget {
         boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 6, offset: Offset(0, 2))],
       ),
       padding: const EdgeInsets.all(1.5),
-      child: CircleAvatar(
-        backgroundColor: stale ? Color.lerp(c, Colors.grey, 0.55) : c,
-        child: Text(
-          initialOf(name),
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * 0.4),
-        ),
-      ),
+      child: ic,
     );
   }
 }
@@ -66,9 +100,9 @@ class BatteryBadge extends StatelessWidget {
 }
 
 /// "şimdi", "5 dk önce", "2 sa önce", "dün", "3 gün önce"
-String timeAgo(DateTime? t) {
+String timeAgo(DateTime? t, {DateTime? simdi}) {
   if (t == null) return tx('bilinmiyor', 'unknown');
-  final d = DateTime.now().difference(t);
+  final d = (simdi ?? DateTime.now()).difference(t);
   if (d.inSeconds < 60) return tx('şimdi', 'now');
   if (d.inMinutes < 60) return tx('${d.inMinutes} dk önce', '${d.inMinutes} min ago');
   if (d.inHours < 24) return tx('${d.inHours} sa önce', '${d.inHours} hr ago');
@@ -103,15 +137,71 @@ Map<String, String> get placeIconLabels => {
       'pin': tx('Diğer', 'Other'),
     };
 
-/// Üyenin durum satırı: "📍 Okul · 5 dk önce" / "Hareket halinde · şimdi"
-String memberStatus(Member m) {
+IconData hareketSimgesi(Hareket h) => switch (h) {
+      Hareket.driving => Icons.directions_car_rounded,
+      Hareket.walking => Icons.directions_walk_rounded,
+      Hareket.running => Icons.directions_run_rounded,
+      Hareket.cycling => Icons.directions_bike_rounded,
+      _ => Icons.circle,
+    };
+
+/// Hareket durumunun gösterildiği en eski konum: daha eskisinde "x dk önce görüldü" yazar
+const durumTazelik = Duration(minutes: 15);
+
+bool konumTaze(MemberLocation? l, {DateTime? simdi}) =>
+    l?.recordedAt != null && (simdi ?? DateTime.now()).difference(l!.recordedAt!) <= durumTazelik;
+
+/// Araçta hızın gösterildiği en düşük hız (km/sa)
+const _hizGosterimEsigi = 10;
+
+/// Hareket durumunun kısa adı (geçmiş kaydırma çubuğunda); bilinmiyorsa null
+String? hareketAdi(Hareket? h) => switch (h) {
+      Hareket.driving => tx('Araçta', 'Driving'),
+      Hareket.walking => tx('Yürüyor', 'Walking'),
+      Hareket.running => tx('Koşuyor', 'Running'),
+      Hareket.cycling => tx('Bisiklette', 'Cycling'),
+      Hareket.still => tx('Duruyor', 'Still'),
+      _ => null,
+    };
+
+/// Üyenin durum satırı: "Araçta · 62 km/sa", "Yürüyor · şimdi", "Okul · 08:10'dan beri", "25 dk önce görüldü"
+String memberStatus(Member m, {DateTime? simdi}) {
   if (!m.sharingEnabled && !m.isMe) return tx('Konum paylaşımı kapalı', 'Location sharing off');
   final loc = m.location;
   if (loc == null) return tx('Henüz konum yok', 'No location yet');
-  final when = timeAgo(loc.recordedAt);
-  if (m.place != null) return '${m.place!.name} · $when';
-  if (loc.moving) return tx('Hareket halinde · $when', 'On the move · $when');
+  final when = timeAgo(loc.recordedAt, simdi: simdi);
+  if (!konumTaze(loc, simdi: simdi)) return tx('$when görüldü', 'seen $when');
+  switch (loc.activity) {
+    case Hareket.driving:
+      final kmsa = loc.speed == null ? 0 : (loc.speed! * 3.6).round();
+      return kmsa >= _hizGosterimEsigi ? tx('Araçta · $kmsa km/sa', 'Driving · $kmsa km/h') : tx('Araçta · $when', 'Driving · $when');
+    case Hareket.walking:
+      return tx('Yürüyor · $when', 'Walking · $when');
+    case Hareket.running:
+      return tx('Koşuyor · $when', 'Running · $when');
+    case Hareket.cycling:
+      return tx('Bisiklette · $when', 'Cycling · $when');
+    default:
+      break;
+  }
+  if (m.place != null) {
+    final since = m.place!.since;
+    return since != null ? '${m.place!.name} · ${saatBeri(since.toLocal())}' : '${m.place!.name} · $when';
+  }
+  if (loc.activity == null && loc.moving) return tx('Hareket halinde · $when', 'On the move · $when');
   return tx('Güncellendi: $when', 'Updated: $when');
+}
+
+/// "08:10'dan beri", "14:45'ten beri": ek, saatin okunuşunun son sözcüğüne göre (on'dan, beş'ten)
+String saatBeri(DateTime t) {
+  String iki(int n) => n.toString().padLeft(2, '0');
+  if (Dil.ingilizce) return 'since ${iki(t.hour)}:${iki(t.minute)}';
+  // Okunuşun son sözcüğü: dakika varsa dakikanın, yoksa saatin birler ya da onlar basamağı
+  final n = t.minute != 0 ? t.minute : t.hour;
+  const birler = ['dan', 'den', 'den', 'ten', 'ten', 'ten', 'dan', 'den', 'den', 'dan'];
+  const onlar = ['dan', 'dan', 'den', 'dan', 'tan', 'den'];
+  final ek = n % 10 != 0 || n == 0 ? birler[n % 10] : onlar[n ~/ 10];
+  return "${iki(t.hour)}:${iki(t.minute)}'$ek beri";
 }
 
 void showError(BuildContext context, Object e) {

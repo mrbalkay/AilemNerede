@@ -28,24 +28,15 @@ final class Features
         return self::$cache;
     }
 
-    /** Kullanıcının bir çemberde premium olup olmadığı (çemberdeki aktif abonelik) */
+    /** Çemberde etkin abonelik var mı (satın alan hâlâ üyeyse) */
     public static function circleIsPremium(int $circleId): bool
     {
-        return (bool) Db::value(
-            "SELECT 1 FROM subscriptions WHERE circle_id = ? AND status IN ('active','grace')
-               AND (expires_at IS NULL OR expires_at > UTC_TIMESTAMP()) LIMIT 1",
-            [$circleId]
-        );
+        return Plans::isPro($circleId);
     }
 
     public static function userHasPremium(int $userId): bool
     {
-        return (bool) Db::value(
-            "SELECT 1 FROM subscriptions s JOIN circle_members cm ON cm.circle_id = s.circle_id
-              WHERE cm.user_id = ? AND s.status IN ('active','grace')
-                AND (s.expires_at IS NULL OR s.expires_at > UTC_TIMESTAMP()) LIMIT 1",
-            [$userId]
-        );
+        return Plans::userIsPro($userId);
     }
 
     public static function require(string $flag, ?int $userId = null): void

@@ -13,7 +13,7 @@ import '../state/session_store.dart';
 /// İnternet yokken noktalar cihazda bekler (en fazla [_maxQueue]), bağlantı gelince gönderilir.
 /// Hem ana isolate (iOS) hem Android ön plan servisi isolate'i kullanır.
 ///
-/// * En sık [_minInterval]'da bir istek. Aralık dolmadan gelen noktalar aralığın sonunda tek seferde
+/// * En sık [yuklemeAraligi]'nda bir istek (hareket durumuna göre; araçta 5 sn). Aralık dolmadan gelen noktalar aralığın sonunda tek seferde
 ///   gönderilir (kişi durduğunda son noktalar, ör. varış, 10 dk'lık nabzı beklemez).
 /// * Başarısız gönderimden sonra bekleme her hatada iki katına çıkar (15 sn → 5 dk; 429'da 1 dk → 10 dk
 ///   ya da sunucunun Retry-After'ı); her GPS noktasında yeni istek atılmaz.
@@ -23,7 +23,15 @@ class LocationUploader {
   static const _kQueue = 'an_pending_points';
   static const _maxQueue = 1000;
   static const _batch = 200;
-  static const _minInterval = Duration(seconds: 15);
+  static const _varsayilanAralik = Duration(seconds: 15);
+
+  /// Bundan kötü doğruluktaki nokta, son iyi noktadan kısa süre sonra geldiyse gönderilmez (m)
+  static const kotuDogruluk = 150.0;
+  static const _kotuNoktaSuresi = Duration(seconds: 120);
+
+  /// En sık yükleme aralığı: hareket durumuna göre değişir (araçta 5 sn)
+  static Duration yuklemeAraligi = _varsayilanAralik;
+  static DateTime? _sonIyi;
   static const _ilkBekleme = Duration(seconds: 15);
   static const _enUzunBekleme = Duration(minutes: 5);
   static const _ilkSinirBekleme = Duration(minutes: 1);
@@ -72,13 +80,18 @@ class LocationUploader {
   /// yapmış olabilir). Ana isolate (iOS dahil) önbellekteki jetonu kullanır.
   static bool jetonuHerSeferOku = false;
 
-  static Map<String, dynamic> toPoint(Position p) => {
+  /// Baz istasyonu/Wi-Fi kaynaklı kötü nokta, az önceki iyi GPS noktasının yerine gönderilmez
+  static bool gonderilsinMi(Position p, DateTime? sonIyiZaman) =>
+      p.accuracy <= kotuDogruluk || sonIyiZaman == null || p.timestamp.difference(sonIyiZaman) >= _kotuNoktaSuresi;
+
+  static Map<String, dynamic> toPoint(Position p, {String? activity}) => {
         'lat': double.parse(p.latitude.toStringAsFixed(6)),
         'lng': double.parse(p.longitude.toStringAsFixed(6)),
         'accuracy': double.parse(p.accuracy.toStringAsFixed(1)),
         if (p.speed >= 0) 'speed': double.parse(p.speed.toStringAsFixed(2)),
         if (p.heading >= 0) 'heading': double.parse(p.heading.toStringAsFixed(1)),
         'altitude': double.parse(p.altitude.toStringAsFixed(1)),
+        'activity': ?activity,
         'recorded_at': p.timestamp.toUtc().toIso8601String(),
       };
 
@@ -88,10 +101,13 @@ class LocationUploader {
     return son == null || p.timestamp.isAfter(son);
   }
 
-  static Future<void> add(Position p, {bool force = false}) async {
+  /// [force]: nabız ya da anlık istek; doğruluk süzgecinden muaftır ve hemen gönderilir
+  static Future<void> add(Position p, {bool force = false, String? activity}) async {
+    if (!force && !gonderilsinMi(p, _sonIyi)) return;
+    if (p.accuracy <= kotuDogruluk) _sonIyi = p.timestamp;
     await _kuyrukIslem(() async {
       final queue = await _readQueue();
-      queue.add(toPoint(p));
+      queue.add(toPoint(p, activity: activity));
       if (queue.length > _maxQueue) queue.removeRange(0, queue.length - _maxQueue);
       await _writeQueue(queue);
     });
@@ -107,7 +123,7 @@ class LocationUploader {
       _zamanla(bekleme);
       return;
     }
-    final sira = _lastUpload.add(_minInterval);
+    final sira = _lastUpload.add(yuklemeAraligi);
     if (force || !simdi.isBefore(sira)) {
       await flush();
     } else {
@@ -312,6 +328,8 @@ class LocationUploader {
     _beklemeSinir = false;
     _hataSayisi = 0;
     _sonNoktaZamani = null;
+    _sonIyi = null;
+    yuklemeAraligi = _varsayilanAralik;
     _kuyrukSira = null;
     _durduruldu = false;
     onSessionLost = null;

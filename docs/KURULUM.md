@@ -36,7 +36,7 @@ Sunucuda hangi sürümün çalıştığını `https://alanadi/api/v1/health` adr
 
 Son paket yalnızca paketi etkileyen main güncellemelerinde yenilenir. GitHub değişkenlerini ya da secret'larını değiştirdiyseniz paketi yenilemek için: Actions → Sunucu (PHP + MySQL) → Run workflow (main).
 
-Sonraki güncellemeleri `VPS'e yayın` iş akışı da yükleyebilir (bölüm 4). Yayın, sunucudaki `config/config.php`, `config/kurulum-*.php` ve `config/firebase*` dosyalarına dokunmaz.
+Sonraki güncellemeleri `VPS'e yayın` iş akışı da yükleyebilir (bölüm 4). Yayın, sunucudaki `config/config.php`, `config/kurulum-*.php`, `config/firebase*` ve mağaza anahtarı (`config/apple-iap*`, `config/play-hizmet*`) dosyalarına dokunmaz.
 
 ### 1.3 nginx ek dosyası
 
@@ -98,8 +98,9 @@ KVKK gereği eski konum geçmişi (30 gün), akış kayıtları (90 gün) ve ziy
 | Dakika | Saat | Gün | Ay | Haftanın günü | Komut |
 |---|---|---|---|---|---|
 | 15 | 3 | * | * | * | `php /home/KULLANICI/web/ailemnerede.balkay.net/public_html/cron/temizlik.php` |
+| 7 | * | * | * | * | `php /home/KULLANICI/web/ailemnerede.balkay.net/public_html/cron/abonelik.php` (yalnızca Pro satışı açıksa; [TAM-PAKET.md](TAM-PAKET.md)) |
 
-Kurulum sihirbazının son ekranı bu satırı sizin yollarınızla yazar. Süreler `config.php` içindeki `retention` bölümünden değiştirilebilir.
+Kurulum sihirbazının son ekranı ilk satırı sizin yollarınızla yazar. Süreler `config.php` içindeki `retention` bölümünden değiştirilebilir. Pro paketteki çemberlerin üyelerinin konum geçmişi ve yolculukları 90 gün tutulur.
 
 ### 1.7 Dosya izinleri
 
@@ -170,7 +171,7 @@ Uygulama kapalıyken "Okula vardı", SOS gibi bildirimlerin gelmesi için Fireba
 3. `VPS_*` secrets'ını girin (bölüm 2), özel anahtar `VPS_SSH_KEY` olur.
 4. Actions > `VPS'e yayın` > Run workflow. Ya da `main` dalına gönderin.
 
-Yayın; web uygulamasını derler, `public_html` paketini üretir, `rsync` ile yükler ve yeni migration'ları uygular. `config/config.php`, kurulum kilidi ve Firebase anahtarı sunucuda kalır. Kurulum sihirbazı henüz çalıştırılmadıysa migration adımı atlanır.
+Yayın; web uygulamasını derler, `public_html` paketini üretir, `rsync` ile yükler ve yeni migration'ları uygular. `config/config.php`, kurulum kilidi, Firebase ve mağaza anahtarları sunucuda kalır. Kurulum sihirbazı henüz çalıştırılmadıysa migration adımı atlanır.
 
 ## 5. Uygulama imzalama
 

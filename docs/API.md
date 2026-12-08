@@ -12,7 +12,7 @@ Temel adres: `https://ailemnerede.balkay.net/api/v1`
 { "error": { "code": "invalid_request", "message": "İstek dilinde açıklama", "details": { "field": "name" } } }
 ```
 
-Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (403), `account_suspended` (403, hesap yönetim panelinden askıya alındı; askı kalkana kadar açık oturumla yapılan her istek bu hatayı alır, uygulama oturumu kapatıp mesajı gösterir. Askı kalkınca eski oturumlar geçersizdir, yeniden giriş gerekir), `feature_disabled` (403), `premium_required` (402), `not_found` (404), `conflict`/`email_taken` (409), `rate_limited` (429).
+Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (403), `account_suspended` (403, hesap yönetim panelinden askıya alındı; askı kalkana kadar açık oturumla yapılan her istek bu hatayı alır, uygulama oturumu kapatıp mesajı gösterir. Askı kalkınca eski oturumlar geçersizdir, yeniden giriş gerekir), `feature_disabled` (403), `premium_required` (402), `not_found` (404), `conflict`/`email_taken` (409), `rate_limited` (429), `invalid_image` (400, profil fotoğrafı okunamadı, 64 px'ten küçük ya da 700 KB'tan büyük).
 
 ## Dil
 
@@ -36,11 +36,16 @@ Kullanıcının dili `users.lang` sütununda saklanır ve `user.lang` alanında 
 | POST | `/auth/password/forgot` | `email` | 6 haneli kod e-postayla, hesabın kayıtlı dilinde gider. Hesap olmasa da `{ok:true}` |
 | POST | `/auth/password/reset` | `email`, `code`, `password` | Tüm oturumlar kapanır |
 | POST | `/auth/logout` | | Bu cihazın push jetonu da silinir |
-| GET | `/me` | | Kullanıcı (`id`, `name`, `email`, `avatar_color`, `age_group`, `lang`, `created_at`), rızalar |
-| PATCH | `/me` | `name?`, `avatar_color?` (`#RRGGBB`), `password?` + `current_password` | |
+| GET | `/me` | | Kullanıcı (`id`, `name`, `email`, `avatar_color`, `age_group`, `lang`, `created_at`), rızalar. `user` içinde ayrıca `photo_version` (fotoğraf yoksa `null`), `notify_battery_low`, `notify_trips` |
+| PATCH | `/me` | `name?`, `avatar_color?` (`#RRGGBB`), `notify_battery_low?`, `notify_trips?` (bool), `password?` + `current_password` | Şifre değişince bu oturum dışındaki tüm oturumlar kapanır ve o cihazların push jetonu silinir. Bildirim tercihleri yalnızca kişinin alacağı anlık bildirimi süzer (düşük pil, yolculuk özeti); akış aynen kalır |
+| POST | `/me/email` | `email`, `current_password` | Yeni adrese 6 haneli kod gider (15 dk). Adres başka hesaptaysa yanıt yine `{ok:true}`, o adrese kod değil bilgi gider. Yeni istek önceki kodu geçersiz kılar |
+| POST | `/me/email/verify` | `code` | `{user}`. 5 yanlış denemede kod geçersiz olur; hata her durumda "Kod geçersiz veya süresi dolmuş.". Eski adrese maskeli yeni adresle bilgi gider |
+| POST | `/me/photo` | `photo` (base64 JPEG/PNG/WebP, en fazla 700 KB) | Sunucu ortadan kare kırpar, en fazla 512 px JPEG'e çevirir (EXIF atılır). `/me` yanıtı döner |
+| DELETE | `/me/photo` | | `/me` yanıtı döner |
+| GET | `/users/{id}/photo` | | `image/jpeg`. Yalnızca kişinin kendisi ve onunla ortak çemberi olanlar; diğerleri ve fotoğrafsız kişi aynı 404'ü alır. Uygulama `?v=<photo_version>` ekler (önbellek) |
 | DELETE | `/me` | `password` | Hesap ve tüm veriler kalıcı silinir. Yöneticisi kalmayan çemberde en eski üye yönetici olur |
-| GET | `/me/export` | | KVKK veri taşınabilirliği: hesap, rızalar, çemberler, 30 günlük konumlar (JSON) |
-| PUT | `/me/consents` | `push_abroad` (bool) | Yurt dışı aktarım rızası. `false` ise push jetonları silinir |
+| GET | `/me/export` | | KVKK veri taşınabilirliği: hesap, rızalar, çemberler, saklanan konumlar (30 gün; Pro çember üyelerinde 90 gün), yolculuklar, profil fotoğrafı (`photo: {format, base64}`), abonelikler (makbuzsuz), sigorta talepleri, Gold ilgisi (JSON) |
+| PUT | `/me/consents` | `push_abroad` ve/veya `trip_summary` (bool), `trip_summary_version` | `push_abroad`: yurt dışı aktarım rızası, `false` ise push jetonları silinir. `trip_summary`: anlık hız/yön ve yolculuk özeti rızası. Uygulama gösterdiği metnin sürümünü `trip_summary_version` ile bildirir; yalnızca güncel sürüm (`2026-12-v4`) bildirilirse rıza o sürümle kaydedilir, yoksa eski sürümle (eski uygulama eski metni göstermiştir). Kayıtta aynı alan `consents.trip_summary_version` olarak gider. `/me` ve bu uç eski sürümde verilmiş "evet" için `null` döner, uygulama yeniden sorar |
 | POST | `/devices` | `install_id`, `platform` (`android`/`ios`/`web`), `push_token?`, `app_version?`, `model?` | Push jetonu yalnızca `push_abroad` rızası varsa saklanır |
 
 `device` nesnesi `/devices` gövdesiyle aynıdır.
@@ -52,7 +57,7 @@ Kullanıcının dili `users.lang` sütununda saklanır ve `user.lang` alanında 
 | GET | `/circles` | | Üye olunan çemberler |
 | POST | `/circles` | `name` (1-60) | Kuran kişi yönetici olur, davet kodu üretilir |
 | POST | `/circles/join` | `code` | 6 karakter, büyük/küçük harf ve tire önemsiz. Kod 7 gün geçerli |
-| GET | `/circles/{id}` | | Üyeler, son konumlar, pil, bulunduğu yer, davet kodu |
+| GET | `/circles/{id}` | | Üyeler (`photo_version`: profil fotoğrafı sürümü ya da `null`), son konumlar, pil, bulunduğu yer, davet kodu |
 | PATCH | `/circles/{id}` | `name` | Yönetici |
 | POST | `/circles/{id}/invite` | | Yeni kod, eskisi geçersiz. Yönetici |
 | PUT | `/circles/{id}/sharing` | `enabled` (bool) | Konum paylaşımını bu çember için aç/kapat. Kapalıyken üyeler konumu göremez, akışa "paylaşımı durdurdu" düşer |
@@ -64,8 +69,8 @@ Kullanıcının dili `users.lang` sütununda saklanır ve `user.lang` alanında 
 
 | Yöntem | Yol | Gövde / sorgu | Not |
 |---|---|---|---|
-| POST | `/locations` | `points: [{lat, lng, accuracy, speed?, heading?, altitude?, recorded_at}]` (1-200), `battery?: {level, charging}` | 7 günden eski veya geleceğe ait noktalar yok sayılır. Yer giriş/çıkışı ve düşük pil sunucuda hesaplanır |
-| GET | `/circles/{id}/members/{uid}/history` | `?date=YYYY-MM-DD` | O günün noktaları (Europe/Istanbul günü). Paylaşımı kapalı üyenin geçmişi görünmez |
+| POST | `/locations` | `points: [{lat, lng, accuracy, speed?, heading?, altitude?, activity?, recorded_at}]` (1-200), `battery?: {level, charging}` | `activity`: `still`, `walking`, `running`, `cycling`, `driving`, `unknown` (geçersizse yok sayılır). 7 günden eski veya geleceğe ait noktalar yok sayılır. Son konum, haritadaki iyi konumu bozmayan en yeni noktadır: doğruluğu 100 m'den kötü ve öncekinin 3 katından kötü nokta, önceki son konum 5 dk'dan tazeyse son konum olmaz (geçmişe yine yazılır). Yer giriş/çıkışı ve düşük pil sunucuda hesaplanır. Sınır: 720 istek/saat |
+| GET | `/circles/{id}/members/{uid}/history` | `?date=YYYY-MM-DD` | O günün noktaları (Europe/Istanbul günü), her noktada `activity`. Paylaşımı kapalı üyenin geçmişi görünmez. `speed` yalnızca hız gizliliği kuralına uyuyorsa dolu |
 
 **Yer algılama:** Nokta, yer yarıçapı içindeyse "içeride", yarıçap + max(50, min(doğruluk, 150)) m dışındaysa "dışarıda" sayılır (titreşim önleme). Doğruluğu 200 m'den kötü ve 30 dakikadan eski noktalar algılamada kullanılmaz. İlk tespit bildirim üretmez.
 
@@ -92,20 +97,28 @@ Kullanıcının dili `users.lang` sütununda saklanır ve `user.lang` alanında 
 
 Olay türleri: `arrive`, `leave`, `sos`, `sos_resolved`, `battery_low`, `member_joined`, `member_left`, `sharing_paused`, `sharing_resumed`, `place_created`, `sos_cancelled`, `crash_detected`.
 
-## Tam paket
+## Paketler ve tam paket
 
-Özellik kapalıysa `403 feature_disabled`, premium gerekiyorsa `402 premium_required` döner. Ayrıntılar [TAM-PAKET.md](TAM-PAKET.md).
+Özellik kapalıysa `403 feature_disabled`, paket gerekiyorsa `402 plan_required` (eski uçlarda `402 premium_required`) döner. Ayrıntılar [TAM-PAKET.md](TAM-PAKET.md).
 
-| Yöntem | Yol | Gövde | Bayrak |
+`GET /circles/{id}` çıktısında `circle.plan`: `{tier: free|pro|gold, history_days, max_places, driving_report}`. Günlük geçmiş (`retention_days`) ve yer sınırı bu plana göre uygulanır.
+
+| Yöntem | Yol | Gövde | Not |
 |---|---|---|---|
-| GET | `/features` | | Bayraklar ve premium durumu |
-| POST | `/trips` | `started_at`, `ended_at`, `start_lat/lng`, `end_lat/lng`, `distance_m`, `max_speed_kmh`, `avg_speed_kmh`, `hard_brakes`, `rapid_accels`, `speeding_events`, `phone_usage_s`, `score`, `events: [{type, lat, lng, value}]` | `driving` |
-| GET | `/circles/{id}/members/{uid}/trips` | | `driving` |
+| GET | `/features` | | `flags`, `premium.active` (üye olunan çemberlerden biri Pro mu), `store.products` (mağaza ürün kimlikleri), `gold.interested`, `insurance` (`available`, `agency_name`, `agency_license`, `agency_phone`, `types`, `consent_version`) |
+| POST | `/subscriptions/verify` | `circle_id`, `platform` (`apple`/`google`), Apple: `transaction_id`, Google: `purchase_token`, `move` (bool, varsayılan `true`) | Bayrak `premium`. Sunucu mağazaya sorar. Yanıt: `subscription` (`status`, `expires_at`, `auto_renew`...), `plan`. `move: false`: uygulamanın kendiliğinden ilettiği yenileme, abonelik bağlı olduğu çemberde kalır. Hatalar: `400 invalid_receipt`, `409 subscription_in_use` (başka hesaba bağlı), `502 store_unavailable`, `503 store_not_configured` |
+| GET | `/subscriptions/status` | | `premium`, kişinin çemberlerindeki abonelikler (`mine`), `plans` (çember kimliği → plan) |
+| POST | `/subscriptions/webhook/apple` | App Store Server Notifications V2 (`signedPayload`) | Oturumsuz. İçerik yalnızca yeniden sorgulamayı tetikler |
+| POST | `/subscriptions/webhook/google?token=` | Pub/Sub push (`message.data`) | Oturumsuz. `store.google.rtdn_token` ayarlıysa `token` zorunlu |
+| GET | `/circles/{id}/members/{uid}/trips` | | Sürüş raporu (Pro). Bayrak `driving`. Yanıt: `days`, `consent` (üyenin güncel yolculuk rızası), `summary` (`trips`, `distance_m`, `duration_s`, `max_speed_kmh`), `trips` |
+| GET | `/insurance/config` | | `/features` içindeki `insurance` ile aynı |
+| POST | `/insurance/requests` | `type` (`trafik`, `kasko`, `konut`, `dask`, `saglik`, `tamamlayici_saglik`, `seyahat`, `ferdi_kaza`, `diger`), `phone`, `note?` (≤1000), `consent: true` | Gold ön gösterimi. Bayraklar `gold_preview` ve `insurance_requests` + acente ayarı. Açık rıza `consents.insurance_share` olarak kaydedilir; acenteye ve kişiye e-posta gider. Günde 5 |
+| GET | `/insurance/requests` | | Kişinin kendi talepleri |
+| POST / DELETE | `/gold/interest` | | "Gold çıkınca haber ver" |
+| POST | `/trips` | `started_at`, `ended_at`, `start_lat/lng`, `end_lat/lng`, `distance_m`, `max_speed_kmh`, `avg_speed_kmh`, `hard_brakes`, `rapid_accels`, `speeding_events`, `phone_usage_s`, `score`, `events: [{type, lat, lng, value}]` | Cihazdan ayrıntılı yolculuk; bayrak `driving_score` (kapalı) |
 | POST | `/crash-events` | `lat`, `lng`, `g_force`, `speed_kmh`, `detected_at` | `crash_detection` |
 | POST | `/crash-events/{cid}/status` | `status` (`false_alarm`/`responded`) | `crash_detection` |
 | GET / POST | `/circles/{id}/messages` | POST: `body` (1-2000) | `chat` |
-| POST | `/subscriptions/verify` | `circle_id`, `platform` (`apple`/`google`), `product_id`, `transaction_id?`, `receipt` | `premium` |
-| GET | `/subscriptions/status` | | `premium` |
 
 ## Hız sınırları
 
@@ -115,6 +128,11 @@ Olay türleri: `arrive`, `leave`, `sos`, `sos_resolved`, `battery_low`, `member_
 | Giriş | IP başına 15 dakikada 30, e-posta başına 15 dakikada 10 |
 | Şifre sıfırlama kodu | e-posta başına saatte 3 |
 | Çembere katılma | kullanıcı başına saatte 10 |
-| Konum gönderimi | kullanıcı başına saatte 240 istek |
+| Konum gönderimi | kullanıcı başına saatte 720 istek |
 | Veri indirme | saatte 5 |
 | Sohbet | dakikada 60 mesaj |
+
+## Hız gizliliği ve hareket durumu
+
+`GET /circles/{id}` üye çıktısında `location.activity` (bayrak `activity_status` açıksa), yerdeki üye için `place.since` (varış zamanı, ISO 8601) bulunur. `location.speed` ve `location.heading` (ve geçmişteki `speed`) yalnızca bakan kişinin kendisi için ya da üyenin son `trip_summary` rızası verilmiş ve güncel metin sürümündeyse (`2026-12-v4`) dolu döner; aksi halde `null`.
+

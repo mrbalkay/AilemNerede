@@ -5,9 +5,11 @@ use AilemNerede\Controllers\AppController;
 use AilemNerede\Controllers\AuthController as A;
 use AilemNerede\Controllers\CircleController as C;
 use AilemNerede\Controllers\LocationController as L;
+use AilemNerede\Controllers\PhotoController as F;
 use AilemNerede\Controllers\PlaceController as P;
 use AilemNerede\Controllers\PremiumController as X;
 use AilemNerede\Controllers\SafetyController as S;
+use AilemNerede\Controllers\SigortaController as G;
 use AilemNerede\Core\Response;
 use AilemNerede\Core\Router;
 use AilemNerede\Core\Surum;
@@ -29,6 +31,11 @@ return static function (Router $r): void {
     $r->add('DELETE', '/me', [A::class, 'deleteMe']);
     $r->add('GET', '/me/export', [A::class, 'export']);
     $r->add('PUT', '/me/consents', [A::class, 'updateConsents']);
+    $r->add('POST', '/me/email', [A::class, 'requestEmailChange']);
+    $r->add('POST', '/me/email/verify', [A::class, 'verifyEmailChange']);
+    $r->add('POST', '/me/photo', [F::class, 'upload']);
+    $r->add('DELETE', '/me/photo', [F::class, 'delete']);
+    $r->add('GET', '/users/{id}/photo', [F::class, 'show']);
     $r->add('POST', '/devices', [A::class, 'registerDevice']);
 
     // Çemberler
@@ -70,4 +77,14 @@ return static function (Router $r): void {
     $r->add('POST', '/circles/{id}/messages', [X::class, 'sendMessage']);
     $r->add('POST', '/subscriptions/verify', [X::class, 'verifySubscription']);
     $r->add('GET', '/subscriptions/status', [X::class, 'subscriptionStatus']);
+    // Mağaza bildirimleri: oturum yok; içerik yalnızca yeniden sorgulamayı tetikler
+    $r->add('POST', '/subscriptions/webhook/apple', [X::class, 'appleWebhook'], false);
+    $r->add('POST', '/subscriptions/webhook/google', [X::class, 'googleWebhook'], false);
+
+    // Gold ön gösterimi
+    $r->add('GET', '/insurance/config', [G::class, 'config']);
+    $r->add('GET', '/insurance/requests', [G::class, 'index']);
+    $r->add('POST', '/insurance/requests', [G::class, 'create']);
+    $r->add('POST', '/gold/interest', [G::class, 'interest']);
+    $r->add('DELETE', '/gold/interest', [G::class, 'removeInterest']);
 };

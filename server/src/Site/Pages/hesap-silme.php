@@ -12,8 +12,8 @@ Layout::head('Hesap silme', 'Ailem Nerede? hesabınızı ve tüm verilerinizi na
   <h1>Hesabınızı silin</h1>
   <p>Hesabınızı sildiğinizde aşağıdaki verilerin tamamı derhal ve kalıcı olarak silinir. Bu işlem geri alınamaz.</p>
   <ul>
-    <li>Ad, e-posta ve şifre özeti</li>
-    <li>Konum geçmişi, son konum ve pil bilgisi</li>
+    <li>Ad, e-posta, şifre özeti ve profil fotoğrafı</li>
+    <li>Konum geçmişi, hareket durumu, yolculuk özetleri, son konum ve pil bilgisi</li>
     <li>Çember üyelikleri, SOS kayıtları ve çember akışındaki olaylarınız</li>
     <li>Cihaz ve bildirim kayıtları, oturumlar, rıza kayıtları</li>
   </ul>
@@ -22,7 +22,7 @@ Layout::head('Hesap silme', 'Ailem Nerede? hesabınızı ve tüm verilerinizi na
   <h2>Uygulamadan</h2>
   <ol>
     <li>Ailem Nerede? uygulamasını açın.</li>
-    <li><strong>Ben</strong> sekmesine, ardından <strong>Gizlilik</strong> bölümüne gidin.</li>
+    <li><strong>Ben</strong> sekmesine, ardından <strong>Hesap ayarları</strong>'na gidin.</li>
     <li><strong>Hesabımı sil</strong>'e dokunun ve şifrenizi girerek onaylayın.</li>
   </ol>
 

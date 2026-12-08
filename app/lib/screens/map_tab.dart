@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import '../api/models.dart';
 import '../l10n/dil.dart';
 import '../map/aile_haritasi.dart';
+import '../map/harita_turu.dart';
+import '../map/harita_verisi.dart';
 import '../services/location_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -31,7 +33,8 @@ class MapTab extends StatefulWidget {
 class _MapTabState extends State<MapTab> {
   MapLibreMapController? _c;
   bool _hazir = false;
-  bool _ucb = true;
+  // Uydu ve hibritte 3B binalar yok: kayıtlı tür uyduysa düz açılır
+  bool _ucb = ucbAcilir(HaritaTuruSecimi.secili.value);
   double _yon = 0;
 
   /// Kamera konumlar değiştikçe herkesi (ya da seçilen üyeyi) izler; kullanıcı haritayı elle
@@ -46,6 +49,15 @@ class _MapTabState extends State<MapTab> {
   Object? _sonUyeler;
   Object? _sonYerler;
   Future<void> _sira = Future.value();
+
+  /// Haritada şu an çizili üye konumları (kayan işaret buradan başlar)
+  Map<int, LatLng> _gosterilen = {};
+  int _kaydirma = 0;
+
+  static Map<int, LatLng> _konumlar(List<Member> uyeler) => {
+        for (final m in uyeler)
+          if (m.location != null) m.id: LatLng(m.location!.lat, m.location!.lng),
+      };
 
   @override
   void initState() {
@@ -85,9 +97,11 @@ class _MapTabState extends State<MapTab> {
     HaritaKatmani.stilYuklendi(c);
     await HaritaKatmani.yerleriEkle(c, app.places);
     await HaritaKatmani.uyeleriEkle(c, uyeler);
+    _gosterilen = _konumlar(uyeler);
     if (!mounted) return;
     // İlk sığdırma build'deki izleme kararıyla yapılır
     setState(() => _hazir = true);
+    if (await HaritaTuruSecimi.dogrula() && mounted) showInfo(context, tx('Uydu görüntüsü şu an kullanılamıyor', 'Satellite imagery is unavailable right now'));
   }
 
   /// Uygulama verisi yenilendikçe haritadaki işaretler güncellenir (istekler sırayla gider)
@@ -101,14 +115,30 @@ class _MapTabState extends State<MapTab> {
     final yerDegisti = !identical(yerler, _sonYerler);
     _sonUyeler = uyeler;
     _sonYerler = yerler;
+    final no = uyeDegisti ? ++_kaydirma : _kaydirma;
     _sira = _sira.then((_) async {
       try {
         if (yerDegisti) await HaritaKatmani.yerleriGuncelle(c, yerler);
-        if (uyeDegisti) await HaritaKatmani.uyeleriGuncelle(c, uyeler ?? const []);
+        if (uyeDegisti && no == _kaydirma) await _kaydir(c, uyeler ?? const [], no);
       } catch (e) {
         debugPrint('Harita güncellenemedi: $e');
       }
     });
+  }
+
+  /// İşaretler ~1 sn içinde eski yerden yenisine kayar. Bu sırada yeni veri gelirse kaydırma
+  /// bırakılır; yenisi o an çizili ara konumdan başlar (işaret ışınlanmaz, geri dönmez).
+  Future<void> _kaydir(MapLibreMapController c, List<Member> hedef, int no) async {
+    final bas = Map.of(_gosterilen);
+    final kayan = hedef.any((m) => m.location != null && kaydirilsinMi(bas[m.id], LatLng(m.location!.lat, m.location!.lng)));
+    final kareler = kayan ? 12 : 1;
+    for (var i = 1; i <= kareler; i++) {
+      if (no != _kaydirma || !mounted) return;
+      final ara = araKonumlar(bas, hedef, i / kareler);
+      await HaritaKatmani.uyeleriGuncelle(c, ara);
+      _gosterilen = _konumlar(ara);
+      if (i < kareler) await Future<void>.delayed(const Duration(milliseconds: 80));
+    }
   }
 
   void _dokunuldu(Point<double> nokta, LatLng konum, String id, String katman, Annotation? _) {
@@ -122,7 +152,7 @@ class _MapTabState extends State<MapTab> {
     final c = _c;
     if (c == null || !_hazir) return;
     final pts = d.members.where((m) => m.location != null).map((m) => LatLng(m.location!.lat, m.location!.lng)).toList();
-    noktalaraSigdir(c, pts, bosluk: const EdgeInsets.fromLTRB(60, 140, 60, 320), tekNoktaYakinlik: 15.5);
+    noktalaraSigdir(c, pts, bosluk: _bosluk, tekNoktaYakinlik: 15.5);
   }
 
   /// Herkesi göster: izleme herkese döner
@@ -131,18 +161,19 @@ class _MapTabState extends State<MapTab> {
     _fitAll(d);
   }
 
-  /// Üyeye odaklanır ve o üye hareket ettikçe kamera onu izler
+  /// Üyeye yakınlaşır (işaret alt panelin ve sağdaki düğmelerin dışındaki açık alanda kalır)
+  /// ve o üye hareket ettikçe kamera onu izler
   void _focus(Member m) {
     final l = m.location;
     final c = _c;
     if (l == null || c == null) return;
     // Odaklanma hemen yapılıyor: aynı konumlar için ikinci bir kamera hareketi (yakınlaşmayı yarıda keser) olmasın
     _takip.uyeyiIzle(m.id, context.read<AppState>().detail?.members);
-    c.animateCamera(CameraUpdate.newCameraPosition(
-      CameraPosition(target: LatLng(l.lat, l.lng), zoom: 16.5, tilt: _ucb ? _egim : 0, bearing: c.cameraPosition?.bearing ?? 0),
-    ));
+    noktalaraSigdir(c, [LatLng(l.lat, l.lng)], bosluk: _bosluk, tekNoktaYakinlik: 16.5);
   }
 
+  /// Kameranın sığdırma boşlukları: üst çubuk, sağ düğmeler ve alt panel
+  static const _bosluk = EdgeInsets.fromLTRB(60, 140, 100, 320);
   /// Konumlar değişince izleme kararı uygulanır (bir sonraki karede)
   void _izle(CircleDetail d) {
     if (_takipCemberi != d.id) {
@@ -170,6 +201,40 @@ class _MapTabState extends State<MapTab> {
 
   void _kuzey() => _c?.animateCamera(CameraUpdate.bearingTo(0));
 
+  Future<void> _turSec() async {
+    final secilen = await showModalBottomSheet<HaritaTuru>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
+            child: Align(alignment: Alignment.centerLeft, child: Text(tx('Harita türü', 'Map type'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Renk.deniz))),
+          ),
+          for (final (tur, ad, simge) in [
+            (HaritaTuru.harita, tx('Harita', 'Map'), Icons.map_rounded),
+            (HaritaTuru.uydu, tx('Uydu', 'Satellite'), Icons.satellite_alt_rounded),
+            (HaritaTuru.hibrit, tx('Hibrit', 'Hybrid'), Icons.layers_rounded),
+          ])
+            ListTile(
+              leading: Icon(simge),
+              title: Text(ad),
+              trailing: HaritaTuruSecimi.secili.value == tur ? const Icon(Icons.check_rounded, color: Renk.turkuaz) : null,
+              onTap: () => Navigator.of(context).pop(tur),
+            ),
+        ]),
+      ),
+    );
+    if (secilen == null || !mounted) return;
+    final oldu = await HaritaTuruSecimi.sec(secilen);
+    if (!mounted) return;
+    if (!oldu) {
+      showInfo(context, tx('Uydu görüntüsü şu an kullanılamıyor', 'Satellite imagery is unavailable right now'));
+      return;
+    }
+    // Uyduda 3B binalar yok: düz görünüme geçilir
+    if (secilen != HaritaTuru.harita && _ucb) _ucbDegistir();
+  }
+
   void _kameraDurdu() {
     final p = _c?.cameraPosition;
     if (p == null || !mounted) return;
@@ -189,13 +254,17 @@ class _MapTabState extends State<MapTab> {
 
     if (d != null && _hazir) _izle(d);
     _senkronla(app);
+    // Uydu bayrağı kapatıldıysa (ör. ücretli pakete taşındı) harita normal görünüme döner
+    if (!app.feature('satellite_map') && HaritaTuruSecimi.secili.value != HaritaTuru.harita) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => HaritaTuruSecimi.secili.value = HaritaTuru.harita);
+    }
 
     final sosMembers = d?.members.where((m) => m.sosId != null && !m.isMe).toList() ?? [];
     final mySos = d?.me?.sosId;
 
     return Stack(children: [
       TemelHarita(
-        baslangic: const CameraPosition(target: _turkiye, zoom: 5.5, tilt: _egim),
+        baslangic: CameraPosition(target: _turkiye, zoom: 5.5, tilt: _ucb ? _egim : 0),
         onMapCreated: _haritaHazir,
         onStyleLoaded: _stilHazir,
         onCameraIdle: _kameraDurdu,
@@ -233,8 +302,19 @@ class _MapTabState extends State<MapTab> {
         bottom: 250,
         child: HaritaUstu(
           child: Column(children: [
-            _RoundButton(icon: Icons.view_in_ar_rounded, tooltip: _ucb ? tx('Düz görünüm', 'Flat view') : tx('3B görünüm', '3D view'), secili: _ucb, onTap: _hazir ? _ucbDegistir : null),
-            const SizedBox(height: 10),
+            if (_hazir && app.feature('satellite_map') && HaritaTuruSecimi.uyduAyarli && _c != null && uyduKullanilabilir(_c!)) ...[
+              _RoundButton(icon: Icons.layers_rounded, tooltip: tx('Harita türü', 'Map type'), onTap: _turSec),
+              const SizedBox(height: 10),
+            ],
+            ValueListenableBuilder(
+              valueListenable: HaritaTuruSecimi.secili,
+              builder: (context, tur, _) => tur != HaritaTuru.harita && _c != null && uyduKullanilabilir(_c!)
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _RoundButton(icon: Icons.view_in_ar_rounded, tooltip: _ucb ? tx('Düz görünüm', 'Flat view') : tx('3B görünüm', '3D view'), secili: _ucb, onTap: _hazir ? _ucbDegistir : null),
+                    ),
+            ),
             if (_yon.abs() > 0.5) ...[
               _RoundButton(
                 icon: Icons.navigation_rounded,
@@ -286,7 +366,7 @@ class _MapTabState extends State<MapTab> {
                 else ...[
                   for (final m in d.members)
                     ListTile(
-                      leading: MemberAvatar(name: m.name, color: m.avatarColor, stale: m.location == null || isStale(m.location!.recordedAt), sos: m.sosId != null),
+                      leading: MemberAvatar(name: m.name, color: m.avatarColor, userId: m.id, photoVersion: m.photoVersion, stale: m.location == null || isStale(m.location!.recordedAt), sos: m.sosId != null),
                       title: Text(m.isMe ? tx('${m.name} (sen)', '${m.name} (you)') : m.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: Text(memberStatus(m)),
                       trailing: m.batteryLevel != null ? BatteryBadge(level: m.batteryLevel!, charging: m.batteryCharging) : null,
