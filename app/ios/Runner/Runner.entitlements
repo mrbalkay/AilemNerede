@@ -5,5 +5,8 @@
 	<!-- Bildirimler (Firebase/APNs). Dağıtım imzasında Xcode bunu "production" yapar. -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- SOS ve kaza uyarıları (interruption-level: time-sensitive) Odak/Uyku modunda da gelsin -->
+	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
 </dict>
 </plist>

@@ -17,7 +17,8 @@ class LocalNotifications {
   static String? _kanalDili;
 
   // Bildirim kanalları ve özgün sesler (araclar/bildirim-sesleri.py üretir; Android res/raw/*.ogg,
-  // iOS Runner/Sesler/*.caf). Sunucu aynı kanal adlarını gönderir: server/src/Services/Push.php SESLER.
+  // iOS Runner/Sesler/*.caf). Sunucu aynı kanal adlarını gönderir: server/src/Services/Push.php SESLER;
+  // pubspec sürümü Push::KANAL_SURUMU'ndan eskiyse 'alerts'/'sos' gönderir (bu kanallar o sürümlerde vardır).
   // Android kanal sesini kanal oluşturulduktan sonra değiştirmez: bir ses değişirse kanal kimliği de
   // değişmeli (ör. varis → varis_2) ve eskisi [_eskiKanallar]'a eklenmeli.
 
@@ -126,15 +127,55 @@ class LocalNotifications {
     if (_kanalDili == Dil.kod) return;
     final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     if (android != null) {
+      final eskiler = await _eskiKanallariOku(android);
+      // Kullanıcı eski kanalı kapattıysa yerine gelenler de kapalı kurulur: tercihi kaybolmasın.
+      // Android var olan kanalın önemini yükseltmez; sonraki kurulumlar bunu değiştirmez.
+      final yerKapali = eskiler?['alerts']?.importance == Importance.none;
+      final sosKapali = eskiler?['sos']?.importance == Importance.none;
       for (final c in _kanallar) {
-        await android.createNotificationChannel(c);
+        final kapali = c.id == 'acil' ? sosKapali : (c.id != 'chat' && yerKapali);
+        await android.createNotificationChannel(kapali ? _kapali(c) : c);
       }
+      final ekranda = await _ekrandakiKanallar(android);
       for (final id in _eskiKanallar) {
+        // Yoksa silinecek bir şey yok; ekranda bildirimi duruyorsa silmek onu da kaldırır: sonraki açılışa kalır
+        if ((eskiler != null && !eskiler.containsKey(id)) || ekranda.contains(id)) continue;
         await android.deleteNotificationChannel(channelId: id);
       }
     }
     _kanalDili = Dil.kod;
   }
+
+  /// Cihazdaki eski kanallar (kimlik → kanal); okunamazsa null
+  static Future<Map<String, AndroidNotificationChannel>?> _eskiKanallariOku(AndroidFlutterLocalNotificationsPlugin android) async {
+    try {
+      final hepsi = await android.getNotificationChannels();
+      if (hepsi == null) return null;
+      return {for (final c in hepsi) if (_eskiKanallar.contains(c.id)) c.id: c};
+    } catch (e) {
+      debugPrint('Bildirim kanalları okunamadı: $e');
+      return null;
+    }
+  }
+
+  /// Ekranda (bildirim çekmecesinde) bildirimi duran kanallar
+  static Future<Set<String>> _ekrandakiKanallar(AndroidFlutterLocalNotificationsPlugin android) async {
+    try {
+      return (await android.getActiveNotifications()).map((n) => n.channelId).whereType<String>().toSet();
+    } catch (e) {
+      debugPrint('Etkin bildirimler okunamadı: $e');
+      return {};
+    }
+  }
+
+  static AndroidNotificationChannel _kapali(AndroidNotificationChannel c) => AndroidNotificationChannel(
+    c.id,
+    c.name,
+    description: c.description,
+    importance: Importance.none,
+    sound: c.sound,
+    audioAttributesUsage: c.audioAttributesUsage,
+  );
 
   /// Testler arasında durumu sıfırlar
   @visibleForTesting

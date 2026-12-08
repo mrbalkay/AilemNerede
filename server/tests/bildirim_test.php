@@ -55,6 +55,25 @@ check('SOS: iOS zamana duyarlı', ($m['apns']['payload']['aps']['interruption-le
 $m = Push::mesaj('jeton', '💬 Ayşe', 'Merhaba', [], 'chat', false);
 check('sohbet: varsayılan ses', ($m['android']['notification'] ?? null) === ['channel_id' => 'chat', 'sound' => 'default'] && ($m['apns']['payload']['aps']['sound'] ?? null) === 'default');
 
+echo "Eski uygulama sürümleri (yeni kanallar yok)\n";
+foreach ([null, '', '1.0.0', '1.1.0 (82)', '1.1.9', 'bozuk'] as $s) {
+    check('eski sürüm: ' . var_export($s, true), Push::yeniKanallarVar($s) === false);
+}
+foreach (['1.2.0', '1.2.0 (95)', '1.10.0 (1)', '2.0.0 (yayın 3)'] as $s) {
+    check("yeni sürüm: $s", Push::yeniKanallarVar($s) === true);
+}
+$eslesme = ['varis' => 'alerts', 'ayrilis' => 'alerts', 'surus' => 'alerts', 'uyari' => 'alerts', 'acil' => 'sos', 'chat' => 'chat', 'silent' => 'silent'];
+foreach ($eslesme as $yeni => $eski) {
+    check("$yeni → eski sürümde $eski", Push::cihazKanali($yeni, '1.1.0 (82)') === $eski, Push::cihazKanali($yeni, '1.1.0 (82)'));
+    check("$yeni → yeni sürümde aynı", Push::cihazKanali($yeni, '1.2.0 (90)') === $yeni);
+}
+$m = Push::mesaj('jeton', 'SOS', 'Yardım', [], Push::cihazKanali('acil', '1.1.0 (82)'), false);
+check('eski sürüm SOS: sos kanalı, varsayılan ses', ($m['android']['notification'] ?? null) === ['channel_id' => 'sos', 'sound' => 'default'], $m['android'] ?? null);
+check('eski sürüm SOS: veride sos (eski uygulama tanır)', ($m['data']['channel'] ?? null) === 'sos');
+check('eski sürüm SOS: iOS zamana duyarlı', ($m['apns']['payload']['aps']['interruption-level'] ?? null) === 'time-sensitive');
+$m = Push::mesaj('jeton', 'Okul', 'Can vardı.', [], Push::cihazKanali('varis', null), false);
+check('eski sürüm varış: alerts kanalı', ($m['android']['notification'] ?? null) === ['channel_id' => 'alerts', 'sound' => 'default']);
+
 $m = Push::mesaj('jeton', '', '', ['type' => 'location_request'], 'silent', true);
 check('sessiz veri mesajında bildirim ve ses yok', !isset($m['notification']) && !isset($m['android']['notification']) && !isset($m['apns']['payload']['aps']['sound']));
 check('sessiz veri mesajı arka plan', ($m['apns']['headers']['apns-push-type'] ?? null) === 'background');

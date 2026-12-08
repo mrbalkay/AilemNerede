@@ -75,7 +75,7 @@ final class Push
     {
         $in = implode(',', array_fill(0, count($userIds), '?'));
         $devices = Db::all(
-            "SELECT id, platform, push_token FROM devices
+            "SELECT id, platform, push_token, app_version FROM devices
               WHERE user_id IN ($in) AND push_token IS NOT NULL AND platform <> 'web'",
             $userIds
         );
@@ -101,7 +101,8 @@ final class Push
         $strData = array_map(static fn ($v) => is_bool($v) ? ($v ? '1' : '0') : (string) $v, $data);
 
         foreach ($devices as $d) {
-            $message = self::mesaj((string) $d['push_token'], $title, $body, $strData, $channel, $dataOnly);
+            $kanal = self::cihazKanali($channel, isset($d['app_version']) ? (string) $d['app_version'] : null);
+            $message = self::mesaj((string) $d['push_token'], $title, $body, $strData, $kanal, $dataOnly);
             [$status, $resp] = self::http(
                 'https://fcm.googleapis.com/v1/projects/' . rawurlencode((string) $sa['project_id']) . '/messages:send',
                 json_encode(['message' => $message], JSON_UNESCAPED_UNICODE) ?: '{}',
@@ -115,7 +116,38 @@ final class Push
         }
     }
 
-    /** @return array<string,string>|null */
+    /** Özgün sesli kanalların (varis, ayrilis, surus, uyari, acil) geldiği ilk uygulama sürümü */
+    public const KANAL_SURUMU = '1.2.0';
+
+    /**
+     * Cihazdaki uygulama yeni kanalları tanıyor mu? Sürüm "1.2.0 (95)" biçimindedir (POST /devices).
+     * Sürümü bilinmeyen ya da okunamayan cihaz eski sayılır.
+     */
+    public static function yeniKanallarVar(?string $surum): bool
+    {
+        if ($surum === null || !preg_match('/^(\d+\.\d+\.\d+)/', trim($surum), $m)) {
+            return false;
+        }
+        return version_compare($m[1], self::KANAL_SURUMU, '>=');
+    }
+
+    /**
+     * Cihaza gönderilecek kanal adı. Eski sürümlerde yalnızca 'alerts', 'sos' ve 'chat' kanalları
+     * vardır: yeni ad gönderilirse Android SOS'u sıradan kanaldan (ya da FCM'in "Diğer" kanalından)
+     * gösterir. Uygulama güncellenip açılınca kanallar kurulur ve yeni sürüm bildirilir.
+     */
+    public static function cihazKanali(string $kanal, ?string $surum): string
+    {
+        if (self::yeniKanallarVar($surum)) {
+            return $kanal;
+        }
+        return match ($kanal) {
+            'acil' => 'sos',
+            'varis', 'ayrilis', 'surus', 'uyari' => 'alerts',
+            default => $kanal,
+        };
+    }
+
     /**
      * Bildirim kanalı → uygulamaya gömülü ses (uzantısız). Uygulamadaki kanallarla aynı olmalı:
      * app/lib/services/notifications.dart (Android kanalları), app/ios/Runner/Sesler (iOS .caf).
@@ -130,8 +162,8 @@ final class Push
     ];
 
     /**
-     * FCM HTTP v1 mesajı. Android'de ses kanaldan gelir (8.0+); kanalı henüz olmayan eski uygulama
-     * sürümünde FCM varsayılan kanalı kullanır. iOS'ta ses dosyası uygulamada yoksa varsayılan ses çalar.
+     * FCM HTTP v1 mesajı. Android'de ses kanaldan gelir (8.0+); eski uygulama sürümlerine eski kanal
+     * adları gider (bkz. cihazKanali). iOS'ta ses dosyası uygulamada yoksa varsayılan ses çalar.
      * @param array<string,string> $strData
      * @return array<string,mixed>
      */
@@ -157,7 +189,7 @@ final class Push
             'headers' => ['apns-priority' => '10', 'apns-push-type' => 'alert'],
             'payload' => ['aps' => [
                 'sound' => $ses !== null ? $ses . '.caf' : 'default',
-                'interruption-level' => $channel === 'acil' ? 'time-sensitive' : 'active',
+                'interruption-level' => in_array($channel, ['acil', 'sos'], true) ? 'time-sensitive' : 'active',
             ]],
         ];
         return $message;

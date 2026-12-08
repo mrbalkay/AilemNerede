@@ -9,15 +9,32 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late List<MethodCall> cagrilar;
+  // Cihazda var olan kanallar ve ekrandaki bildirimler (yerel eklentinin döndürdüğü biçimde)
+  late List<Map<String, Object?>> varOlanKanallar;
+  late List<Map<String, Object?>> etkinBildirimler;
+
+  Map<String, Object?> kanalHaritasi(String id, Importance onem) => {
+    'id': id, 'name': id, 'description': null, 'groupId': null, 'showBadge': true,
+    'importance': onem.value, 'bypassDnd': false, 'playSound': true, 'soundSource': null, 'sound': null,
+    'enableLights': false, 'enableVibration': true, 'vibrationPattern': null, 'ledColor': 0,
+    'audioAttributesUsage': AudioAttributesUsage.notification.value,
+  };
 
   setUp(() {
     cagrilar = [];
+    varOlanKanallar = [];
+    etkinBildirimler = [];
     LocalNotifications.testIcinSifirla();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('dexterous.com/flutter/local_notifications'),
       (c) async {
         cagrilar.add(c);
-        return c.method == 'initialize' ? true : null;
+        return switch (c.method) {
+          'initialize' => true,
+          'getNotificationChannels' => varOlanKanallar,
+          'getActiveNotifications' => etkinBildirimler,
+          _ => null,
+        };
       },
     );
   });
@@ -61,6 +78,7 @@ void main() {
     });
 
     test('kanallar kendi sesleriyle kurulur, eski kanallar silinir', () async {
+      varOlanKanallar = [kanalHaritasi('alerts', Importance.high), kanalHaritasi('sos', Importance.max)];
       await LocalNotifications.init();
       final kurulan = {
         for (final c in cagrilar.where((c) => c.method == 'createNotificationChannel'))
@@ -76,6 +94,45 @@ void main() {
       expect(kurulan['chat']!['sound'], isNull, reason: 'sohbet cihazın varsayılan sesini kullanır');
       final silinen = cagrilar.where((c) => c.method == 'deleteNotificationChannel').map((c) => c.arguments).toSet();
       expect(silinen, {'alerts', 'sos'});
+    });
+
+    Map<String, Map> kurulanlar() => {
+      for (final c in cagrilar.where((c) => c.method == 'createNotificationChannel'))
+        (c.arguments as Map)['id']: c.arguments as Map,
+    };
+    Set<Object?> silinenler() => cagrilar.where((c) => c.method == 'deleteNotificationChannel').map((c) => c.arguments).toSet();
+
+    test('kullanıcı eski "alerts" kanalını kapattıysa yer bildirimleri kapalı kurulur, SOS açık kalır', () async {
+      varOlanKanallar = [kanalHaritasi('alerts', Importance.none), kanalHaritasi('sos', Importance.max)];
+      await LocalNotifications.init();
+      final k = kurulanlar();
+      for (final id in ['varis', 'ayrilis', 'surus', 'uyari']) {
+        expect(k[id]!['importance'], Importance.none.value, reason: id);
+      }
+      expect(k['acil']!['importance'], Importance.max.value);
+      expect(silinenler(), {'alerts', 'sos'});
+    });
+
+    test('kullanıcı eski "sos" kanalını kapattıysa acil kanal da kapalı kurulur', () async {
+      varOlanKanallar = [kanalHaritasi('alerts', Importance.high), kanalHaritasi('sos', Importance.none)];
+      await LocalNotifications.init();
+      final k = kurulanlar();
+      expect(k['acil']!['importance'], Importance.none.value);
+      expect(k['varis']!['importance'], Importance.high.value);
+    });
+
+    test('ekranda bildirimi duran eski kanal silinmez (bildirim kaybolmasın), sonraki açılışa kalır', () async {
+      varOlanKanallar = [kanalHaritasi('alerts', Importance.high), kanalHaritasi('sos', Importance.max)];
+      etkinBildirimler = [{'id': 7, 'channelId': 'sos', 'title': 'SOS', 'body': 'Yardım'}];
+      await LocalNotifications.init();
+      expect(silinenler(), {'alerts'});
+    });
+
+    test('eski kanal yoksa (yeni kurulum) silme denenmez', () async {
+      varOlanKanallar = [kanalHaritasi('varis', Importance.high)];
+      await LocalNotifications.init();
+      expect(silinenler(), isEmpty);
+      expect(kurulanlar()['varis']!['importance'], Importance.high.value);
     });
 
     test('gösterilen bildirim kanalın sesini taşır', () async {
