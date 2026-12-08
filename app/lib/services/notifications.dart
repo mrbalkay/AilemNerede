@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
@@ -232,6 +233,31 @@ class LocalNotifications {
       debugPrint('Bildirim izni sorulamadı: $e');
       return false;
     }
+  }
+
+  /// Ses önizlemesi yapılabilen türler ("Bildirim sesleri" ekranı)
+  static const ornekKanallar = ['varis', 'ayrilis', 'surus', 'uyari', 'acil'];
+
+  /// Türün kanalıyla örnek bildirim gösterir: kanalın gerçek sesi çalar (kullanıcının ayarlarıyla).
+  /// Bildirim izni yoksa (sorulabiliyorsa sorar) false döner. Örnek birkaç saniye sonra kaldırılır.
+  static Future<bool> ornekCal(String kanal) async {
+    if (kIsWeb) return false;
+    var durum = await Permission.notification.status;
+    if (durum.isDenied) durum = await Permission.notification.request();
+    if (!(durum.isGranted || durum.isProvisional || durum.isLimited)) return false;
+    final id = 0x7ff00000 + ornekKanallar.indexOf(kanal).clamp(0, 99);
+    final (baslik, metin) = switch (kanal) {
+      'varis' => ('📍 ${tx('Okul', 'School')}', tx('Ayşe okula vardı. (örnek bildirim)', 'Ayşe arrived at school. (sample)')),
+      'ayrilis' => ('📍 ${tx('Ev', 'Home')}', tx('Ayşe evden ayrıldı. (örnek bildirim)', 'Ayşe left home. (sample)')),
+      'surus' => ('🚗 Ayşe', tx('Yolculuk tamamlandı. (örnek bildirim)', 'Trip completed. (sample)')),
+      'acil' => (tx('🚨 SOS sesi (örnek)', '🚨 SOS sound (sample)'), tx('Gerçek bir uyarı değil: SOS böyle duyulur.', 'Not a real alert: this is how an SOS sounds.')),
+      _ => ('🔋 Ayşe', tx('Pil seviyesi %15. (örnek bildirim)', 'Battery at 15%. (sample)')),
+    };
+    await show(id: id, title: baslik, body: metin, channel: kanal);
+    Timer(const Duration(seconds: 8), () {
+      _plugin.cancel(id: id).catchError((Object e) => debugPrint('Örnek bildirim kaldırılamadı: $e'));
+    });
+    return true;
   }
 
   /// [channel]: varis, ayrilis, surus, uyari, acil ya da chat (bkz. [kanal], [gecerliKanal])
