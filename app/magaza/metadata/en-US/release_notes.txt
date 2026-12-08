@@ -1,7 +1,8 @@
 What's new:
 
-• Our own notification sounds: Arrivals, departures, completed trips and SOS alerts each have their own melody, so you can tell what happened without looking at your phone.
-• SOS and crash alerts now come through Focus and Sleep modes.
-• On Android, you can turn arrival, departure, trip and SOS notifications on or off separately in settings.
-• Links and invitations have moved to our new address, ailemnerede.com.tr.
+• Activity status: In a vehicle, walking, running, cycling or still, shown on the map and in the member list. Location updates more often while moving and less often while still, to save battery.
+• A better map: Satellite and hybrid views, accuracy circle, direction of travel while driving, and directions with Google, Apple and Yandex.
+• Daily history: A timeline slider, stops and a route coloured by activity.
+• Account settings: Change your name, colour and profile photo; update your email and password; turn low-battery and trip notifications on or off separately.
+• Privacy: Your live speed is visible to your circle only if you allow trip sharing. Your location data is never sold.
 • Bug fixes and improvements.
