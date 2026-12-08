@@ -1,12 +1,11 @@
-import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../api/models.dart';
 import '../map/aile_haritasi.dart';
+import '../map/yol_tarifi.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -106,14 +105,7 @@ class _MemberScreenState extends State<MemberScreen> {
     }
   }
 
-  void _directions(Member m) {
-    final l = m.location!;
-    final ios = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-    final url = ios
-        ? 'https://maps.apple.com/?daddr=${l.lat},${l.lng}'
-        : 'https://www.google.com/maps/dir/?api=1&destination=${l.lat},${l.lng}';
-    launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-  }
+  void _directions(Member m) => yolTarifiAc(context, m.location!.lat, m.location!.lng);
 
   @override
   Widget build(BuildContext context) {
