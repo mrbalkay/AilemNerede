@@ -15,7 +15,8 @@ concurrency: { group: magaza, cancel-in-progress: false }
 jobs:
   app-store:
     name: App Store metinleri ve görselleri
-    runs-on: macos-latest
+    # macOS gerekmez (yalnızca App Store Connect API); macOS kuyruğu uzun olabildiği için Linux
+    runs-on: ubuntu-latest
     env:
       # Adlar bilerek APP_STORE_CONNECT_* değil: fastlane o adları kendi seçenekleri olarak okur
       ASC_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
@@ -32,6 +33,11 @@ jobs:
       REVIEW_EMAIL: ${{ secrets.REVIEW_EMAIL }}
     steps:
       - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - name: fastlane
+        run: gem install fastlane --no-document
       - name: Anahtar
         run: |
           if [ -z "$ASC_P8" ]; then echo "::error::APP_STORE_CONNECT_API_KEY secret'ı tanımlı değil"; exit 1; fi
