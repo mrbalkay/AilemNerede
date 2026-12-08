@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bildirim simgesi koddan adıyla çağrılır; sürüm derlemesinde kaynak küçültme silmesin -->
+<!-- Bildirim simgesi ve sesleri koddan/FCM'den adıyla çağrılır; sürüm derlemesinde kaynak küçültme silmesin -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_notification,@mipmap/ic_launcher_foreground,@mipmap/ic_launcher_monochrome" />
+    tools:keep="@drawable/ic_notification,@mipmap/ic_launcher_foreground,@mipmap/ic_launcher_monochrome,@raw/bildirim_varis,@raw/bildirim_ayrilis,@raw/bildirim_surus,@raw/bildirim_genel,@raw/bildirim_acil" />

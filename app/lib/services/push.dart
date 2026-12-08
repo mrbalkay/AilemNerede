@@ -185,7 +185,11 @@ class PushService {
 
   static Future<bool> _kaydet(Api api, String token, int nesil) async {
     try {
-      await _register(api, token);
+      final yanit = await _register(api, token);
+      // Sunucu şemayı kaydettiyse artık yeni kanal adlarını gönderir: eskileri kaldır.
+      // Onaylamadıysa (eski ya da geri alınmış sunucu) eski adlara göndermeyi sürdürür: kanallar kalır.
+      final sema = yanit['channel_schema'];
+      if (sema is int && sema >= LocalNotifications.kanalSemasi) await LocalNotifications.eskiKanallariSil();
       if (nesil != _nesil) return true;
       _aktif(true);
       sunucuJetonuGecersiz = false;
@@ -199,12 +203,13 @@ class PushService {
     }
   }
 
-  static Future<void> _register(Api api, String token) async {
-    await api.post('/devices', {
+  static Future<Map<String, dynamic>> _register(Api api, String token) async {
+    return api.post('/devices', {
       'install_id': await SessionStore.installId(),
       'platform': SessionStore.platform,
       'push_token': token,
       'app_version': AppConfig.appVersion,
+      'channel_schema': LocalNotifications.kanalSemasi,
     });
   }
 
@@ -234,7 +239,10 @@ class PushService {
       id: int.tryParse(m.data['event_id']?.toString() ?? '') ?? m.hashCode,
       title: n.title ?? 'Ailem Nerede?',
       body: n.body ?? '',
-      channel: m.data['channel']?.toString() ?? 'alerts',
+      // Sunucu kanalı gönderir; yoksa olay türünden bulunur (sesler kanala bağlı)
+      channel: m.data['channel'] != null
+          ? LocalNotifications.gecerliKanal(m.data['channel'].toString())
+          : LocalNotifications.kanal(m.data['type']?.toString() ?? ''),
     );
   }
 }

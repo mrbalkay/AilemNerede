@@ -139,7 +139,9 @@ guncelle() {
     if cikti="$(cd "$HEDEF" && runuser -u "$KULLANICI" -- "$PHP" database/migrate.php 2>&1)"; then
       yaz "Migration: $(printf '%s' "$cikti" | tr '\n' ' ')"
     else
-      yaz "UYARI: Migration hata verdi: $(printf '%s' "$cikti" | tr '\n' ' ')"
+      # Sürüm kaydedilmez: sonraki çalıştırma aynı paketi yeniden kurar ve migration'ı yeniden dener
+      yaz "UYARI: Migration hata verdi (sonraki çalıştırmada yeniden denenecek): $(printf '%s' "$cikti" | tr '\n' ' ')"
+      return 1
     fi
   else
     yaz "config.php yok (kurulum yapılmamış): migration atlandı."

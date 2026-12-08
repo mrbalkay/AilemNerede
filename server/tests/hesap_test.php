@@ -14,6 +14,8 @@ spl_autoload_register(static function (string $class): void {
 });
 
 use AilemNerede\Core\Config;
+use AilemNerede\Core\Deferred;
+use AilemNerede\Services\Push;
 use AilemNerede\Services\Events;
 
 Config::load(dirname(__DIR__) . '/config');
@@ -337,6 +339,34 @@ for ($i = 0; $i < 10; $i++) {
 check('mevcut şifre denemeleri saatte 10 ile sınırlı', array_unique($durumlar) === [400] && $s11 === 429 && $sSil === 429, [$durumlar, $s11, $sSil]);
 [$s] = call('PATCH', '/me', ['name' => 'Deniz K'], $D);
 check('şifresiz profil değişikliği sınırdan etkilenmez', $s === 200, $s);
+
+echo "Bildirim kanal şeması\n";
+$kanalSemasi = fn (string $install) => db()->query("SELECT channel_schema FROM devices WHERE install_id = '$install'")->fetchColumn();
+$cihaz = device();
+[$s, $r] = call('POST', '/devices', $cihaz + ['channel_schema' => 2], $D);
+check('yeni uygulama kanal şemasını bildirir', $s === 200 && (int) $kanalSemasi($cihaz['install_id']) === 2, [$s, $kanalSemasi($cihaz['install_id'])]);
+check('sunucu kaydettiği şemayı yanıtta onaylar', ($r['channel_schema'] ?? null) === 2, $r);
+[$s, $r] = call('POST', '/devices', $cihaz, $D);
+check('eski uygulamaya dönülünce şema silinir', $s === 200 && $kanalSemasi($cihaz['install_id']) === null && array_key_exists('channel_schema', $r) && $r['channel_schema'] === null, [$kanalSemasi($cihaz['install_id']), $r]);
+[$s] = call('POST', '/devices', $cihaz + ['channel_schema' => 2], $D);
+[$s2] = call('POST', '/devices', ['install_id' => $cihaz['install_id'], 'platform' => 'android'], $D);
+check('sürümsüz kayıt şemayı korur', $s2 === 200 && (int) $kanalSemasi($cihaz['install_id']) === 2, $kanalSemasi($cihaz['install_id']));
+[$s] = call('POST', '/devices', $cihaz + ['channel_schema' => 'iki'], $D);
+check('şema sayı olmalı', $s === 400, $s);
+
+echo "Göç yarım kalmışsa (channel_schema sütunu yok)\n";
+db()->exec('ALTER TABLE devices DROP COLUMN channel_schema');
+try {
+    [$s, $r] = call('POST', '/devices', device() + ['channel_schema' => 2], $D);
+    check('cihaz kaydı çalışır, şema onaylanmaz', $s === 200 && array_key_exists('channel_schema', $r) && $r['channel_schema'] === null, [$s, $r]);
+    check('giriş çalışır', giris("hesap-d+$run@example.com") !== '');
+    Push::$sent = [];
+    Push::toUsers([$dId], 'SOS', 'Yardım', ['type' => 'sos'], 'acil');
+    Deferred::run();
+    check('bildirim yine gönderilir', count(Push::$sent) === 1 && (Push::$sent[0]['devices'] ?? 0) >= 0, Push::$sent);
+} finally {
+    db()->exec('ALTER TABLE devices ADD COLUMN channel_schema TINYINT UNSIGNED NULL AFTER app_version');
+}
 
 echo "\n$passed başarılı, $failures başarısız\n";
 exit($failures === 0 ? 0 : 1);

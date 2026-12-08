@@ -33,13 +33,13 @@ final class Accounts
         return (int) ($e->errorInfo[1] ?? 0) === 1054;
     }
 
-    /** İstek başına bir kez günlüğe yazar */
-    public static function migrationUyarisi(): void
+    /** Eksik sütun için istek başına bir kez günlüğe yazar */
+    public static function migrationUyarisi(string $sutun = 'users.lang'): void
     {
-        static $yazildi = false;
-        if (!$yazildi) {
-            $yazildi = true;
-            error_log('Ailem Nerede?: users.lang sütunu yok, dil kaydedilemedi. `php database/migrate.php` çalıştırın.');
+        static $yazilan = [];
+        if (!isset($yazilan[$sutun])) {
+            $yazilan[$sutun] = true;
+            error_log("Ailem Nerede?: $sutun sütunu yok (migration uygulanmamış). `php database/migrate.php` çalıştırın.");
         }
     }
 

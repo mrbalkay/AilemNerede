@@ -11,6 +11,7 @@ spl_autoload_register(static function (string $class): void {
 });
 
 use AilemNerede\Site\Layout;
+use AilemNerede\Site\Router;
 
 $passed = 0;
 $failures = 0;
@@ -39,6 +40,25 @@ echo "App Store uygulama numarası (akıllı uygulama şeridi)\n";
 check('adresten numara', Layout::appStoreNo('https://apps.apple.com/tr/app/ailem-nerede-family-locator/id6843667859') === '6843667859');
 check('boş adres → boş', Layout::appStoreNo('') === '');
 check('başka site → boş', Layout::appStoreNo('https://example.com/app/id123') === '');
+
+echo "Eski adresten asıl adrese yönlendirme\n";
+$b = 'https://ailemnerede.com.tr';
+$e = ['ailemnerede.balkay.net'];
+$y = static fn (string $m, string $h, string $c, string $u) => Router::asilAdres($m, $h, $c, $u, $b, $e);
+check('eski adres ana sayfa → asıl', $y('GET', 'ailemnerede.balkay.net', '/', '/') === "$b/");
+check('eski adres gizlilik, sorgu korunur', $y('GET', 'ailemnerede.balkay.net', '/gizlilik', '/gizlilik?dil=en') === "$b/gizlilik?dil=en");
+check('eski adres İngilizce sayfa', $y('GET', 'ailemnerede.balkay.net', '/en/privacy', '/en/privacy') === "$b/en/privacy");
+check('eski adres davet', $y('GET', 'ailemnerede.balkay.net', '/davet/K7M2QP', '/davet/K7M2QP') === "$b/davet/K7M2QP");
+check('www → asıl', $y('GET', 'www.ailemnerede.com.tr', '/kvkk', '/kvkk') === "$b/kvkk");
+check('büyük harf ve port', $y('HEAD', 'AilemNerede.Balkay.net:443', '/', '/') === "$b/");
+check('asıl adres yönlendirilmez', $y('GET', 'ailemnerede.com.tr', '/', '/') === null);
+check('API yönlendirilmez', $y('GET', 'ailemnerede.balkay.net', '/api/v1/health', '/api/v1/health') === null);
+check('web uygulaması yönlendirilmez', $y('GET', 'ailemnerede.balkay.net', '/app', '/app/') === null);
+check('yönetim paneli yönlendirilmez', $y('GET', 'ailemnerede.balkay.net', '/yonetim', '/yonetim') === null);
+check('.well-known yönlendirilmez', $y('GET', 'ailemnerede.balkay.net', '/.well-known/apple-app-site-association', '/.well-known/apple-app-site-association') === null);
+check('POST yönlendirilmez', $y('POST', 'ailemnerede.balkay.net', '/', '/') === null);
+check('listede olmayan adres yönlendirilmez', $y('GET', '127.0.0.1', '/', '/') === null);
+check('base_url boşsa yönlendirilmez', Router::asilAdres('GET', 'ailemnerede.balkay.net', '/', '/', '', $e) === null);
 
 echo "\n$passed geçti, $failures başarısız\n";
 exit($failures === 0 ? 0 : 1);

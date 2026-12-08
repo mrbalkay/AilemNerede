@@ -265,6 +265,7 @@ class AppState extends ChangeNotifier {
         'install_id': await SessionStore.installId(),
         'platform': SessionStore.platform,
         'app_version': AppConfig.appVersion,
+        'channel_schema': LocalNotifications.kanalSemasi,
       };
 
   Future<void> login(String email, String password) async {
@@ -901,7 +902,7 @@ class AppState extends ChangeNotifier {
     final goster = [...sos, ...ayri]..sort((a, b) => a.id.compareTo(b.id));
     try {
       for (final e in goster) {
-        await LocalNotifications.show(id: e.id, title: e.title!, body: e.body, channel: _sosTurleri.contains(e.type) ? 'sos' : 'alerts');
+        await LocalNotifications.show(id: e.id, title: e.title!, body: e.body, channel: LocalNotifications.kanal(e.type));
       }
       if (diger.length > enFazlaBildirim) {
         final n = secilen.length;

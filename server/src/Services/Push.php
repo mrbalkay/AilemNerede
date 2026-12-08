@@ -27,7 +27,7 @@ final class Push
         string $title,
         string $body,
         array $data = [],
-        string $channel = 'alerts',
+        string $channel = 'uyari',
         bool $dataOnly = false
     ): void {
         $userIds = array_values(array_unique(array_map('intval', $userIds)));
@@ -74,11 +74,18 @@ final class Push
     private static function sendNow(array $userIds, string $title, string $body, array $data, string $channel, bool $dataOnly): void
     {
         $in = implode(',', array_fill(0, count($userIds), '?'));
-        $devices = Db::all(
-            "SELECT id, platform, push_token FROM devices
-              WHERE user_id IN ($in) AND push_token IS NOT NULL AND platform <> 'web'",
-            $userIds
-        );
+        $sql = "SELECT id, platform, push_token, %s FROM devices
+                 WHERE user_id IN ($in) AND push_token IS NOT NULL AND platform <> 'web'";
+        try {
+            $devices = Db::all(sprintf($sql, 'channel_schema'), $userIds);
+        } catch (\PDOException $e) {
+            // Migration eksik (channel_schema yok): herkese eski kanal adları gider, bildirim kaybolmaz
+            if (!Accounts::sutunYok($e)) {
+                throw $e;
+            }
+            Accounts::migrationUyarisi('devices.channel_schema');
+            $devices = Db::all(sprintf($sql, 'NULL AS channel_schema'), $userIds);
+        }
         $kayit = ['users' => $userIds, 'title' => $title, 'body' => $body, 'data' => $data, 'devices' => count($devices)];
         self::$sent[] = $kayit;
         if (Config::get('app.env') === 'test') {
@@ -99,31 +106,10 @@ final class Push
         }
 
         $strData = array_map(static fn ($v) => is_bool($v) ? ($v ? '1' : '0') : (string) $v, $data);
-        $strData['channel'] = $channel;
 
         foreach ($devices as $d) {
-            $message = ['token' => $d['push_token'], 'data' => $strData];
-            if ($dataOnly) {
-                $message['android'] = ['priority' => 'HIGH'];
-                $message['apns'] = [
-                    'headers' => ['apns-priority' => '5', 'apns-push-type' => 'background'],
-                    'payload' => ['aps' => ['content-available' => 1]],
-                ];
-            } else {
-                $message['notification'] = ['title' => $title, 'body' => $body];
-                $message['android'] = [
-                    'priority' => 'HIGH',
-                    'notification' => ['channel_id' => $channel, 'sound' => 'default'],
-                ];
-                $message['apns'] = [
-                    'headers' => ['apns-priority' => '10', 'apns-push-type' => 'alert'],
-                    'payload' => ['aps' => [
-                        'sound' => 'default',
-                        'interruption-level' => $channel === 'sos' ? 'time-sensitive' : 'active',
-                    ]],
-                ];
-            }
-
+            $kanal = self::cihazKanali($channel, isset($d['channel_schema']) ? (int) $d['channel_schema'] : null);
+            $message = self::mesaj((string) $d['push_token'], $title, $body, $strData, $kanal, $dataOnly);
             [$status, $resp] = self::http(
                 'https://fcm.googleapis.com/v1/projects/' . rawurlencode((string) $sa['project_id']) . '/messages:send',
                 json_encode(['message' => $message], JSON_UNESCAPED_UNICODE) ?: '{}',
@@ -137,7 +123,77 @@ final class Push
         }
     }
 
-    /** @return array<string,string>|null */
+    /**
+     * Özgün sesli kanalların (varis, ayrilis, surus, uyari, acil) kanal şeması. Uygulama bunu
+     * POST /devices'ta channel_schema olarak bildirir (app/lib/services/notifications.dart kanalSemasi).
+     */
+    public const KANAL_SEMASI = 2;
+
+    /**
+     * Cihaza gönderilecek kanal adı. Eski sürümlerde yalnızca 'alerts', 'sos' ve 'chat' kanalları
+     * vardır: yeni ad gönderilirse Android SOS'u sıradan kanaldan (ya da FCM'in "Diğer" kanalından)
+     * gösterir. Güncellenen uygulama kanalları kurar, kaydolurken şemasını bildirir ve eski kanalları
+     * ancak bu kayıt başarılı olunca siler.
+     */
+    public static function cihazKanali(string $kanal, ?int $sema): string
+    {
+        if ($sema !== null && $sema >= self::KANAL_SEMASI) {
+            return $kanal;
+        }
+        return match ($kanal) {
+            'acil' => 'sos',
+            'varis', 'ayrilis', 'surus', 'uyari' => 'alerts',
+            default => $kanal,
+        };
+    }
+
+    /**
+     * Bildirim kanalı → uygulamaya gömülü ses (uzantısız). Uygulamadaki kanallarla aynı olmalı:
+     * app/lib/services/notifications.dart (Android kanalları), app/ios/Runner/Sesler (iOS .caf).
+     * Listede olmayan kanal (sohbet) cihazın varsayılan sesini çalar.
+     */
+    public const SESLER = [
+        'varis' => 'bildirim_varis',
+        'ayrilis' => 'bildirim_ayrilis',
+        'surus' => 'bildirim_surus',
+        'uyari' => 'bildirim_genel',
+        'acil' => 'bildirim_acil',
+    ];
+
+    /**
+     * FCM HTTP v1 mesajı. Android'de ses kanaldan gelir (8.0+); eski uygulama sürümlerine eski kanal
+     * adları gider (bkz. cihazKanali). iOS'ta ses dosyası uygulamada yoksa varsayılan ses çalar.
+     * @param array<string,string> $strData
+     * @return array<string,mixed>
+     */
+    public static function mesaj(string $token, string $title, string $body, array $strData, string $channel, bool $dataOnly): array
+    {
+        $strData['channel'] = $channel;
+        $message = ['token' => $token, 'data' => $strData];
+        if ($dataOnly) {
+            $message['android'] = ['priority' => 'HIGH'];
+            $message['apns'] = [
+                'headers' => ['apns-priority' => '5', 'apns-push-type' => 'background'],
+                'payload' => ['aps' => ['content-available' => 1]],
+            ];
+            return $message;
+        }
+        $ses = self::SESLER[$channel] ?? null;
+        $message['notification'] = ['title' => $title, 'body' => $body];
+        $message['android'] = [
+            'priority' => 'HIGH',
+            'notification' => ['channel_id' => $channel, 'sound' => $ses ?? 'default'],
+        ];
+        $message['apns'] = [
+            'headers' => ['apns-priority' => '10', 'apns-push-type' => 'alert'],
+            'payload' => ['aps' => [
+                'sound' => $ses !== null ? $ses . '.caf' : 'default',
+                'interruption-level' => in_array($channel, ['acil', 'sos'], true) ? 'time-sensitive' : 'active',
+            ]],
+        ];
+        return $message;
+    }
+
     private static function serviceAccount(): ?array
     {
         $sa = GoogleAuth::serviceAccount((string) Config::get('fcm.service_account_file'));

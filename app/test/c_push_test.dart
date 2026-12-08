@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'package:ailemnerede/api/api.dart';
 import 'package:ailemnerede/services/location_service.dart';
+import 'package:ailemnerede/services/notifications.dart';
 import 'package:ailemnerede/services/push.dart';
 import 'package:ailemnerede/services/uploader.dart';
 import 'package:ailemnerede/state/app_state.dart';
@@ -46,6 +47,9 @@ void main() {
   late bool kayitBasarili;
   late Duration kayitGecikmesi;
   late int kayitSayisi;
+  late Map<String, dynamic>? sonKayit;
+  late Map<String, dynamic> kayitYaniti;
+  late List<MethodCall> kanalSilmeleri;
   late bool rizaAcik;
   late Duration olayGecikmesi;
   late List<MethodCall> bildirimler;
@@ -57,8 +61,10 @@ void main() {
         Object govde = {};
         if (yol == '/devices') {
           kayitSayisi++;
+          sonKayit = jsonDecode(r.body) as Map<String, dynamic>;
           if (kayitGecikmesi > Duration.zero) await Future<void>.delayed(kayitGecikmesi);
           if (!kayitBasarili) return http.Response('{}', 500);
+          govde = kayitYaniti;
         } else if (yol == '/me') {
           govde = {
             'user': {'id': 1, 'name': 'Ben', 'email': 'a@b.c'},
@@ -101,6 +107,9 @@ void main() {
     kayitBasarili = true;
     kayitGecikmesi = Duration.zero;
     kayitSayisi = 0;
+    sonKayit = null;
+    kayitYaniti = {'ok': true, 'device_id': 1, 'channel_schema': LocalNotifications.kanalSemasi};
+    kanalSilmeleri = [];
     rizaAcik = true;
     olayGecikmesi = Duration.zero;
     bildirimler = [];
@@ -112,6 +121,8 @@ void main() {
       const MethodChannel('dexterous.com/flutter/local_notifications'),
       (c) async {
         if (c.method == 'show') bildirimler.add(c);
+        if (c.method == 'deleteNotificationChannel') kanalSilmeleri.add(c);
+        if (c.method == 'getNotificationChannels' || c.method == 'getActiveNotifications') return null;
         return true;
       },
     );
@@ -142,6 +153,27 @@ void main() {
       await t.pump(const Duration(hours: 1));
       expect(kayitSayisi, 1, reason: 'başarıdan sonra yeniden deneme yok');
     });
+
+    testWidgets('kayıt bildirim kanal şemasını bildirir (sunucu yeni kanal adlarını buna göre gönderir)', (t) async {
+      await PushService.enable(Api(client: sunucu()));
+      expect(sonKayit?['channel_schema'], LocalNotifications.kanalSemasi);
+      expect(sonKayit?['push_token'], 'J');
+    });
+
+    testWidgets('Android: sunucu şemayı onaylayınca eski kanallar silinir', (t) async {
+      FlutterLocalNotificationsPlatform.instance = AndroidFlutterLocalNotificationsPlugin();
+      await PushService.enable(Api(client: sunucu()));
+      expect(PushService.active, isTrue);
+      expect(kanalSilmeleri.map((c) => c.arguments).toSet(), {'alerts', 'sos'});
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets('Android: sunucu şemayı onaylamazsa (eski sunucu) eski kanallar kalır', (t) async {
+      FlutterLocalNotificationsPlatform.instance = AndroidFlutterLocalNotificationsPlugin();
+      kayitYaniti = {'ok': true, 'device_id': 1};
+      await PushService.enable(Api(client: sunucu()));
+      expect(PushService.active, isTrue, reason: 'push yine çalışır');
+      expect(kanalSilmeleri, isEmpty, reason: 'sunucu eski kanal adlarına göndermeyi sürdürür');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
     testWidgets('kayıt bitene dek çalışmıyor sayılır (kalıcı "önceki jeton" kısayolu yok)', (t) async {
       kayitGecikmesi = const Duration(seconds: 3);

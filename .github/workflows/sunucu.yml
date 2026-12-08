@@ -53,6 +53,8 @@ jobs:
         run: php tests/son_konum_test.php
       - name: Site yardımcıları (birim)
         run: php tests/site_test.php
+      - name: Bildirim kanalları ve sesleri (birim)
+        run: php tests/bildirim_test.php
       - name: Veritabanı şeması
         run: php database/migrate.php
       - name: Uçtan uca API testi

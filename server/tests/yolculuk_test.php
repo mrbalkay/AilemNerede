@@ -170,13 +170,13 @@ check('daha önce işlenmiş noktalar ikinci kez sayılmaz', count($b) === 1 && 
 
 echo "Bildirim metni\n";
 $metin = static fn (array $d) => Events::text('trip_completed', ['name' => 'Ayşe'] + $d);
-check('dakikalı metin', $metin(['distance_m' => 12_400, 'duration_s' => 1080, 'max_speed_kmh' => 86.4]) === ['🚗 Ayşe', '12,4 km yolu 18 dakikada tamamladı. En yüksek hız 86 km/sa.', 'alerts'], $metin(['distance_m' => 12_400, 'duration_s' => 1080, 'max_speed_kmh' => 86.4]));
+check('dakikalı metin', $metin(['distance_m' => 12_400, 'duration_s' => 1080, 'max_speed_kmh' => 86.4]) === ['🚗 Ayşe', '12,4 km yolu 18 dakikada tamamladı. En yüksek hız 86 km/sa.', 'surus'], $metin(['distance_m' => 12_400, 'duration_s' => 1080, 'max_speed_kmh' => 86.4]));
 check('tam saat', $metin(['distance_m' => 95_000, 'duration_s' => 3600, 'max_speed_kmh' => 110])[1] === '95,0 km yolu 1 saatte tamamladı. En yüksek hız 110 km/sa.', $metin(['distance_m' => 95_000, 'duration_s' => 3600, 'max_speed_kmh' => 110]));
 check('saat ve dakika, binlik ayırıcı', $metin(['distance_m' => 1_234_500, 'duration_s' => 3900, 'max_speed_kmh' => 120])[1] === '1.234,5 km yolu 1 saat 5 dakikada tamamladı. En yüksek hız 120 km/sa.', $metin(['distance_m' => 1_234_500, 'duration_s' => 3900, 'max_speed_kmh' => 120]));
 check('hız bilinmiyorsa hız yazılmaz', $metin(['distance_m' => 3000, 'duration_s' => 300, 'max_speed_kmh' => null])[1] === '3,0 km yolu 5 dakikada tamamladı.', $metin(['distance_m' => 3000, 'duration_s' => 300, 'max_speed_kmh' => null]));
 
 $en = static fn (array $d) => Events::text('trip_completed', ['name' => 'Ayşe'] + $d, 'en');
-check('İngilizce: dakikalı metin', $en(['distance_m' => 12_400, 'duration_s' => 1080, 'max_speed_kmh' => 86.4]) === ['🚗 Ayşe', 'Completed a 12.4 km trip in 18 minutes. Top speed 86 km/h.', 'alerts'], $en(['distance_m' => 12_400, 'duration_s' => 1080, 'max_speed_kmh' => 86.4]));
+check('İngilizce: dakikalı metin', $en(['distance_m' => 12_400, 'duration_s' => 1080, 'max_speed_kmh' => 86.4]) === ['🚗 Ayşe', 'Completed a 12.4 km trip in 18 minutes. Top speed 86 km/h.', 'surus'], $en(['distance_m' => 12_400, 'duration_s' => 1080, 'max_speed_kmh' => 86.4]));
 check('İngilizce: tam saat', $en(['distance_m' => 95_000, 'duration_s' => 3600, 'max_speed_kmh' => 110])[1] === 'Completed a 95.0 km trip in 1 hour. Top speed 110 km/h.', $en(['distance_m' => 95_000, 'duration_s' => 3600, 'max_speed_kmh' => 110]));
 check('İngilizce: saat ve dakika, binlik ayırıcı', $en(['distance_m' => 1_234_500, 'duration_s' => 7260, 'max_speed_kmh' => 120])[1] === 'Completed a 1,234.5 km trip in 2 hours 1 minute. Top speed 120 km/h.', $en(['distance_m' => 1_234_500, 'duration_s' => 7260, 'max_speed_kmh' => 120]));
 check('İngilizce: hız bilinmiyorsa hız yazılmaz', $en(['distance_m' => 3000, 'duration_s' => 60, 'max_speed_kmh' => null])[1] === 'Completed a 3.0 km trip in 1 minute.', $en(['distance_m' => 3000, 'duration_s' => 60, 'max_speed_kmh' => null]));
