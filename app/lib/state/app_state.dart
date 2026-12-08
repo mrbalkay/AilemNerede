@@ -265,6 +265,7 @@ class AppState extends ChangeNotifier {
         'install_id': await SessionStore.installId(),
         'platform': SessionStore.platform,
         'app_version': AppConfig.appVersion,
+        'channel_schema': LocalNotifications.kanalSemasi,
       };
 
   Future<void> login(String email, String password) async {

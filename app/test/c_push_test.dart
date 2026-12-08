@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'package:ailemnerede/api/api.dart';
 import 'package:ailemnerede/services/location_service.dart';
+import 'package:ailemnerede/services/notifications.dart';
 import 'package:ailemnerede/services/push.dart';
 import 'package:ailemnerede/services/uploader.dart';
 import 'package:ailemnerede/state/app_state.dart';
@@ -46,6 +47,7 @@ void main() {
   late bool kayitBasarili;
   late Duration kayitGecikmesi;
   late int kayitSayisi;
+  late Map<String, dynamic>? sonKayit;
   late bool rizaAcik;
   late Duration olayGecikmesi;
   late List<MethodCall> bildirimler;
@@ -57,6 +59,7 @@ void main() {
         Object govde = {};
         if (yol == '/devices') {
           kayitSayisi++;
+          sonKayit = jsonDecode(r.body) as Map<String, dynamic>;
           if (kayitGecikmesi > Duration.zero) await Future<void>.delayed(kayitGecikmesi);
           if (!kayitBasarili) return http.Response('{}', 500);
         } else if (yol == '/me') {
@@ -101,6 +104,7 @@ void main() {
     kayitBasarili = true;
     kayitGecikmesi = Duration.zero;
     kayitSayisi = 0;
+    sonKayit = null;
     rizaAcik = true;
     olayGecikmesi = Duration.zero;
     bildirimler = [];
@@ -141,6 +145,12 @@ void main() {
       expect(degisimler, [true]);
       await t.pump(const Duration(hours: 1));
       expect(kayitSayisi, 1, reason: 'başarıdan sonra yeniden deneme yok');
+    });
+
+    testWidgets('kayıt bildirim kanal şemasını bildirir (sunucu yeni kanal adlarını buna göre gönderir)', (t) async {
+      await PushService.enable(Api(client: sunucu()));
+      expect(sonKayit?['channel_schema'], LocalNotifications.kanalSemasi);
+      expect(sonKayit?['push_token'], 'J');
     });
 
     testWidgets('kayıt bitene dek çalışmıyor sayılır (kalıcı "önceki jeton" kısayolu yok)', (t) async {

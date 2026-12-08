@@ -1,4 +1,4 @@
-// Özgün bildirim sesleri: olay türü → kanal → ses eşlemesi, Android kanalları (eskiler silinir)
+// Özgün bildirim sesleri: olay türü → kanal → ses eşlemesi, Android kanalları (eskiler kayıttan sonra silinir)
 // ve iOS'ta gösterilen bildirimin ses dosyası.
 import 'package:ailemnerede/services/notifications.dart';
 import 'package:flutter/foundation.dart';
@@ -77,13 +77,16 @@ void main() {
       FlutterLocalNotificationsPlatform.instance = AndroidFlutterLocalNotificationsPlugin();
     });
 
-    test('kanallar kendi sesleriyle kurulur, eski kanallar silinir', () async {
+    Map<String, Map> kurulanlar() => {
+      for (final c in cagrilar.where((c) => c.method == 'createNotificationChannel'))
+        (c.arguments as Map)['id']: c.arguments as Map,
+    };
+    Set<Object?> silinenler() => cagrilar.where((c) => c.method == 'deleteNotificationChannel').map((c) => c.arguments).toSet();
+
+    test('kanallar kendi sesleriyle kurulur; eski kanallar kurulumda silinmez', () async {
       varOlanKanallar = [kanalHaritasi('alerts', Importance.high), kanalHaritasi('sos', Importance.max)];
       await LocalNotifications.init();
-      final kurulan = {
-        for (final c in cagrilar.where((c) => c.method == 'createNotificationChannel'))
-          (c.arguments as Map)['id']: c.arguments as Map,
-      };
+      final kurulan = kurulanlar();
       expect(kurulan.keys.toSet(), {'varis', 'ayrilis', 'surus', 'uyari', 'acil', 'chat'});
       expect(kurulan['varis']!['sound'], 'bildirim_varis');
       expect(kurulan['ayrilis']!['sound'], 'bildirim_ayrilis');
@@ -92,15 +95,14 @@ void main() {
       expect(kurulan['acil']!['sound'], 'bildirim_acil');
       expect(kurulan['acil']!['audioAttributesUsage'], AudioAttributesUsage.alarm.value);
       expect(kurulan['chat']!['sound'], isNull, reason: 'sohbet cihazın varsayılan sesini kullanır');
-      final silinen = cagrilar.where((c) => c.method == 'deleteNotificationChannel').map((c) => c.arguments).toSet();
-      expect(silinen, {'alerts', 'sos'});
+      expect(silinenler(), isEmpty, reason: 'sunucu kanal şemasını öğrenene kadar eski adlara gönderir');
     });
 
-    Map<String, Map> kurulanlar() => {
-      for (final c in cagrilar.where((c) => c.method == 'createNotificationChannel'))
-        (c.arguments as Map)['id']: c.arguments as Map,
-    };
-    Set<Object?> silinenler() => cagrilar.where((c) => c.method == 'deleteNotificationChannel').map((c) => c.arguments).toSet();
+    test('cihaz kaydından sonra eski kanallar silinir', () async {
+      varOlanKanallar = [kanalHaritasi('alerts', Importance.high), kanalHaritasi('sos', Importance.max)];
+      await LocalNotifications.eskiKanallariSil();
+      expect(silinenler(), {'alerts', 'sos'});
+    });
 
     test('kullanıcı eski "alerts" kanalını kapattıysa yer bildirimleri kapalı kurulur, SOS açık kalır', () async {
       varOlanKanallar = [kanalHaritasi('alerts', Importance.none), kanalHaritasi('sos', Importance.max)];
@@ -110,27 +112,28 @@ void main() {
         expect(k[id]!['importance'], Importance.none.value, reason: id);
       }
       expect(k['acil']!['importance'], Importance.max.value);
-      expect(silinenler(), {'alerts', 'sos'});
+      expect(k['chat']!['importance'], Importance.defaultImportance.value);
     });
 
-    test('kullanıcı eski "sos" kanalını kapattıysa acil kanal da kapalı kurulur', () async {
+    test('eski "sos" kanalı kapalı olsa da acil kanal açık kurulur (hayati uyarı)', () async {
       varOlanKanallar = [kanalHaritasi('alerts', Importance.high), kanalHaritasi('sos', Importance.none)];
       await LocalNotifications.init();
       final k = kurulanlar();
-      expect(k['acil']!['importance'], Importance.none.value);
+      expect(k['acil']!['importance'], Importance.max.value);
       expect(k['varis']!['importance'], Importance.high.value);
     });
 
-    test('ekranda bildirimi duran eski kanal silinmez (bildirim kaybolmasın), sonraki açılışa kalır', () async {
+    test('ekranda bildirimi duran eski kanal silinmez (bildirim kaybolmasın), sonraya kalır', () async {
       varOlanKanallar = [kanalHaritasi('alerts', Importance.high), kanalHaritasi('sos', Importance.max)];
       etkinBildirimler = [{'id': 7, 'channelId': 'sos', 'title': 'SOS', 'body': 'Yardım'}];
-      await LocalNotifications.init();
+      await LocalNotifications.eskiKanallariSil();
       expect(silinenler(), {'alerts'});
     });
 
     test('eski kanal yoksa (yeni kurulum) silme denenmez', () async {
       varOlanKanallar = [kanalHaritasi('varis', Importance.high)];
       await LocalNotifications.init();
+      await LocalNotifications.eskiKanallariSil();
       expect(silinenler(), isEmpty);
       expect(kurulanlar()['varis']!['importance'], Importance.high.value);
     });

@@ -18,7 +18,7 @@ class LocalNotifications {
 
   // Bildirim kanalları ve özgün sesler (araclar/bildirim-sesleri.py üretir; Android res/raw/*.ogg,
   // iOS Runner/Sesler/*.caf). Sunucu aynı kanal adlarını gönderir: server/src/Services/Push.php SESLER;
-  // pubspec sürümü Push::KANAL_SURUMU'ndan eskiyse 'alerts'/'sos' gönderir (bu kanallar o sürümlerde vardır).
+  // uygulama kaydolurken [kanalSemasi]'nı bildirmediyse (eski sürüm) 'alerts'/'sos' gönderir.
   // Android kanal sesini kanal oluşturulduktan sonra değiştirmez: bir ses değişirse kanal kimliği de
   // değişmeli (ör. varis → varis_2) ve eskisi [_eskiKanallar]'a eklenmeli.
 
@@ -71,7 +71,12 @@ class LocalNotifications {
     importance: Importance.defaultImportance,
   );
 
-  /// Önceki sürümlerin kanalları (sesleri değişmez): yenileri kurulunca silinir
+  /// Bu kanalların şeması: POST /devices'ta channel_schema olarak gönderilir (Push::KANAL_SEMASI).
+  /// Sunucu bunu görene kadar eski adları ('alerts', 'sos') gönderir.
+  static const kanalSemasi = 2;
+
+  /// Önceki sürümlerin kanalları (sesleri değişmez). Sunucu şemayı öğrenene kadar onlara gönderir:
+  /// cihaz kaydı başarılı olunca silinir ([eskiKanallariSil]).
   static const _eskiKanallar = ['alerts', 'sos'];
 
   static List<AndroidNotificationChannel> get _kanallar => [varis, ayrilis, surus, uyari, acil, chat];
@@ -128,22 +133,35 @@ class LocalNotifications {
     final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     if (android != null) {
       final eskiler = await _eskiKanallariOku(android);
-      // Kullanıcı eski kanalı kapattıysa yerine gelenler de kapalı kurulur: tercihi kaybolmasın.
-      // Android var olan kanalın önemini yükseltmez; sonraki kurulumlar bunu değiştirmez.
+      // Kullanıcı eski yer ve pil kanalını kapattıysa yerine gelenler de kapalı kurulur: tercihi
+      // kaybolmasın. (Android sonradan önemi yükseltmez: yeniden açılırsa açılır pencere olmadan gelir.)
+      // SOS kanalı her zaman açık kurulur: hayati uyarı, kullanıcı isterse yeniden kapatır.
       final yerKapali = eskiler?['alerts']?.importance == Importance.none;
-      final sosKapali = eskiler?['sos']?.importance == Importance.none;
       for (final c in _kanallar) {
-        final kapali = c.id == 'acil' ? sosKapali : (c.id != 'chat' && yerKapali);
+        final kapali = yerKapali && c.id != 'acil' && c.id != 'chat';
         await android.createNotificationChannel(kapali ? _kapali(c) : c);
-      }
-      final ekranda = await _ekrandakiKanallar(android);
-      for (final id in _eskiKanallar) {
-        // Yoksa silinecek bir şey yok; ekranda bildirimi duruyorsa silmek onu da kaldırır: sonraki açılışa kalır
-        if ((eskiler != null && !eskiler.containsKey(id)) || ekranda.contains(id)) continue;
-        await android.deleteNotificationChannel(channelId: id);
       }
     }
     _kanalDili = Dil.kod;
+  }
+
+  /// Eski kanalları siler: sunucu kanal şemasını öğrendikten sonra (cihaz kaydı başarılı) çağrılır.
+  /// Yoksa bir şey yapmaz; ekranda bildirimi duran kanal silinmez (bildirim de kalkardı), sonraya kalır.
+  static Future<void> eskiKanallariSil() async {
+    if (kIsWeb) return;
+    final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    if (android == null) return;
+    try {
+      final eskiler = await _eskiKanallariOku(android);
+      if (eskiler != null && eskiler.isEmpty) return;
+      final ekranda = await _ekrandakiKanallar(android);
+      for (final id in _eskiKanallar) {
+        if ((eskiler != null && !eskiler.containsKey(id)) || ekranda.contains(id)) continue;
+        await android.deleteNotificationChannel(channelId: id);
+      }
+    } catch (e) {
+      debugPrint('Eski bildirim kanalları silinemedi: $e');
+    }
   }
 
   /// Cihazdaki eski kanallar (kimlik → kanal); okunamazsa null

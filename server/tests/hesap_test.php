@@ -338,5 +338,18 @@ check('mevcut şifre denemeleri saatte 10 ile sınırlı', array_unique($durumla
 [$s] = call('PATCH', '/me', ['name' => 'Deniz K'], $D);
 check('şifresiz profil değişikliği sınırdan etkilenmez', $s === 200, $s);
 
+echo "Bildirim kanal şeması\n";
+$kanalSemasi = fn (string $install) => db()->query("SELECT channel_schema FROM devices WHERE install_id = '$install'")->fetchColumn();
+$cihaz = device();
+[$s] = call('POST', '/devices', $cihaz + ['channel_schema' => 2], $D);
+check('yeni uygulama kanal şemasını bildirir', $s === 200 && (int) $kanalSemasi($cihaz['install_id']) === 2, [$s, $kanalSemasi($cihaz['install_id'])]);
+[$s] = call('POST', '/devices', $cihaz, $D);
+check('eski uygulamaya dönülünce şema silinir', $s === 200 && $kanalSemasi($cihaz['install_id']) === null, $kanalSemasi($cihaz['install_id']));
+[$s] = call('POST', '/devices', $cihaz + ['channel_schema' => 2], $D);
+[$s2] = call('POST', '/devices', ['install_id' => $cihaz['install_id'], 'platform' => 'android'], $D);
+check('sürümsüz kayıt şemayı korur', $s2 === 200 && (int) $kanalSemasi($cihaz['install_id']) === 2, $kanalSemasi($cihaz['install_id']));
+[$s] = call('POST', '/devices', $cihaz + ['channel_schema' => 'iki'], $D);
+check('şema sayı olmalı', $s === 400, $s);
+
 echo "\n$passed başarılı, $failures başarısız\n";
 exit($failures === 0 ? 0 : 1);

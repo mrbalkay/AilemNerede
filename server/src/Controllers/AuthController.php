@@ -558,20 +558,23 @@ final class AuthController
         }
         $appVersion = V::str($d, 'app_version', 1, 20, false);
         $model = V::str($d, 'model', 1, 80, false);
+        $kanalSemasi = V::int($d, 'channel_schema', 1, 255, false);
 
         if ($pushToken !== null) {
             // Aynı jeton başka bir hesapta kalmışsa (cihazda hesap değişimi) temizle
             Db::run('UPDATE devices SET push_token = NULL WHERE push_token = ? AND NOT (user_id = ? AND install_id = ?)', [$pushToken, $userId, $installId]);
         }
         Db::run(
-            'INSERT INTO devices (user_id, install_id, platform, push_token, app_version, model)
-             VALUES (?, ?, ?, ?, ?, ?)
+            'INSERT INTO devices (user_id, install_id, platform, push_token, app_version, channel_schema, model)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE platform = VALUES(platform),
                 push_token = COALESCE(VALUES(push_token), push_token),
+                channel_schema = IF(VALUES(app_version) IS NULL AND VALUES(channel_schema) IS NULL, channel_schema, VALUES(channel_schema)),
                 app_version = COALESCE(VALUES(app_version), app_version),
                 model = COALESCE(VALUES(model), model),
                 last_seen_at = UTC_TIMESTAMP()',
-            [$userId, $installId, $platform, $pushToken, $appVersion, $model]
+            // channel_schema: sürüm bildiren kayıt (gerçek uygulama) şemayı yazar; bildirmeyen eski uygulamadır
+            [$userId, $installId, $platform, $pushToken, $appVersion, $kanalSemasi, $model]
         );
         return (int) Db::value('SELECT id FROM devices WHERE user_id = ? AND install_id = ?', [$userId, $installId]);
     }

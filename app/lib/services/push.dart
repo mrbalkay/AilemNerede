@@ -186,6 +186,8 @@ class PushService {
   static Future<bool> _kaydet(Api api, String token, int nesil) async {
     try {
       await _register(api, token);
+      // Sunucu artık yeni kanal adlarını gönderir: eskileri kaldır
+      await LocalNotifications.eskiKanallariSil();
       if (nesil != _nesil) return true;
       _aktif(true);
       sunucuJetonuGecersiz = false;
@@ -205,6 +207,7 @@ class PushService {
       'platform': SessionStore.platform,
       'push_token': token,
       'app_version': AppConfig.appVersion,
+      'channel_schema': LocalNotifications.kanalSemasi,
     });
   }
 

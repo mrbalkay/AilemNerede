@@ -75,7 +75,7 @@ final class Push
     {
         $in = implode(',', array_fill(0, count($userIds), '?'));
         $devices = Db::all(
-            "SELECT id, platform, push_token, app_version FROM devices
+            "SELECT id, platform, push_token, channel_schema FROM devices
               WHERE user_id IN ($in) AND push_token IS NOT NULL AND platform <> 'web'",
             $userIds
         );
@@ -101,7 +101,7 @@ final class Push
         $strData = array_map(static fn ($v) => is_bool($v) ? ($v ? '1' : '0') : (string) $v, $data);
 
         foreach ($devices as $d) {
-            $kanal = self::cihazKanali($channel, isset($d['app_version']) ? (string) $d['app_version'] : null);
+            $kanal = self::cihazKanali($channel, isset($d['channel_schema']) ? (int) $d['channel_schema'] : null);
             $message = self::mesaj((string) $d['push_token'], $title, $body, $strData, $kanal, $dataOnly);
             [$status, $resp] = self::http(
                 'https://fcm.googleapis.com/v1/projects/' . rawurlencode((string) $sa['project_id']) . '/messages:send',
@@ -116,29 +116,21 @@ final class Push
         }
     }
 
-    /** Özgün sesli kanalların (varis, ayrilis, surus, uyari, acil) geldiği ilk uygulama sürümü */
-    public const KANAL_SURUMU = '1.2.0';
-
     /**
-     * Cihazdaki uygulama yeni kanalları tanıyor mu? Sürüm "1.2.0 (95)" biçimindedir (POST /devices).
-     * Sürümü bilinmeyen ya da okunamayan cihaz eski sayılır.
+     * Özgün sesli kanalların (varis, ayrilis, surus, uyari, acil) kanal şeması. Uygulama bunu
+     * POST /devices'ta channel_schema olarak bildirir (app/lib/services/notifications.dart kanalSemasi).
      */
-    public static function yeniKanallarVar(?string $surum): bool
-    {
-        if ($surum === null || !preg_match('/^(\d+\.\d+\.\d+)/', trim($surum), $m)) {
-            return false;
-        }
-        return version_compare($m[1], self::KANAL_SURUMU, '>=');
-    }
+    public const KANAL_SEMASI = 2;
 
     /**
      * Cihaza gönderilecek kanal adı. Eski sürümlerde yalnızca 'alerts', 'sos' ve 'chat' kanalları
      * vardır: yeni ad gönderilirse Android SOS'u sıradan kanaldan (ya da FCM'in "Diğer" kanalından)
-     * gösterir. Uygulama güncellenip açılınca kanallar kurulur ve yeni sürüm bildirilir.
+     * gösterir. Güncellenen uygulama kanalları kurar, kaydolurken şemasını bildirir ve eski kanalları
+     * ancak bu kayıt başarılı olunca siler.
      */
-    public static function cihazKanali(string $kanal, ?string $surum): string
+    public static function cihazKanali(string $kanal, ?int $sema): string
     {
-        if (self::yeniKanallarVar($surum)) {
+        if ($sema !== null && $sema >= self::KANAL_SEMASI) {
             return $kanal;
         }
         return match ($kanal) {

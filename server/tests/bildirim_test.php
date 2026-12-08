@@ -55,19 +55,16 @@ check('SOS: iOS zamana duyarlı', ($m['apns']['payload']['aps']['interruption-le
 $m = Push::mesaj('jeton', '💬 Ayşe', 'Merhaba', [], 'chat', false);
 check('sohbet: varsayılan ses', ($m['android']['notification'] ?? null) === ['channel_id' => 'chat', 'sound' => 'default'] && ($m['apns']['payload']['aps']['sound'] ?? null) === 'default');
 
-echo "Eski uygulama sürümleri (yeni kanallar yok)\n";
-foreach ([null, '', '1.0.0', '1.1.0 (82)', '1.1.9', 'bozuk'] as $s) {
-    check('eski sürüm: ' . var_export($s, true), Push::yeniKanallarVar($s) === false);
-}
-foreach (['1.2.0', '1.2.0 (95)', '1.10.0 (1)', '2.0.0 (yayın 3)'] as $s) {
-    check("yeni sürüm: $s", Push::yeniKanallarVar($s) === true);
-}
+echo "Eski uygulama sürümleri (kanal şeması bildirmeyen ya da 1)\n";
 $eslesme = ['varis' => 'alerts', 'ayrilis' => 'alerts', 'surus' => 'alerts', 'uyari' => 'alerts', 'acil' => 'sos', 'chat' => 'chat', 'silent' => 'silent'];
 foreach ($eslesme as $yeni => $eski) {
-    check("$yeni → eski sürümde $eski", Push::cihazKanali($yeni, '1.1.0 (82)') === $eski, Push::cihazKanali($yeni, '1.1.0 (82)'));
-    check("$yeni → yeni sürümde aynı", Push::cihazKanali($yeni, '1.2.0 (90)') === $yeni);
+    foreach ([null, 0, 1] as $sema) {
+        check("$yeni → şema " . var_export($sema, true) . " için $eski", Push::cihazKanali($yeni, $sema) === $eski, Push::cihazKanali($yeni, $sema));
+    }
+    check("$yeni → şema 2'de aynı", Push::cihazKanali($yeni, 2) === $yeni);
+    check("$yeni → daha yeni şemada aynı", Push::cihazKanali($yeni, 3) === $yeni);
 }
-$m = Push::mesaj('jeton', 'SOS', 'Yardım', [], Push::cihazKanali('acil', '1.1.0 (82)'), false);
+$m = Push::mesaj('jeton', 'SOS', 'Yardım', [], Push::cihazKanali('acil', null), false);
 check('eski sürüm SOS: sos kanalı, varsayılan ses', ($m['android']['notification'] ?? null) === ['channel_id' => 'sos', 'sound' => 'default'], $m['android'] ?? null);
 check('eski sürüm SOS: veride sos (eski uygulama tanır)', ($m['data']['channel'] ?? null) === 'sos');
 check('eski sürüm SOS: iOS zamana duyarlı', ($m['apns']['payload']['aps']['interruption-level'] ?? null) === 'time-sensitive');
