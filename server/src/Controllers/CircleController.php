@@ -186,7 +186,7 @@ final class CircleController
             throw HttpException::notFound('Çember bulunamadı.');
         }
         $rows = Db::all(
-            "SELECT u.id, u.name, u.avatar_color, cm.role, cm.sharing_enabled, cm.joined_at,
+            "SELECT u.id, u.name, u.avatar_color, up.version AS photo_version, cm.role, cm.sharing_enabled, cm.joined_at,
                     ll.lat, ll.lng, ll.accuracy, ll.speed, ll.heading, ll.activity, ll.battery, ll.charging, ll.recorded_at,
                     (SELECT p.id FROM place_presence pp JOIN places p ON p.id = pp.place_id
                       WHERE pp.user_id = u.id AND pp.inside = 1 AND p.circle_id = cm.circle_id
@@ -198,6 +198,7 @@ final class CircleController
                       ORDER BY s.id DESC LIMIT 1) AS sos_id
                FROM circle_members cm
                JOIN users u ON u.id = cm.user_id
+               LEFT JOIN user_photos up ON up.user_id = u.id
                LEFT JOIN last_locations ll ON ll.user_id = u.id
               WHERE cm.circle_id = ?
               ORDER BY (u.id = ?) DESC, cm.joined_at",
@@ -220,6 +221,7 @@ final class CircleController
                 'id' => $uid,
                 'name' => $r['name'],
                 'avatar_color' => $r['avatar_color'],
+                'photo_version' => $r['photo_version'] !== null ? (int) $r['photo_version'] : null,
                 'role' => $r['role'],
                 'is_me' => $uid === $viewerId,
                 'sharing_enabled' => (bool) $r['sharing_enabled'],

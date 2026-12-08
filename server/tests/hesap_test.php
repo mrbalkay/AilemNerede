@@ -158,5 +158,81 @@ $jetonlar = db()->query("SELECT id, push_token FROM devices WHERE id IN ($d1, $d
 check('diğer cihazın bildirim jetonu boşalır', ($jetonlar[$d1] ?? null) === 'jeton-bir-1234' && array_key_exists($d2, $jetonlar) && $jetonlar[$d2] === null, $jetonlar);
 check('yeni şifreyle giriş', giris($aEmail, 'yeni-sifre-12') !== '');
 
+echo "Profil fotoğrafı\n";
+/** GD ile düz renkli resim üretir */
+function resim(int $w, int $h, string $tur = 'png'): string
+{
+    $im = imagecreatetruecolor($w, $h);
+    imagefill($im, 0, 0, imagecolorallocate($im, 20, 120, 200));
+    ob_start();
+    $tur === 'png' ? imagepng($im) : imagejpeg($im, null, 90);
+    return (string) ob_get_clean();
+}
+// A ve B aynı çemberde; C dışarıda
+[, $r] = call('POST', '/circles', ['name' => 'Foto'], $B);
+$fcid = (int) ($r['circle']['id'] ?? 0);
+$kod = $r['circle']['invite']['code'] ?? '';
+[$s, $r] = call('POST', '/circles/join', ['code' => $kod], $A);
+check('(hazırlık) A çembere katılır', $s === 200 || $s === 201, $r);
+$A = giris($aEmail, 'yeni-sifre-12');
+
+[$s, $r] = call('POST', '/me/photo', ['photo' => base64_encode(resim(800, 600))], $A);
+check('fotoğraf yüklenir', $s === 200 && is_int($r['user']['photo_version'] ?? null), $r);
+$surum = $r['user']['photo_version'] ?? 0;
+[$s, $tur, $govde] = callRaw('GET', "/users/$aId/photo?v=$surum", null, $A);
+$boyut = $govde !== '' ? @getimagesizefromstring($govde) : false;
+check('kare 512 JPEG olur', $s === 200 && str_starts_with($tur, 'image/jpeg') && $boyut !== false && $boyut[0] === 512 && $boyut[1] === 512, [$s, $tur, $boyut]);
+
+// GD çıktısına elle Exif (APP1) bölümü eklenir: içinde konum olduğunu varsay
+$jpeg = resim(300, 300, 'jpeg');
+$exif = "Exif\0\0" . str_repeat('GPS-41.0,29.0;', 20);
+$exifli = substr($jpeg, 0, 2) . "\xFF\xE1" . pack('n', strlen($exif) + 2) . $exif . substr($jpeg, 2);
+check('(hazırlık) Exif eklendi', str_contains($exifli, 'Exif') && @getimagesizefromstring($exifli) !== false);
+[$s, $r] = call('POST', '/me/photo', ['photo' => base64_encode($exifli)], $A);
+[, , $govde] = callRaw('GET', "/users/$aId/photo", null, $A);
+check('EXIF atılır', $s === 200 && $govde !== '' && !str_contains($govde, 'Exif') && !str_contains($govde, 'GPS-41'), $s);
+check('küçük kare kendi boyutunda kalır', (@getimagesizefromstring($govde) ?: [0])[0] === 300);
+check('yeni yükleme sürümü değiştirir', ($r['user']['photo_version'] ?? 0) !== $surum, $r);
+
+[$s, $r] = call('POST', '/me/photo', ['photo' => base64_encode('merhaba')], $A);
+check('resim olmayan veri reddedilir', $s === 400 && ($r['error']['code'] ?? '') === 'invalid_image', $r);
+[$s, $r] = call('POST', '/me/photo', ['photo' => base64_encode(resim(40, 40))], $A);
+check('çok küçük resim reddedilir', $s === 400 && ($r['error']['code'] ?? '') === 'invalid_image', $r);
+[$s, $r] = call('POST', '/me/photo', ['photo' => base64_encode(str_repeat("\0", 700_001))], $A);
+check('çok büyük fotoğraf reddedilir', $s === 400 && ($r['error']['code'] ?? '') === 'invalid_image', $r);
+[$s, $r] = call('POST', '/me/photo', ['photo' => '***'], $A);
+check('base64 olmayan veri reddedilir', $s === 400, $r);
+
+[$s, $tur] = callRaw('GET', "/users/$aId/photo", null, $B);
+check('çember üyesi fotoğrafı görür', $s === 200 && str_starts_with($tur, 'image/jpeg'), $s);
+[$s, $r] = call('GET', "/users/$aId/photo", null, $C);
+check('çember dışı fotoğraf 404', $s === 404, $r);
+[$s, $r] = call('GET', "/users/$bId/photo", null, $A);
+check('fotoğrafı olmayan 404 (aynı yanıt)', $s === 404, $r);
+[$s] = callRaw('GET', "/users/$aId/photo");
+check('jetonsuz fotoğraf 401', $s === 401);
+
+[$s, $r] = call('GET', "/circles/$fcid", null, $B);
+$uye = array_values(array_filter($r['members'] ?? [], fn ($m) => $m['id'] === $aId))[0] ?? [];
+check('üye çıktısında photo_version', is_int($uye['photo_version'] ?? null), $uye);
+$uyeB = array_values(array_filter($r['members'] ?? [], fn ($m) => $m['id'] === $bId))[0] ?? [];
+check('fotoğrafsız üyede photo_version null', array_key_exists('photo_version', $uyeB) && $uyeB['photo_version'] === null, $uyeB);
+
+[$s, $r] = call('GET', '/me/export', null, $A);
+check('veri indirmede fotoğraf', $s === 200 && ($r['photo']['format'] ?? '') === 'jpeg' && @getimagesizefromstring(base64_decode((string) ($r['photo']['base64'] ?? ''))) !== false, array_keys($r));
+
+[$s, $r] = call('DELETE', "/circles/$fcid/members/$aId", null, $A);
+[$s2] = call('GET', "/users/$aId/photo", null, $B);
+check('çemberden çıkınca fotoğraf 404', ($s === 200 || $s === 204) && $s2 === 404, [$s, $r, $s2]);
+
+[$s, $r] = call('DELETE', '/me/photo', null, $A);
+[$s2] = call('GET', "/users/$aId/photo", null, $A);
+check('fotoğraf silinir', $s === 200 && array_key_exists('photo_version', $r['user'] ?? []) && $r['user']['photo_version'] === null && $s2 === 404, $r);
+
+[$s, $r] = call('POST', '/me/photo', ['photo' => base64_encode(resim(200, 200))], $C);
+[$s] = call('DELETE', '/me', ['password' => 'gizli-sifre-1'], $C);
+$kalan = (int) db()->query("SELECT COUNT(*) FROM user_photos WHERE user_id = $cId")->fetchColumn();
+check('hesap silinince fotoğraf silinir', $s === 204 && $kalan === 0, [$s, $kalan]);
+
 echo "\n$passed başarılı, $failures başarısız\n";
 exit($failures === 0 ? 0 : 1);

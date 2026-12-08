@@ -4,6 +4,7 @@ declare(strict_types=1);
 use AilemNerede\Controllers\AuthController as A;
 use AilemNerede\Controllers\CircleController as C;
 use AilemNerede\Controllers\LocationController as L;
+use AilemNerede\Controllers\PhotoController as F;
 use AilemNerede\Controllers\PlaceController as P;
 use AilemNerede\Controllers\PremiumController as X;
 use AilemNerede\Controllers\SafetyController as S;
@@ -26,6 +27,9 @@ return static function (Router $r): void {
     $r->add('DELETE', '/me', [A::class, 'deleteMe']);
     $r->add('GET', '/me/export', [A::class, 'export']);
     $r->add('PUT', '/me/consents', [A::class, 'updateConsents']);
+    $r->add('POST', '/me/photo', [F::class, 'upload']);
+    $r->add('DELETE', '/me/photo', [F::class, 'delete']);
+    $r->add('GET', '/users/{id}/photo', [F::class, 'show']);
     $r->add('POST', '/devices', [A::class, 'registerDevice']);
 
     // Çemberler

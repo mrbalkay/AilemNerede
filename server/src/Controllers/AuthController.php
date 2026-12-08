@@ -266,6 +266,9 @@ final class AuthController
         return new Response([
             'generated_at' => gmdate('c'),
             'user' => self::userOut($u),
+            'photo' => ($foto = Db::value('SELECT data FROM user_photos WHERE user_id = ?', [$uid])) !== null
+                ? ['format' => 'jpeg', 'base64' => base64_encode((string) $foto)]
+                : null,
             'consents' => Db::all('SELECT type, version, granted, ip, created_at FROM consents WHERE user_id = ?', [$uid]),
             'devices' => Db::all('SELECT platform, app_version, model, created_at, last_seen_at FROM devices WHERE user_id = ?', [$uid]),
             'circles' => Circles::ofUser($uid),
