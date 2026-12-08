@@ -1,0 +1,8 @@
+What's new:
+
+• Activity status: In a vehicle, walking, running, cycling or still, shown on the map and in the member list. Location updates more often while moving and less often while still, to save battery.
+• A better map: Satellite and hybrid views, accuracy circle, direction of travel while driving, and directions with Google, Apple and Yandex.
+• Daily history: A timeline slider, stops and a route coloured by activity.
+• Account settings: Change your name, colour and profile photo; update your email and password; turn low-battery and trip notifications on or off separately.
+• Privacy: Your live speed is visible to your circle only if you allow trip sharing. Your location data is never sold.
+• Bug fixes and improvements.
