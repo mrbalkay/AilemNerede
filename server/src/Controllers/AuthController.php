@@ -192,6 +192,7 @@ final class AuthController
                 'name' => $c['name'],
                 'role' => $c['role'],
                 'sharing_enabled' => (bool) $c['sharing_enabled'],
+                'member_count' => (int) $c['member_count'],
             ], Circles::ofUser(Auth::id())),
         ]);
     }

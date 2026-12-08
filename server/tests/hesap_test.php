@@ -175,6 +175,9 @@ $kod = $r['circle']['invite']['code'] ?? '';
 [$s, $r] = call('POST', '/circles/join', ['code' => $kod], $A);
 check('(hazırlık) A çembere katılır', $s === 200 || $s === 201, $r);
 $A = giris($aEmail, 'yeni-sifre-12');
+[, $r] = call('GET', '/me', null, $A);
+$ozet = array_values(array_filter($r['circles'] ?? [], fn ($c) => $c['id'] === $fcid))[0] ?? [];
+check('/me çember özetinde üye sayısı', ($ozet['member_count'] ?? null) === 2, $ozet);
 
 [$s, $r] = call('POST', '/me/photo', ['photo' => base64_encode(resim(800, 600))], $A);
 check('fotoğraf yüklenir', $s === 200 && is_int($r['user']['photo_version'] ?? null), $r);
