@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:hareket_algilama/hareket_algilama.dart';
 
@@ -93,6 +94,51 @@ class LocationService {
     return access();
   }
 
+  // ---------------- Hareket algılama ----------------
+
+  static const _kHareketKapali = 'an_hareket_kapali';
+
+  /// Kullanıcı Ben sekmesinden hareket algılamayı kapattı mı
+  /// Tercih okunamazsa (ör. eklenti yok) açık sayılır; hareket algılama konum paylaşımını asla durdurmaz.
+  static Future<bool> hareketKapali() async {
+    try {
+      return await SharedPreferencesAsync().getBool(_kHareketKapali) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Hareket algılama açık mı: izin var ve kullanıcı kapatmamış
+  static Future<bool> hareketAcik() async => supported && await HareketAlgilama.izinVar() && !await hareketKapali();
+
+  /// Açıklama ekranından sonra sistemin hareket iznini ister; verilirse algılamayı başlatır.
+  /// Android 10+ çalışma zamanı izni (ACTIVITY_RECOGNITION), iOS'ta Core Motion penceresi.
+  static Future<bool> hareketIzniIste() async {
+    if (!supported) return false;
+    if (isAndroid) {
+      await Permission.activityRecognition.request();
+    } else {
+      await HareketAlgilama.izinIste();
+    }
+    final izin = await HareketAlgilama.izinVar();
+    if (izin) await hareketAyarla(true);
+    return izin;
+  }
+
+  /// Kapatınca telefonun hareket algılaması durur; durum hızdan tahmin edilmeye devam eder
+  static Future<void> hareketAyarla(bool acik) async {
+    await SharedPreferencesAsync().setBool(_kHareketKapali, !acik);
+    if (acik) {
+      await HareketAlgilama.baslat();
+    } else {
+      await HareketAlgilama.durdur();
+    }
+  }
+
+  static Future<void> _hareketBaslat() async {
+    if (!await hareketKapali()) await HareketAlgilama.baslat();
+  }
+
   static Future<bool> get isRunning async {
     if (!supported) return false;
     if (isAndroid) return FlutterForegroundTask.isRunningService;
@@ -109,7 +155,7 @@ class LocationService {
 
     _initAndroid();
     // Hareket geçişleri işlem genelinde kaydedilir; ön plan servisi son durumu okur
-    unawaited(HareketAlgilama.baslat());
+    unawaited(_hareketBaslat());
     if (await FlutterForegroundTask.isRunningService) return;
     await FlutterForegroundTask.startService(
       serviceId: 4242,
@@ -141,7 +187,7 @@ class LocationService {
     _iosGosterge = gosterge;
     _iosIzin = a;
     final takip = _iosTakip = HareketTakibi();
-    unawaited(HareketAlgilama.baslat());
+    unawaited(_hareketBaslat());
     _iosAkisKur(a, takip);
     _iosHeartbeat = Timer.periodic(const Duration(minutes: AppConfig.heartbeatMinutes), (_) => sendNow());
     if (!yenileme) unawaited(sendNow());

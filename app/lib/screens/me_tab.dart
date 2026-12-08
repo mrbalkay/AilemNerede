@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:hareket_algilama/hareket_algilama.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
@@ -29,6 +30,7 @@ class MeTab extends StatefulWidget {
 
 class _MeTabState extends State<MeTab> {
   LocationAccess? _access;
+  bool? _hareket;
 
   @override
   void initState() {
@@ -38,7 +40,28 @@ class _MeTabState extends State<MeTab> {
 
   Future<void> _checkAccess() async {
     final a = await LocationService.access();
-    if (mounted) setState(() => _access = a);
+    final h = await LocationService.hareketAcik();
+    if (mounted) {
+      setState(() {
+        _access = a;
+        _hareket = h;
+      });
+    }
+  }
+
+  Future<void> _hareketDegistir(bool acik) async {
+    if (!acik) {
+      await LocationService.hareketAyarla(false);
+    } else if (!await HareketAlgilama.izinVar()) {
+      final verildi = await LocationService.hareketIzniIste();
+      if (!verildi && mounted) {
+        showInfo(context, 'Hareket izni verilmedi. Telefonun ayarlarından "Fiziksel etkinlik" ya da "Hareket ve Fitness" iznini açabilirsin.');
+        await openAppSettings();
+      }
+    } else {
+      await LocationService.hareketAyarla(true);
+    }
+    await _checkAccess();
   }
 
   String get _accessText => switch (_access) {
@@ -91,6 +114,14 @@ class _MeTabState extends State<MeTab> {
               },
               child: const Text('Düzenle'),
             ),
+          ),
+        if (LocationService.supported)
+          SwitchListTile(
+            secondary: const Icon(Icons.directions_walk_rounded),
+            title: const Text('Hareket algılama'),
+            subtitle: const Text('Araçta ya da yürürken olduğunu daha doğru algılar, dururken pili korur. Kapalıyken durumun hızından tahmin edilir.'),
+            value: _hareket ?? false,
+            onChanged: _hareket == null ? null : _hareketDegistir,
           ),
         const _Section('Çemberlerim'),
         for (final c in app.circles)

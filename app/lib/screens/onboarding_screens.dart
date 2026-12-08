@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hareket_algilama/hareket_algilama.dart';
 import 'package:provider/provider.dart';
 
 import '../services/location_service.dart';
@@ -129,6 +130,13 @@ class PermissionIntroScreen extends StatelessWidget {
               label: 'Devam et',
               onPressed: () async {
                 final access = await LocationService.requestPermissions();
+                // Konum izni verildiyse hareket algılama ayrı ve atlanabilir bir ekranla sorulur
+                if ((access == LocationAccess.always || access == LocationAccess.whileInUse) &&
+                    context.mounted &&
+                    await HareketIzniEkrani.sorulmali()) {
+                  if (!context.mounted) return;
+                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HareketIzniEkrani()));
+                }
                 await app.markPermissionIntroDone();
                 if (!context.mounted) return;
                 if (access == LocationAccess.denied || access == LocationAccess.serviceOff) {
@@ -140,6 +148,51 @@ class PermissionIntroScreen extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             TextButton(onPressed: app.markPermissionIntroDone, child: const Text('Şimdi değil')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Hareket algılama izni öncesi açıklama. Konum izninden sonra gösterilir; atlanabilir.
+class HareketIzniEkrani extends StatelessWidget {
+  const HareketIzniEkrani({super.key});
+
+  /// Cihaz destekliyor ve izin henüz verilmemişse
+  static Future<bool> sorulmali() async =>
+      LocationService.supported && await HareketAlgilama.destekleniyor() && !await HareketAlgilama.izinVar();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+          children: [
+            const Icon(Icons.directions_walk_rounded, size: 56, color: Renk.turkuaz),
+            const SizedBox(height: 16),
+            const Text('Hareket algılama', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Renk.deniz, height: 1.1)),
+            const SizedBox(height: 16),
+            const Text(
+              'Telefonunun hareket algılaması araçta, yürürken ya da dururken olduğunu daha doğru anlamamızı sağlar.',
+              style: TextStyle(fontSize: 16.5, height: 1.5),
+            ),
+            const SizedBox(height: 20),
+            const _Bullet(icon: Icons.directions_car_rounded, text: 'Çemberindekiler haritada "Araçta" ya da "Yürüyor" olduğunu görür.'),
+            const _Bullet(icon: Icons.battery_saver_rounded, text: 'Dururken konum daha seyrek gönderilir, pilin korunur.'),
+            const _Bullet(icon: Icons.lock_rounded, text: 'Hareket verin kimseyle paylaşılmaz; yalnızca durumun (ör. "Araçta") görünür.'),
+            const _Bullet(icon: Icons.toggle_off_rounded, text: 'Ben sekmesinden istediğin an kapatabilirsin.'),
+            const SizedBox(height: 24),
+            BusyButton(
+              label: 'İzin ver',
+              onPressed: () async {
+                await LocationService.hareketIzniIste();
+                if (context.mounted) Navigator.of(context).pop();
+              },
+            ),
+            const SizedBox(height: 8),
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Şimdi değil')),
           ],
         ),
       ),
