@@ -22,7 +22,6 @@ void main() {
     izinCagrilari = [];
     izinDurumu = 1;
     LocalNotifications.testIcinSifirla();
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     FlutterLocalNotificationsPlatform.instance = AndroidFlutterLocalNotificationsPlugin();
     final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     m.setMockMethodCallHandler(const MethodChannel('dexterous.com/flutter/local_notifications'), (c) async {
@@ -37,11 +36,13 @@ void main() {
       return null;
     });
   });
-  tearDown(() => debugDefaultTargetPlatformOverride = null);
 
   Map gosterilen() => bildirimler.lastWhere((c) => c.method == 'show').arguments as Map;
 
   group('LocalNotifications.ornekCal', () {
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.android);
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
     test('beş tür: varış, ayrılış, yolculuk, genel, SOS', () {
       expect(LocalNotifications.ornekKanallar, ['varis', 'ayrilis', 'surus', 'uyari', 'acil']);
     });
@@ -85,6 +86,8 @@ void main() {
   });
 
   group('ekran', () {
+    // Platform, widget testlerinde variant ile verilir (test sonunda kendiliğinden sıfırlanır)
+    final android = TargetPlatformVariant.only(TargetPlatform.android);
     Future<void> ac(WidgetTester t) => t.pumpWidget(const MaterialApp(home: BildirimSesleriEkrani()));
 
     testWidgets('her tür listelenir; Dinle o türün sesini çalar', (t) async {
@@ -98,7 +101,7 @@ void main() {
       // Örnek bildirim birkaç saniye sonra kendiliğinden kaldırılır
       await t.pump(const Duration(seconds: 10));
       expect(bildirimler.where((c) => c.method == 'cancel'), isNotEmpty);
-    });
+    }, variant: android);
 
     testWidgets('izin yoksa uyarı ve ayarlar kısayolu gösterir', (t) async {
       izinDurumu = 4;
@@ -110,7 +113,7 @@ void main() {
       await t.pump();
       expect(izinCagrilari, contains('openAppSettings'));
       await t.pump(const Duration(seconds: 10));
-    });
+    }, variant: android);
 
     testWidgets('telefonun bildirim ayarlarına kısayol', (t) async {
       await ac(t);
@@ -118,6 +121,6 @@ void main() {
       await t.tap(find.text('Telefonun bildirim ayarları'));
       await t.pump();
       expect(izinCagrilari, contains('openAppSettings'));
-    });
+    }, variant: android);
   });
 }
