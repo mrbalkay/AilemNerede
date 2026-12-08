@@ -67,10 +67,11 @@ class Api {
     final String? token;
     try {
       token = await SessionStore.token();
-    } on SessionStoreUnavailable {
+    } on SessionStoreUnavailable catch (e) {
       // Anahtarlık şu an okunamıyor (ör. iPhone kilitli): jetonsuz istek 401 alıp oturumu
-      // kapatmasın; ağ hatası gibi geçici sayılır.
-      throw ApiException(0, 'network', tx('Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.', 'Couldn\'t reach the server. Check your internet connection.'));
+      // kapatmasın; ağ hatası gibi geçici sayılır. Nedeni iletide görünür (cihaz deposu sorunu ağdan ayırt edilsin).
+      throw ApiException(0, 'network',
+          '${tx('Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.', 'Couldn\'t reach the server. Check your internet connection.')} (${hataNedeni(e)})');
     }
     // Zaman aşımında bağlantı da kapatılır (yarım kalan gövde soketi tutmasın)
     final iptal = Completer<void>();
@@ -92,8 +93,11 @@ class Api {
     } on TimeoutException {
       if (!iptal.isCompleted) iptal.complete();
       throw ApiException(0, 'timeout', tx('Sunucu yanıt vermedi. İnternet bağlantınızı kontrol edin.', 'The server didn\'t respond. Check your internet connection.'));
-    } catch (_) {
-      throw ApiException(0, 'network', tx('Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.', 'Couldn\'t reach the server. Check your internet connection.'));
+    } catch (e) {
+      // Teknik neden iletiye eklenir: kullanıcının ekran görüntüsünden sorunun ağ mı, TLS mi,
+      // ad çözümleme mi olduğu anlaşılır
+      throw ApiException(0, 'network',
+          '${tx('Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.', 'Couldn\'t reach the server. Check your internet connection.')} (${hataNedeni(e)})');
     }
 
     Map<String, dynamic> json = const {};
@@ -116,6 +120,13 @@ class Api {
     );
     if (e.isUnauthorized && token != null) onUnauthorized?.call(e);
     throw e;
+  }
+
+  /// Bağlantı hatasının kısa teknik açıklaması (ör. "HandshakeException: CERTIFICATE_VERIFY_FAILED ...")
+  static String hataNedeni(Object e) {
+    var m = e.toString().replaceAll(RegExp(r',?\s*uri=\S+'), '').replaceFirst('ClientException with ', '').trim();
+    if (m.length > 160) m = '${m.substring(0, 160)}…';
+    return m;
   }
 
   /// Retry-After: saniye cinsinden (HTTP tarih biçimi desteklenmez); en çok 1 saat
