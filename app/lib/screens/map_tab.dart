@@ -125,17 +125,19 @@ class _MapTabState extends State<MapTab> {
     final c = _c;
     if (c == null || !_hazir) return;
     final pts = d.members.where((m) => m.location != null).map((m) => LatLng(m.location!.lat, m.location!.lng)).toList();
-    noktalaraSigdir(c, pts, bosluk: const EdgeInsets.fromLTRB(60, 140, 60, 320), tekNoktaYakinlik: 15.5);
+    noktalaraSigdir(c, pts, bosluk: _bosluk, tekNoktaYakinlik: 15.5);
   }
 
+  /// Üyeye yakınlaşır; işaret alt panelin ve sağdaki düğmelerin dışındaki açık alanda kalır
   void _focus(Member m) {
     final l = m.location;
     final c = _c;
     if (l == null || c == null) return;
-    c.animateCamera(CameraUpdate.newCameraPosition(
-      CameraPosition(target: LatLng(l.lat, l.lng), zoom: 16.5, tilt: _ucb ? _egim : 0, bearing: c.cameraPosition?.bearing ?? 0),
-    ));
+    noktalaraSigdir(c, [LatLng(l.lat, l.lng)], bosluk: _bosluk, tekNoktaYakinlik: 16.5);
   }
+
+  /// Kameranın sığdırma boşlukları: üst çubuk, sağ düğmeler ve alt panel
+  static const _bosluk = EdgeInsets.fromLTRB(60, 140, 100, 320);
 
   void _ucbDegistir() {
     setState(() => _ucb = !_ucb);

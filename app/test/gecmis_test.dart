@@ -8,11 +8,12 @@ final t0 = DateTime(2026, 12, 8, 8, 0);
 DateTime dk(num d) => t0.add(Duration(seconds: (d * 60).round()));
 
 /// Kuzeye metre kadar kaydırılmış nokta (1° enlem ≈ 111 195 m)
-HistoryPoint n(num dakika, {double kuzeyM = 0, double doguM = 0, Hareket? etk}) => HistoryPoint(
+HistoryPoint n(num dakika, {double kuzeyM = 0, double doguM = 0, Hareket? etk, double? hiz}) => HistoryPoint(
       lat: 41 + kuzeyM / 111195,
       lng: 29 + doguM / 83900,
       recordedAt: dk(dakika),
       activity: etk,
+      speed: hiz,
     );
 
 Place yer(String ad, {double kuzeyM = 0, int r = 150}) => Place(
@@ -47,6 +48,14 @@ void main() {
       expect(d, hasLength(1));
       expect(d.single.bas, dk(0));
       expect(d.single.son, dk(30));
+    });
+
+    test('hızla geçilen noktalar durak sayılmaz', () {
+      // Seyrek kaydedilmiş araç noktaları birbirine yakın düşse de durak değildir
+      expect(duraklar([n(0, hiz: 13), n(11, kuzeyM: 120, hiz: 13), n(12, kuzeyM: 3000)], const []), isEmpty);
+      // Durağın sonunda hızlanan nokta durağı bitirir, ona katılmaz
+      final d = duraklar([n(0), n(12, kuzeyM: 20), n(13, kuzeyM: 60, hiz: 9), n(14, kuzeyM: 2000)], const []);
+      expect(d.single.son, dk(12));
     });
 
     test('kayıtlı yerdeki durak yer adını alır', () {

@@ -7,6 +7,9 @@ import 'harita_verisi.dart';
 /// Günlük geçmiş: duraklar, etkinliğe göre rota parçaları, kaydırma çubuğunun gösterdiği nokta.
 /// Saf Dart, test edilir. Adres bulmak için konum hiçbir dış servise gönderilmez.
 
+/// m/sn: bu hızdaki nokta durakta sayılmaz (~7 km/sa)
+const _hareketHizi = 2.0;
+
 /// 10 dakikadan uzun kalınan yer
 class Durak {
   const Durak({required this.bas, required this.son, required this.lat, required this.lng, this.yerAdi});
@@ -49,6 +52,11 @@ List<Durak> duraklar(List<HistoryPoint> noktalar, List<Place> yerler,
   }
 
   for (final p in noktalar.where((p) => p.recordedAt != null)) {
+    // Hızla geçilen nokta (araç, koşu) durağın parçası değildir; süren durağı bitirir
+    if ((p.speed ?? 0) >= _hareketHizi) {
+      bitir();
+      continue;
+    }
     if (kume.isNotEmpty && mesafeM(LatLng(ortaLat, ortaLng), LatLng(p.lat, p.lng)) > yaricapM) bitir();
     kume.add(p);
     // Kümenin ortası (ortalama): saçılan noktalar ortaya göre ölçülür
