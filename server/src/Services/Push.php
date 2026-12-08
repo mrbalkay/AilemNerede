@@ -74,11 +74,18 @@ final class Push
     private static function sendNow(array $userIds, string $title, string $body, array $data, string $channel, bool $dataOnly): void
     {
         $in = implode(',', array_fill(0, count($userIds), '?'));
-        $devices = Db::all(
-            "SELECT id, platform, push_token, channel_schema FROM devices
-              WHERE user_id IN ($in) AND push_token IS NOT NULL AND platform <> 'web'",
-            $userIds
-        );
+        $sql = "SELECT id, platform, push_token, %s FROM devices
+                 WHERE user_id IN ($in) AND push_token IS NOT NULL AND platform <> 'web'";
+        try {
+            $devices = Db::all(sprintf($sql, 'channel_schema'), $userIds);
+        } catch (\PDOException $e) {
+            // Migration eksik (channel_schema yok): herkese eski kanal adları gider, bildirim kaybolmaz
+            if (!Accounts::sutunYok($e)) {
+                throw $e;
+            }
+            Accounts::migrationUyarisi();
+            $devices = Db::all(sprintf($sql, 'NULL AS channel_schema'), $userIds);
+        }
         $kayit = ['users' => $userIds, 'title' => $title, 'body' => $body, 'data' => $data, 'devices' => count($devices)];
         self::$sent[] = $kayit;
         if (Config::get('app.env') === 'test') {

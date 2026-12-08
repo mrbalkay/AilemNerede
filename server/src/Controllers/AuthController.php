@@ -535,7 +535,19 @@ final class AuthController
         if ($deviceId !== null && Auth::sessionId() !== null) {
             Db::run('UPDATE sessions SET device_id = ? WHERE id = ?', [$deviceId, Auth::sessionId()]);
         }
-        return new Response(['ok' => true, 'device_id' => $deviceId]);
+        // Kaydedilen kanal şeması: uygulama eski bildirim kanallarını ancak sunucu bunu onaylayınca siler
+        $sema = null;
+        if ($deviceId !== null) {
+            try {
+                $v = Db::value('SELECT channel_schema FROM devices WHERE id = ?', [$deviceId]);
+                $sema = $v === null || $v === false ? null : (int) $v;
+            } catch (\PDOException $e) {
+                if (!Accounts::sutunYok($e)) {
+                    throw $e;
+                }
+            }
+        }
+        return new Response(['ok' => true, 'device_id' => $deviceId, 'channel_schema' => $sema]);
     }
 
     /** @param array<string,mixed>|null $d */
@@ -564,18 +576,28 @@ final class AuthController
             // Aynı jeton başka bir hesapta kalmışsa (cihazda hesap değişimi) temizle
             Db::run('UPDATE devices SET push_token = NULL WHERE push_token = ? AND NOT (user_id = ? AND install_id = ?)', [$pushToken, $userId, $installId]);
         }
-        Db::run(
-            'INSERT INTO devices (user_id, install_id, platform, push_token, app_version, channel_schema, model)
-             VALUES (?, ?, ?, ?, ?, ?, ?)
+        $ekle = 'INSERT INTO devices (user_id, install_id, platform, push_token, app_version, %s model)
+             VALUES (?, ?, ?, ?, ?, %s ?)
              ON DUPLICATE KEY UPDATE platform = VALUES(platform),
                 push_token = COALESCE(VALUES(push_token), push_token),
-                channel_schema = IF(VALUES(app_version) IS NULL AND VALUES(channel_schema) IS NULL, channel_schema, VALUES(channel_schema)),
+                %s
                 app_version = COALESCE(VALUES(app_version), app_version),
                 model = COALESCE(VALUES(model), model),
-                last_seen_at = UTC_TIMESTAMP()',
+                last_seen_at = UTC_TIMESTAMP()';
+        try {
             // channel_schema: sürüm bildiren kayıt (gerçek uygulama) şemayı yazar; bildirmeyen eski uygulamadır
-            [$userId, $installId, $platform, $pushToken, $appVersion, $kanalSemasi, $model]
-        );
+            Db::run(
+                sprintf($ekle, 'channel_schema,', '?,', 'channel_schema = IF(VALUES(app_version) IS NULL AND VALUES(channel_schema) IS NULL, channel_schema, VALUES(channel_schema)),'),
+                [$userId, $installId, $platform, $pushToken, $appVersion, $kanalSemasi, $model]
+            );
+        } catch (\PDOException $e) {
+            // Migration eksik: giriş ve cihaz kaydı şemasız sürer
+            if (!Accounts::sutunYok($e)) {
+                throw $e;
+            }
+            Accounts::migrationUyarisi();
+            Db::run(sprintf($ekle, '', '', ''), [$userId, $installId, $platform, $pushToken, $appVersion, $model]);
+        }
         return (int) Db::value('SELECT id FROM devices WHERE user_id = ? AND install_id = ?', [$userId, $installId]);
     }
 
