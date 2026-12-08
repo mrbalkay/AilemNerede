@@ -1,6 +1,6 @@
 # Afet modu ve afet hazırlığı: tasarım
 
-Hazırlayan: Mehmet BALKAY · Tarih: 2026-12-08 · Hedef sürüm: 1.3.0
+Hazırlayan: Mehmet BALKAY · Tarih: 2026-12-08 · Hedef sürüm: 1.2.0
 
 ## Neden
 
@@ -35,7 +35,9 @@ Türkiye'de aile konum uygulamalarını WhatsApp konumu ve iPhone'un Bul uygulam
 - "Erken uyarı", "deprem öncesi", "112 yerine geçer", "internetsiz çalışır" gibi herhangi bir ifade (uygulama,
   bildirim, mağaza metni).
 - AFAD adına konuşuyormuş / AFAD onaylıymış izlenimi; AFAD logosu.
-- Afet modunun ücretli pakete bağlanması (herkese ücretsiz).
+- Afet modunun ücretli pakete bağlanması (herkese ücretsiz). Uç noktalar yalnızca `enabled` değerine bakar;
+  `afet_modu` ve `toplanma_alanlari` için `premium_only` yok sayılır ve yönetim panelinden işaretlenemez
+  (`Features::HEP_UCRETSIZ`).
 - Uzaktaki bir deprem için gece bildirim (etki alanı dışındakilere "İyi misin?" gitmez).
 - Yanlışlıkla gönderilen elle başlatma (onay adımı şart).
 - Paylaşımı durdurmuş üyenin konumunun afet ekranında görünmesi.
@@ -51,8 +53,8 @@ Türkiye'de aile konum uygulamalarını WhatsApp konumu ve iPhone'un Bul uygulam
 - KVKK: "Yardım lazım" ve not sağlık verisi sayılabilir → yalnızca gerekli alanlar, 30 gün sonra silinir (temizlik
   cron'u). Bildirim içeriğinde not metni yer almaz (yalnızca "Yardım lazım" + ad). SMS kişileri yalnızca cihazda
   saklanır, sunucuya gitmez. Afet çantası listesi yalnızca cihazda.
-- Eski uygulamalar (1.2.0) yeni bildirim türlerini bilinmeyen tür olarak gösterir; özellik bayrağı `afet_modu`
-  varsayılan **kapalı** gelir, 1.3.0 yayımlanınca yönetim panelinden açılır.
+- Eski uygulamalar (1.1.0) yeni bildirim türlerini bilinmeyen tür olarak gösterir. Kullanıcı kararı (2026-12-08):
+  afet modu 1.2.0 ile çıkar; `afet_modu` bayrağı varsayılan **açık**, `toplanma_alanlari` hukuki kontrole kadar kapalı.
 - Mevcut desenler: PHP 8.3 bağımlılıksız çekirdek (`Router`, `Db`, `Request/Response`, `V` doğrulayıcı,
   `HttpException`, `Dil::t`), `Events::emit` + `Push`, migration dosyaları `server/database/migrations/NNN_ad.php`,
   testler `server/tests/*_test.php`; Flutter tarafında `AppState` (provider), `tx('tr','en')`, `TemelHarita`,
@@ -93,6 +95,8 @@ yağmaz). Güncellemeyle büyüklük eşiği geçerse ve olay 30 dakikadan yeniy
 
 - `earthquakes`: id, source ('afad'), source_event_id (UNIQUE source+id), occurred_at DATETIME (UTC), lat, lng,
   depth_km, magnitude DECIMAL(3,1), mag_type, location VARCHAR(160), province, district, updated_at, created_at.
+  `processed_magnitude DECIMAL(3,1) NULL` (migration `012_afet_isleme.php`): deprem hangi büyüklükle işlendi;
+  kayıttan sonra işleme hata verirse NULL/eski kalır ve sonraki tur yeniden işler.
 - `disaster_checks`: id, circle_id (FK cascade), trigger ENUM('earthquake','manual'), is_test TINYINT default 0, earthquake_id NULL,
   started_by NULL (FK users SET NULL), radius_km NULL, created_at, ended_at NULL, ended_by NULL.
   Etkin: `ended_at IS NULL AND created_at > UTC_TIMESTAMP() - INTERVAL 24 HOUR`.
@@ -108,17 +112,23 @@ yağmaz). Güncellemeyle büyüklük eşiği geçerse ve olay 30 dakikadan yeniy
 
 ### Sunucu akışları
 
-- **`cron/deprem.php`** (her dakika): AFAD'dan `start = son başarılı sorgu − 10 dk`, `minmag=3`, `orderby=timedesc`,
-  `limit=500` çeker; `earthquakes`'e upsert eder; yeni ya da büyüklüğü güncellenen olaylar için
-  `Afet::depremIsle(earthquakeId)` çağırır. Tek dakikada 3 tur (20 sn arayla) sorgular. HTTP hatası/503'te sessizce
-  sonraki tura bırakır, `error_log`'a yazar. Komut satırından `--olay=<eventID>` ile tek olayı yeniden işleyebilir,
+- **`cron/deprem.php`** (her dakika): AFAD'dan `minmag=3`, `orderby=timedesc`, `limit=500` çeker. AFAD `start/end`'i
+  olay saatine göre süzdüğü için `start = max(şimdi − 7 gün, min(son başarılı sorgu − 10 dk, şimdi − 2,5 saat))`
+  (`Afad::sorguBaslangici`): her tur en az düzeltme (2 saat) + tazelik (30 dk) süresi kadar geriye bakar; böylece
+  geç yayımlanan depremler ve sonradan gelen büyüklük düzeltmeleri görülür. `earthquakes`'e upsert eder
+  (değişmeyenler "aynı" sayılıp geçilir); yeni, büyüklüğü güncellenen ya da kaydedilip henüz işlenmemiş
+  (`processed_magnitude`) olaylar için `Afet::depremIsle(earthquakeId)` çağırır. Bir olaydaki hata diğerlerini
+  durdurmaz; hata olan turda son sorgu zamanı ilerletilmez. Tek dakikada 3 tur (20 sn arayla) sorgular. HTTP
+  hatası/503'te sessizce sonraki tura bırakır, `error_log`'a yazar. Komut satırından `--olay=<eventID>` ile tek olayı yeniden işleyebilir,
   `--deneme` ile yazmadan ne yapacağını basar. `afet_modu` bayrağı kapalıysa depremleri kaydeder ama kontrol açmaz.
 - **`Afet::depremIsle`**: yarıçapı bulur; etki alanında en az bir paylaşan üyesi olan her çember için:
   çemberde etkin kontrol yoksa açar; varsa ve yeni deprem etkin kontrolünkinden **büyükse** eskisini kapatıp yenisini
-  açar; değilse dokunmaz (artçılar yeni soru doğurmaz). Kontrolde tüm üyelere `disaster_responses` satırı yazılır;
+  açar; değilse dokunmaz (artçılar yeni soru doğurmaz). Karar ve açma, çember satırı kilitliyken (`FOR UPDATE`)
+  yapılır; aynı anda gelen elle başlatma ikinci bir etkin kontrol açamaz. Kontrolde tüm üyelere `disaster_responses` satırı yazılır;
   etki alanındakiler `asked = 1`. Bildirim: etki alanındaki üyelere **kişi başı bir kez** (birden çok çemberde olsa
   da) `afet_soru` (kanal `acil`, Time Sensitive); diğer üyelere çember başına `afet_durum` (kanal `uyari`).
-- **Elle başlatma** `POST /circles/{id}/disaster`: üye olmak gerekir; çemberde etkin kontrol varsa onu 200 ile döndürür;
+- **Elle başlatma** `POST /circles/{id}/disaster`: üye olmak gerekir; çemberde etkin kontrol varsa onu 200 ile döndürür
+  (etkin kontrol çember satırı kilitliyken okunur: iki üye aynı anda basarsa tek kontrol açılır, tek `afet_basladi` gider);
   yoksa `trigger='manual'`, başlatan dışındaki herkes `asked=1`, başlatan da `asked=1` (kendi durumunu da bildirir).
   Bildirim `afet_basladi` (kanal `acil`) başlatan dışındaki herkese. Oran sınırı kişi başı saatte 3.
 - **Yanıt** `POST /disaster/{did}/respond` `{status: 'safe'|'help', note?: string ≤140, lat?, lng?, accuracy?}`:
@@ -153,6 +163,9 @@ yağmaz). Güncellemeyle büyüklük eşiği geçerse ve olay 30 dakikadan yeniy
 }
 ```
 
+`counts` yalnızca sorulan (`asked`) üyeleri sayar: `asked = safe + help + pending`. Sorulmamış üye de durumunu
+bildirebilir; yanıtı `members` listesinde görünür ama sayaçlara girmez (bant "3/2 yanıt" göstermesin).
+
 - **Buluşma noktaları**: `GET/POST /circles/{id}/meeting-points`, `PATCH/DELETE /meeting-points/{mid}`.
 - **Toplanma alanları**: `GET /assembly-areas?lat=&lng=&limit=3` → 10 km içinde en yakın `limit` (≤10) alan:
   `{id,name,address,district,province,lat,lng,distance_m,source,license,attribution}` + `coverage: bool`
@@ -167,7 +180,8 @@ yağmaz). Güncellemeyle büyüklük eşiği geçerse ve olay 30 dakikadan yeniy
   (yanıt, isteğe bağlı not, yanıt anındaki konum), amaç (afet sonrası aile iletişimi), hukuki sebep (hayati menfaat,
   KVKK 5/2-b ve 6/3; hizmetin ifası), saklama (30 gün), deprem verisinin kaynağı (AFAD), SMS'in kişinin kendi cihazından
   gittiği ve SMS kişilerinin yalnızca cihazda tutulduğu, afet çantası listesinin yalnızca cihazda tutulduğu.
-- **Temizlik**: `cron/temizlik.php` 30 günden eski `disaster_checks` (cascade ile yanıtlar) ve 90 günden eski
+- **Temizlik**: `cron/temizlik.php` 30 günden eski `disaster_checks` (cascade ile yanıtlar), 30 günden eski
+  `afet_*` akış kayıtları (`events`; "🆘 {ad} yardım istiyor" gibi, genel akış süresini beklemez) ve 90 günden eski
   `earthquakes` (kontrol bağlı değilse) siler.
 - **Akış metinleri** (`Events::text`): `afet_soru` "İyi misin?" / "Yakınında {M} büyüklüğünde deprem oldu (AFAD).
   Ailene durumunu bildir."; `afet_durum` "{yer} {M} deprem" / "Ailenden {n} kişi etki alanında. Durumlarını gör.";
