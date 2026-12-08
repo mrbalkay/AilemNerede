@@ -108,6 +108,7 @@ $childEmail = "cocuk+$run@example.com";
 echo "Sağlık\n";
 [$s, $r] = call('GET', '/health');
 check('GET /health 200', $s === 200 && ($r['ok'] ?? false) === true, $r);
+check('GET /health veritabanı ve migration durumu', ($r['db'] ?? null) === 'ok', $r);
 check('Paketlenmemiş sunucunun sürümü "geliştirme"', ($r['version'] ?? '') === 'geliştirme', $r);
 [$s, $r] = call('GET', '/me');
 check('Jetonsuz istek 401', $s === 401, $r);

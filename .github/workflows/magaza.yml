@@ -5,11 +5,10 @@ name: Mağaza (App Store Connect)
 # İncelemeye GÖNDERMEZ; gönderim App Store Connect'te elle yapılır.
 # Kaynak: app/magaza/ (metadata/<dil>/*.txt, screenshots/<dil>/*.png)
 
+# Yalnızca elle başlatılır (Actions > Run workflow). Push'ta çalışmaz: fastlane deliver incelemede
+# bekleyen sürümü de düzenler; bir dal push'u incelemedeki sürümün adını ve metinlerini değiştirebiliyordu.
 on:
   workflow_dispatch:
-  push:
-    branches: [main, 'claude/**']
-    paths: ['app/magaza/**', '.github/workflows/magaza.yml']
 
 concurrency: { group: magaza, cancel-in-progress: false }
 

@@ -30,8 +30,10 @@ env:
   FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
   FIREBASE_IOS_APP_ID: ${{ secrets.FIREBASE_IOS_APP_ID }}
 
+# Push ve PR çalıştırmaları birbirini iptal eder; elle başlatılan mağaza derlemesi (dispatch) ayrı
+# gruptadır, sonradan gelen bir push onu (iOS imzası, TestFlight yüklemesi) yarıda kesmez.
 concurrency:
-  group: uygulama-${{ github.ref }}
+  group: uygulama-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
