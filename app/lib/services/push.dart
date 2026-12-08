@@ -234,7 +234,10 @@ class PushService {
       id: int.tryParse(m.data['event_id']?.toString() ?? '') ?? m.hashCode,
       title: n.title ?? 'Ailem Nerede?',
       body: n.body ?? '',
-      channel: m.data['channel']?.toString() ?? 'alerts',
+      // Sunucu kanalı gönderir; yoksa olay türünden bulunur (sesler kanala bağlı)
+      channel: m.data['channel'] != null
+          ? LocalNotifications.gecerliKanal(m.data['channel'].toString())
+          : LocalNotifications.kanal(m.data['type']?.toString() ?? ''),
     );
   }
 }

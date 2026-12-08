@@ -92,39 +92,39 @@ final class Events
         $circle = (string) ($d['circle_name'] ?? $t('Çember', 'Circle'));
         $battery = (int) ($d['battery'] ?? 0);
         return match ($type) {
-            'arrive' => ["📍 $place", $t("$who vardı.", "$who arrived."), 'alerts'],
-            'leave' => ["📍 $place", $t("$who ayrıldı.", "$who left."), 'alerts'],
+            'arrive' => ["📍 $place", $t("$who vardı.", "$who arrived."), 'varis'],
+            'leave' => ["📍 $place", $t("$who ayrıldı.", "$who left."), 'ayrilis'],
             'sos' => [
                 $t("🚨 $who yardım istiyor!", "🚨 $who needs help!"),
                 $t('SOS gönderdi. Konumunu görmek için dokunun.', 'Sent an SOS. Tap to see their location.'),
-                'sos',
+                'acil',
             ],
             'sos_resolved' => [
                 $t('✅ SOS kapatıldı', '✅ SOS resolved'),
                 $t("$who için SOS uyarısı kapatıldı.", "The SOS alert for $who has been resolved."),
-                'sos',
+                'uyari',
             ],
             'sos_cancelled' => [
                 $t('SOS iptal edildi', 'SOS cancelled'),
                 $t("$who SOS uyarısını iptal etti.", "$who cancelled the SOS alert."),
-                'sos',
+                'uyari',
             ],
             'battery_low' => [
                 "🔋 $who",
                 $t("Pil seviyesi %$battery. Telefon yakında kapanabilir.", "Battery at $battery%. The phone may turn off soon."),
-                'alerts',
+                'uyari',
             ],
-            'member_joined' => [$circle, $t("$who çembere katıldı.", "$who joined the circle."), 'alerts'],
-            'member_left' => [$circle, $t("$who çemberden ayrıldı.", "$who left the circle."), 'alerts'],
-            'sharing_paused' => ["$who", $t('Konum paylaşımını durdurdu.', 'Paused location sharing.'), 'alerts'],
-            'sharing_resumed' => ["$who", $t('Konum paylaşımını yeniden açtı.', 'Turned location sharing back on.'), 'alerts'],
+            'member_joined' => [$circle, $t("$who çembere katıldı.", "$who joined the circle."), 'uyari'],
+            'member_left' => [$circle, $t("$who çemberden ayrıldı.", "$who left the circle."), 'uyari'],
+            'sharing_paused' => ["$who", $t('Konum paylaşımını durdurdu.', 'Paused location sharing.'), 'uyari'],
+            'sharing_resumed' => ["$who", $t('Konum paylaşımını yeniden açtı.', 'Turned location sharing back on.'), 'uyari'],
             'crash_detected' => [
                 $t("🚑 $who kaza geçirmiş olabilir", "🚑 $who may have been in a crash"),
                 $t('Hemen kontrol edin.', 'Check on them right away.'),
-                'sos',
+                'acil',
             ],
-            'trip_completed' => ["🚗 $who", self::tripText($d, $lang), 'alerts'],
-            default => [null, '', 'alerts'],
+            'trip_completed' => ["🚗 $who", self::tripText($d, $lang), 'surus'],
+            default => [null, '', 'uyari'],
         };
     }
 

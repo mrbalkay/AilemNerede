@@ -16,21 +16,51 @@ class LocalNotifications {
   /// Kanalların oluşturulduğu dil; dil değişince adlar yenilenir
   static String? _kanalDili;
 
-  static AndroidNotificationChannel get alerts => AndroidNotificationChannel(
-    'alerts',
-    tx('Yer ve pil bildirimleri', 'Place and battery alerts'),
-    description: tx(
-      'Okula vardı, evden çıktı, düşük pil gibi çember bildirimleri.',
-      'Circle alerts such as arrived at school, left home or low battery.',
-    ),
+  // Bildirim kanalları ve özgün sesler (araclar/bildirim-sesleri.py üretir; Android res/raw/*.ogg,
+  // iOS Runner/Sesler/*.caf). Sunucu aynı kanal adlarını gönderir: server/src/Services/Push.php SESLER.
+  // Android kanal sesini kanal oluşturulduktan sonra değiştirmez: bir ses değişirse kanal kimliği de
+  // değişmeli (ör. varis → varis_2) ve eskisi [_eskiKanallar]'a eklenmeli.
+
+  static AndroidNotificationChannel get varis => AndroidNotificationChannel(
+    'varis',
+    tx('Varış bildirimleri', 'Arrival alerts'),
+    description: tx('Çemberinden biri bir yere vardığında (okula vardı, eve geldi).', 'When someone in your circle arrives at a place (school, home).'),
     importance: Importance.high,
+    sound: const RawResourceAndroidNotificationSound('bildirim_varis'),
   );
 
-  static AndroidNotificationChannel get sos => AndroidNotificationChannel(
-    'sos',
-    tx('SOS uyarıları', 'SOS alerts'),
-    description: tx('Çemberinden biri yardım istediğinde.', 'When someone in your circle asks for help.'),
+  static AndroidNotificationChannel get ayrilis => AndroidNotificationChannel(
+    'ayrilis',
+    tx('Ayrılış bildirimleri', 'Departure alerts'),
+    description: tx('Çemberinden biri bir yerden ayrıldığında (evden çıktı, okuldan ayrıldı).', 'When someone in your circle leaves a place (left home, left school).'),
+    importance: Importance.high,
+    sound: const RawResourceAndroidNotificationSound('bildirim_ayrilis'),
+  );
+
+  static AndroidNotificationChannel get surus => AndroidNotificationChannel(
+    'surus',
+    tx('Yolculuk tamamlandı', 'Trip completed'),
+    description: tx('Çemberinden birinin araç yolculuğu bittiğinde.', 'When someone in your circle finishes a drive.'),
+    importance: Importance.high,
+    sound: const RawResourceAndroidNotificationSound('bildirim_surus'),
+  );
+
+  static AndroidNotificationChannel get uyari => AndroidNotificationChannel(
+    'uyari',
+    tx('Çember bildirimleri', 'Circle alerts'),
+    description: tx('Düşük pil, çembere katılma, paylaşımı durdurma gibi bildirimler.', 'Alerts such as low battery, someone joining the circle or pausing sharing.'),
+    importance: Importance.high,
+    sound: const RawResourceAndroidNotificationSound('bildirim_genel'),
+  );
+
+  static AndroidNotificationChannel get acil => AndroidNotificationChannel(
+    'acil',
+    tx('SOS ve kaza uyarıları', 'SOS and crash alerts'),
+    description: tx('Çemberinden biri yardım istediğinde ya da kaza geçirmiş olabileceğinde.', 'When someone in your circle asks for help or may have been in a crash.'),
     importance: Importance.max,
+    sound: const RawResourceAndroidNotificationSound('bildirim_acil'),
+    // Bildirim sesi kısık olsa da duyulsun: alarm ses düzeyinde çalar
+    audioAttributesUsage: AudioAttributesUsage.alarm,
   );
 
   static AndroidNotificationChannel get chat => AndroidNotificationChannel(
@@ -39,6 +69,37 @@ class LocalNotifications {
     description: tx('Çember sohbet mesajları.', 'Circle chat messages.'),
     importance: Importance.defaultImportance,
   );
+
+  /// Önceki sürümlerin kanalları (sesleri değişmez): yenileri kurulunca silinir
+  static const _eskiKanallar = ['alerts', 'sos'];
+
+  static List<AndroidNotificationChannel> get _kanallar => [varis, ayrilis, surus, uyari, acil, chat];
+
+  /// Kanalın iOS ses dosyası (uygulama paketinde); sohbet için null (varsayılan ses)
+  static String? iosSesi(String kanal) => switch (kanal) {
+    'varis' => 'bildirim_varis.caf',
+    'ayrilis' => 'bildirim_ayrilis.caf',
+    'surus' => 'bildirim_surus.caf',
+    'uyari' => 'bildirim_genel.caf',
+    'acil' => 'bildirim_acil.caf',
+    _ => null,
+  };
+
+  /// Olay türünün bildirim kanalı (sunucudaki Events::text ile aynı)
+  static String kanal(String olayTuru) => switch (olayTuru) {
+    'arrive' => 'varis',
+    'leave' => 'ayrilis',
+    'trip_completed' => 'surus',
+    'sos' || 'crash_detected' => 'acil',
+    _ => 'uyari',
+  };
+
+  /// Gelen kanal adını bilinen bir kanala çevirir (eski sunucunun 'alerts'/'sos' adları dahil)
+  static String gecerliKanal(String? ad) => switch (ad) {
+    'varis' || 'ayrilis' || 'surus' || 'uyari' || 'acil' || 'chat' => ad!,
+    'sos' => 'acil',
+    _ => 'uyari',
+  };
 
   static Future<void> init() async {
     if (kIsWeb) return;
@@ -64,10 +125,22 @@ class LocalNotifications {
   static Future<void> _kanallariKur() async {
     if (_kanalDili == Dil.kod) return;
     final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-    for (final c in [alerts, sos, chat]) {
-      await android?.createNotificationChannel(c);
+    if (android != null) {
+      for (final c in _kanallar) {
+        await android.createNotificationChannel(c);
+      }
+      for (final id in _eskiKanallar) {
+        await android.deleteNotificationChannel(channelId: id);
+      }
     }
     _kanalDili = Dil.kod;
+  }
+
+  /// Testler arasında durumu sıfırlar
+  @visibleForTesting
+  static void testIcinSifirla() {
+    _ready = false;
+    _kanalDili = null;
   }
 
   static const _kIzinSoruldu = 'an_notif_perm_asked';
@@ -95,10 +168,13 @@ class LocalNotifications {
     }
   }
 
-  static Future<void> show({required int id, required String title, required String body, String channel = 'alerts'}) async {
+  /// [channel]: varis, ayrilis, surus, uyari, acil ya da chat (bkz. [kanal], [gecerliKanal])
+  static Future<void> show({required int id, required String title, required String body, String channel = 'uyari'}) async {
     if (kIsWeb) return;
     await init();
-    final ch = channel == 'sos' ? sos : (channel == 'chat' ? chat : alerts);
+    final ad = gecerliKanal(channel);
+    final ch = _kanallar.firstWhere((c) => c.id == ad);
+    final acilMi = ad == 'acil';
     await _plugin.show(
       id: id & 0x7fffffff,
       title: title,
@@ -109,12 +185,15 @@ class LocalNotifications {
           ch.name,
           channelDescription: ch.description,
           importance: ch.importance,
-          priority: channel == 'sos' ? Priority.max : Priority.high,
-          category: channel == 'sos' ? AndroidNotificationCategory.alarm : null,
+          priority: acilMi ? Priority.max : Priority.high,
+          category: acilMi ? AndroidNotificationCategory.alarm : null,
+          sound: ch.sound,
+          audioAttributesUsage: ch.audioAttributesUsage,
           color: const Color(0xFF17A398),
         ),
         iOS: DarwinNotificationDetails(
-          interruptionLevel: channel == 'sos' ? InterruptionLevel.timeSensitive : InterruptionLevel.active,
+          sound: iosSesi(ad),
+          interruptionLevel: acilMi ? InterruptionLevel.timeSensitive : InterruptionLevel.active,
         ),
       ),
     );
