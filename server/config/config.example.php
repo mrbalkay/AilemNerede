@@ -7,6 +7,9 @@ return [
     'app' => [
         'name' => 'Ailem Nerede?',
         'base_url' => 'https://ailemnerede.com.tr',
+        // Sitenin eski adresleri: tanıtım/yasal/davet sayfaları base_url'e 301 ile yönlendirilir
+        // (API, /app, /yonetim ve .well-known her adreste çalışır). "www." adresi her zaman yönlendirilir.
+        'redirect_hosts' => ['ailemnerede.balkay.net'],
         'env' => 'production',        // production | development | test
         'timezone' => 'Europe/Istanbul', // Günlük geçmişin "gün" sınırları için
         'debug' => false,

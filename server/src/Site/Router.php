@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace AilemNerede\Site;
 
 use AilemNerede\Core\App;
+use AilemNerede\Core\Config;
 use AilemNerede\Services\Visits;
 
 /** Site yönlendiricisi: API, tanıtım ve yasal sayfalar, davet, uygulama bağlantıları, web uygulaması. */
@@ -18,6 +19,38 @@ final class Router
         '/hesap-silme' => ['hesap-silme', '/en/delete-account', 'en/delete-account'],
         '/destek' => ['destek', '/en/support', 'en/support'],
     ];
+
+    /** Sitenin eski adresleri: tanıtım ve yasal sayfaları asıl adrese (app.base_url) yönlendirilir */
+    public const ESKI_ALANLAR = ['ailemnerede.balkay.net'];
+
+    /**
+     * Site sayfası eski bir adresten ya da "www." ile istendiyse asıl adresteki karşılığı; gerekmiyorsa null.
+     * Yalnızca GET/HEAD ve tanıtım, yasal, davet sayfaları: API, web uygulaması (/app), yönetim paneli ve
+     * .well-known dosyaları her adreste çalışmaya devam eder (eski uygulama sürümleri eski adresi kullanır).
+     * @param array<int,string> $eskiler
+     */
+    public static function asilAdres(string $method, string $host, string $clean, string $uri, string $base, array $eskiler): ?string
+    {
+        if ($method !== 'GET' && $method !== 'HEAD') {
+            return null;
+        }
+        $asilHost = strtolower((string) parse_url($base, PHP_URL_HOST));
+        $host = strtolower(explode(':', trim($host))[0]);
+        if ($asilHost === '' || $host === '' || $host === $asilHost) {
+            return null;
+        }
+        $eskiler = array_map(static fn ($h): string => strtolower(trim((string) $h)), $eskiler);
+        if ($host !== 'www.' . $asilHost && !in_array($host, $eskiler, true)) {
+            return null;
+        }
+        $sayfa = isset(self::PAGES[$clean]) || in_array($clean, array_column(self::PAGES, 1), true)
+            || preg_match('#^/davet/[A-Za-z0-9]{4,10}$#', $clean) === 1;
+        if (!$sayfa) {
+            return null;
+        }
+        $sorgu = parse_url($uri, PHP_URL_QUERY);
+        return rtrim($base, '/') . $clean . (is_string($sorgu) && $sorgu !== '' ? '?' . $sorgu : '');
+    }
 
     public static function dispatch(string $method, string $uri): void
     {
@@ -40,6 +73,18 @@ final class Router
             return;
         }
         $clean = $path === '/index.php' ? '/' : (rtrim($path, '/') ?: '/');
+        $asil = self::asilAdres(
+            $method,
+            (string) ($_SERVER['HTTP_HOST'] ?? ''),
+            $clean,
+            $uri,
+            (string) Config::get('app.base_url', ''),
+            (array) Config::get('app.redirect_hosts', self::ESKI_ALANLAR)
+        );
+        if ($asil !== null) {
+            header('Location: ' . $asil, true, 301);
+            return;
+        }
         if (isset(self::PAGES[$clean])) {
             [$page, $enPath] = self::PAGES[$clean];
             // Uygulamadan veya mağazadan gelen, tarayıcı dili Türkçe olmayan ziyaretçi İngilizce
