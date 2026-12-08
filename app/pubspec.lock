@@ -413,6 +413,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.2.8"
+  hareket_algilama:
+    dependency: "direct main"
+    description:
+      path: "packages/hareket_algilama"
+      relative: true
+    source: path
+    version: "0.1.0"
   hooks:
     dependency: transitive
     description:

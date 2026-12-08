@@ -54,6 +54,8 @@ dependencies:
     sdk: flutter
   maplibre_gl: ^0.28.1
   pointer_interceptor: ^0.10.1
+  hareket_algilama:
+    path: packages/hareket_algilama
 
 dev_dependencies:
   flutter_test:

@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Hareket geçişleri (Google Play hizmetleri gönderir); dışarıya kapalı -->
+        <receiver
+            android:name="net.balkay.hareket_algilama.GecisAlici"
+            android:exported="false" />
+    </application>
+</manifest>
