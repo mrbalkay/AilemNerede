@@ -17,10 +17,17 @@ class AppConfig {
     defaultValue: 'https://tiles.openfreemap.org/styles/liberty',
   );
 
+  /// Harita verisi kaynakları: haritada ⓘ düğmesinin içinde gösterilir
   static const mapAttribution = String.fromEnvironment(
     'MAP_ATTRIBUTION',
-    defaultValue: 'OpenFreeMap · OpenMapTiles · OpenStreetMap katkıcıları',
+    defaultValue: 'OpenStreetMap katkıcıları · OpenMapTiles · OpenFreeMap',
   );
+
+  /// Uydu görünümü için Esri (ArcGIS Location Platform) anahtarı. Boşsa uydu düğmesi gizlenir.
+  /// Mobil ve web için ayrı, kısıtlı anahtarlar kullanılır (web anahtarı site adresine kısıtlı).
+  static const esriApiKey = String.fromEnvironment('ESRI_API_KEY');
+
+  static const esriAttribution = 'Esri, Maxar, Earthstar Geographics';
 
   static const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.0');
 

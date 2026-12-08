@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
+import 'harita_turu.dart';
 
 /// Harita stilini indirip uygulamaya uyarlar: etiketler Türkçe ad (yoksa yerel ad), binalar uygulamanın tonu.
 /// İndirilemezse stil adresi olduğu gibi kullanılır (harita yine açılır, etiketler sağlayıcının dilinde kalır).
@@ -28,7 +29,7 @@ abstract final class HaritaStili {
     try {
       final r = await c.get(Uri.parse(AppConfig.mapStyleUrl)).timeout(const Duration(seconds: 10));
       if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
-      return jsonEncode(stiliUyarla(jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>));
+      return jsonEncode(stiliUyarla(jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>, esriAnahtar: AppConfig.esriApiKey));
     } catch (e) {
       debugPrint('Harita stili uyarlanamadı, olduğu gibi kullanılıyor: $e');
       _bekleyen = null; // sonraki harita yeniden dener
@@ -43,9 +44,10 @@ const _turkceAd = ['coalesce', ['get', 'name:tr'], ['get', 'name']];
 
 bool _adGosterir(Object? ifade) => ifade != null && jsonEncode(ifade).contains('"name');
 
-/// Stil JSON'unu uyarlar (yerinde değiştirir ve döndürür)
+/// Stil JSON'unu uyarlar (yerinde değiştirir ve döndürür). Esri anahtarı varsa uydu katmanı
+/// arka planın hemen üstüne gizli olarak eklenir; görünüm türü değişince yalnızca görünürlük değişir.
 @visibleForTesting
-Map<String, dynamic> stiliUyarla(Map<String, dynamic> stil) {
+Map<String, dynamic> stiliUyarla(Map<String, dynamic> stil, {String esriAnahtar = ''}) {
   for (final katman in (stil['layers'] as List? ?? const []).whereType<Map<String, dynamic>>()) {
     final layout = katman['layout'];
     if (katman['type'] == 'symbol' && layout is Map<String, dynamic> && _adGosterir(layout['text-field'])) {
@@ -56,6 +58,23 @@ Map<String, dynamic> stiliUyarla(Map<String, dynamic> stil) {
       paint['fill-extrusion-color'] = '#E4EAE8';
       paint['fill-extrusion-opacity'] = 0.92;
     }
+  }
+  if (esriAnahtar.isNotEmpty) {
+    final kaynaklar = stil['sources'] = <String, dynamic>{...?(stil['sources'] as Map?)?.cast<String, dynamic>()};
+    kaynaklar[uyduKatmani] = <String, dynamic>{
+      'type': 'raster',
+      'tiles': [uyduKareAdresi(esriAnahtar)],
+      'tileSize': 256,
+      'maxzoom': 19,
+    };
+    final katmanlar = stil['layers'] = <dynamic>[...?(stil['layers'] as List?)];
+    final arka = katmanlar.indexWhere((k) => k is Map && k['type'] == 'background');
+    katmanlar.insert(arka + 1, <String, dynamic>{
+      'id': uyduKatmani,
+      'type': 'raster',
+      'source': uyduKatmani,
+      'layout': {'visibility': 'none'},
+    });
   }
   return stil;
 }

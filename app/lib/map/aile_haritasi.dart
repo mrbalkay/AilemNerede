@@ -12,6 +12,7 @@ import '../config.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'harita_stili.dart';
+import 'harita_turu.dart';
 import 'harita_verisi.dart';
 import 'resim_kaydi.dart';
 
@@ -63,13 +64,62 @@ Size? _haritaBoyutu(MapLibreMapController c) {
   return h != null && h.mounted ? h.context.size : null;
 }
 
+/// Haritanın stili uydu katmanını içeriyor mu (harita türü düğmesi buna göre gösterilir)
+bool uyduKullanilabilir(MapLibreMapController c) {
+  final h = _haritalar[c];
+  return h != null && h.mounted && h._stilMetni != null && uyduVar(h._stilMetni!);
+}
+
 class _TemelHaritaState extends State<TemelHarita> {
   // Stil bir kez alınır: yeniden çizimde stil değişirse harita baştan yüklenir, katmanlar ve resimler düşer
   late final Future<String> _stil = haritaStiliYukleyici();
+  String? _stilMetni;
+  MapLibreMapController? _c;
+  bool _stilYuklu = false;
+
+  @override
+  void initState() {
+    super.initState();
+    HaritaTuruSecimi.secili.addListener(_turDegisti);
+  }
+
+  @override
+  void dispose() {
+    HaritaTuruSecimi.secili.removeListener(_turDegisti);
+    super.dispose();
+  }
+
+  /// Stil uydu katmanını içermiyorsa (anahtar yok, stil indirilemedi) her zaman normal harita
+  HaritaTuru get _tur => _stilMetni != null && uyduVar(_stilMetni!) ? HaritaTuruSecimi.secili.value : HaritaTuru.harita;
+
+  void _turDegisti() {
+    if (!mounted) return;
+    setState(() {});
+    _turUygula();
+  }
+
+  Future<void> _turUygula() async {
+    final c = _c, stil = _stilMetni;
+    if (c == null || stil == null || !_stilYuklu) return;
+    try {
+      for (final e in turGorunurlukleri(stil, _tur).entries) {
+        await c.setLayerVisibility(e.key, e.value);
+      }
+    } catch (e) {
+      debugPrint('Harita türü uygulanamadı: $e');
+    }
+  }
 
   void _olustu(MapLibreMapController c) {
     _haritalar[c] = this;
+    _c = c;
     widget.onMapCreated(c);
+  }
+
+  void _stilYuklendi() {
+    _stilYuklu = true;
+    widget.onStyleLoaded();
+    if (_tur != HaritaTuru.harita) _turUygula();
   }
 
   @override
@@ -81,10 +131,10 @@ class _TemelHaritaState extends State<TemelHarita> {
           const ColoredBox(color: Renk.kagit, child: SizedBox.expand())
         else
           MapLibreMap(
-            styleString: stil.data!,
+            styleString: _stilMetni = stil.data!,
             initialCameraPosition: widget.baslangic,
             onMapCreated: _olustu,
-            onStyleLoadedCallback: widget.onStyleLoaded,
+            onStyleLoadedCallback: _stilYuklendi,
             trackCameraPosition: true,
             onCameraMove: widget.onCameraMove,
             onCameraIdle: widget.onCameraIdle,
@@ -97,7 +147,7 @@ class _TemelHaritaState extends State<TemelHarita> {
             rotateGesturesEnabled: widget.egilebilir,
             gestureRecognizers: widget.kaydirmaIcinde ? {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)} : null,
           ),
-        Positioned(left: 0, bottom: widget.atifAltBosluk, child: const HaritaUstu(child: HaritaAtfi())),
+        Positioned(left: 0, bottom: widget.atifAltBosluk, child: HaritaUstu(child: HaritaAtfi(tur: _tur))),
       ]),
     );
   }
@@ -115,19 +165,61 @@ class HaritaUstu extends StatelessWidget {
   Widget build(BuildContext context) => kIsWeb ? PointerInterceptor(child: child) : child;
 }
 
-/// Harita verisi atfı (OpenStreetMap lisansı gereği her haritada görünür)
+/// Harita verisi atfı: küçük ⓘ düğmesi (OpenStreetMap mobil atıf kuralına uygun katlanır biçim).
+/// Uydu ve hibritte Esri koşulları gereği "Powered by Esri" sürekli görünür.
 class HaritaAtfi extends StatelessWidget {
-  const HaritaAtfi({super.key});
+  const HaritaAtfi({super.key, required this.tur});
+
+  final HaritaTuru tur;
+
+  void _kaynaklar(BuildContext context) => showModalBottomSheet<void>(
+        context: context,
+        builder: (context) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Harita kaynakları', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Renk.deniz)),
+              const SizedBox(height: 12),
+              const Text('© ${AppConfig.mapAttribution}'),
+              if (tur != HaritaTuru.harita) ...[
+                const SizedBox(height: 6),
+                const Text('Uydu görüntüsü: © ${AppConfig.esriAttribution}'),
+              ],
+              const SizedBox(height: 8),
+              TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: () => launchUrl(Uri.parse('https://www.openstreetmap.org/copyright'), mode: LaunchMode.externalApplication),
+                child: const Text('OpenStreetMap telif bilgisi'),
+              ),
+            ]),
+          ),
+        ),
+      );
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: () => launchUrl(Uri.parse('https://www.openstreetmap.org/copyright')),
-        child: Container(
-          margin: const EdgeInsets.all(4),
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(4)),
-          child: const Text('© ${AppConfig.mapAttribution}', style: TextStyle(fontSize: 10.5, color: Renk.gri)),
-        ),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.all(4),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Tooltip(
+            message: 'Harita kaynakları',
+            child: Material(
+              color: Colors.white.withValues(alpha: 0.85),
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => _kaynaklar(context),
+                child: const SizedBox(width: 28, height: 28, child: Icon(Icons.info_outline_rounded, size: 18, color: Renk.gri)),
+              ),
+            ),
+          ),
+          if (tur != HaritaTuru.harita)
+            Container(
+              margin: const EdgeInsets.only(left: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(4)),
+              child: const Text('Powered by Esri', style: TextStyle(fontSize: 10.5, color: Renk.murekkep)),
+            ),
+        ]),
       );
 }
 

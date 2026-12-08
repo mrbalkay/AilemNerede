@@ -73,6 +73,8 @@ jobs:
       SITE_BASE: ${{ vars.SITE_BASE }}
       MAP_STYLE_URL: ${{ vars.MAP_STYLE_URL }}
       MAP_ATTRIBUTION: ${{ vars.MAP_ATTRIBUTION }}
+      # Web anahtarı tarayıcıda görünür: Esri panelinde site adresine kısıtlıdır
+      ESRI_API_KEY: ${{ secrets.ESRI_API_KEY_WEB }}
       FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
       FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
       FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}

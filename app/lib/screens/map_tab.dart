@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../api/models.dart';
 import '../map/aile_haritasi.dart';
+import '../map/harita_turu.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -116,6 +117,40 @@ class _MapTabState extends State<MapTab> {
 
   void _kuzey() => _c?.animateCamera(CameraUpdate.bearingTo(0));
 
+  Future<void> _turSec() async {
+    final secilen = await showModalBottomSheet<HaritaTuru>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 18, 20, 6),
+            child: Align(alignment: Alignment.centerLeft, child: Text('Harita türü', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Renk.deniz))),
+          ),
+          for (final (tur, ad, simge) in const [
+            (HaritaTuru.harita, 'Harita', Icons.map_rounded),
+            (HaritaTuru.uydu, 'Uydu', Icons.satellite_alt_rounded),
+            (HaritaTuru.hibrit, 'Hibrit', Icons.layers_rounded),
+          ])
+            ListTile(
+              leading: Icon(simge),
+              title: Text(ad),
+              trailing: HaritaTuruSecimi.secili.value == tur ? const Icon(Icons.check_rounded, color: Renk.turkuaz) : null,
+              onTap: () => Navigator.of(context).pop(tur),
+            ),
+        ]),
+      ),
+    );
+    if (secilen == null || !mounted) return;
+    final oldu = await HaritaTuruSecimi.sec(secilen);
+    if (!mounted) return;
+    if (!oldu) {
+      showInfo(context, 'Uydu görüntüsü şu an kullanılamıyor');
+      return;
+    }
+    // Uyduda 3B binalar yok: düz görünüme geçilir
+    if (secilen != HaritaTuru.harita && _ucb) _ucbDegistir();
+  }
+
   void _kameraDurdu() {
     final p = _c?.cameraPosition;
     if (p == null || !mounted) return;
@@ -139,6 +174,10 @@ class _MapTabState extends State<MapTab> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _fitAll(d));
     }
     _senkronla(app);
+    // Uydu bayrağı kapatıldıysa (ör. ücretli pakete taşındı) harita normal görünüme döner
+    if (!app.feature('satellite_map') && HaritaTuruSecimi.secili.value != HaritaTuru.harita) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => HaritaTuruSecimi.secili.value = HaritaTuru.harita);
+    }
 
     final sosMembers = d?.members.where((m) => m.sosId != null && !m.isMe).toList() ?? [];
     final mySos = d?.me?.sosId;
@@ -183,8 +222,19 @@ class _MapTabState extends State<MapTab> {
         bottom: 250,
         child: HaritaUstu(
           child: Column(children: [
-            _RoundButton(icon: Icons.view_in_ar_rounded, tooltip: _ucb ? 'Düz görünüm' : '3B görünüm', secili: _ucb, onTap: _hazir ? _ucbDegistir : null),
-            const SizedBox(height: 10),
+            if (_hazir && app.feature('satellite_map') && HaritaTuruSecimi.uyduAyarli && _c != null && uyduKullanilabilir(_c!)) ...[
+              _RoundButton(icon: Icons.layers_rounded, tooltip: 'Harita türü', onTap: _turSec),
+              const SizedBox(height: 10),
+            ],
+            ValueListenableBuilder(
+              valueListenable: HaritaTuruSecimi.secili,
+              builder: (context, tur, _) => tur != HaritaTuru.harita && _c != null && uyduKullanilabilir(_c!)
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _RoundButton(icon: Icons.view_in_ar_rounded, tooltip: _ucb ? 'Düz görünüm' : '3B görünüm', secili: _ucb, onTap: _hazir ? _ucbDegistir : null),
+                    ),
+            ),
             if (_yon.abs() > 0.5) ...[
               _RoundButton(
                 icon: Icons.navigation_rounded,
