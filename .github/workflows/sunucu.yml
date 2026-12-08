@@ -55,15 +55,19 @@ jobs:
         run: php tests/site_test.php
       - name: Bildirim kanalları ve sesleri (birim)
         run: php tests/bildirim_test.php
+      - name: Afet modu (birim)
+        run: php tests/afet_test.php
       - name: Veritabanı şeması
         run: php database/migrate.php
       - name: Uçtan uca API testi
         run: |
-          php -S 127.0.0.1:8080 -t public tests/dev-router.php > /tmp/php-server.log 2>&1 &
+          # Birden çok işçi: aynı anda gelen istekler (afet modunu iki üyenin aynı anda başlatması) gerçekten paralel işlenir
+          PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8080 -t public tests/dev-router.php > /tmp/php-server.log 2>&1 &
           for i in $(seq 1 20); do curl -sf http://127.0.0.1:8080/api/v1/health > /dev/null && break; sleep 0.5; done
           php tests/api_test.php http://127.0.0.1:8080
           php tests/hesap_test.php http://127.0.0.1:8080
           php tests/paket_test.php http://127.0.0.1:8080
+          php tests/afet_api_test.php http://127.0.0.1:8080
       - name: Saklama süresi temizliği
         run: php cron/temizlik.php
       - name: Kurulum sihirbazı ve yönetim paneli testi

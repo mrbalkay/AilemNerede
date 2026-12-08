@@ -6,6 +6,7 @@ namespace AilemNerede\Admin\Pages;
 use AilemNerede\Admin\AdminAuth;
 use AilemNerede\Admin\View;
 use AilemNerede\Core\Db;
+use AilemNerede\Services\Features;
 
 final class Ozellikler
 {
@@ -22,9 +23,13 @@ final class Ozellikler
             foreach ($flags as $f) {
                 $k = View::e($f['flag_key']);
                 $form = 'f-' . $k;
+                // Afet modu ve toplanma alanları herkese ücretsiz: "yalnızca Pro" kutusu yok
+                $pro = in_array($f['flag_key'], Features::HEP_UCRETSIZ, true)
+                    ? '<input type="hidden" name="premium_only" value="0" form="' . $form . '"><span class="ipucu">Herkese ücretsiz</span>'
+                    : '<input type="hidden" name="premium_only" value="0" form="' . $form . '"><input type="checkbox" name="premium_only" value="1" form="' . $form . '" aria-label="' . $k . ' yalnızca Pro"' . ($f['premium_only'] ? ' checked' : '') . '>';
                 echo '<tr><td><b>' . $k . '</b><br><span class="ipucu">' . View::e($f['description']) . '</span></td>'
                     . '<td><input type="hidden" name="enabled" value="0" form="' . $form . '"><input type="checkbox" name="enabled" value="1" form="' . $form . '" aria-label="' . $k . ' açık"' . ($f['enabled'] ? ' checked' : '') . '></td>'
-                    . '<td><input type="hidden" name="premium_only" value="0" form="' . $form . '"><input type="checkbox" name="premium_only" value="1" form="' . $form . '" aria-label="' . $k . ' yalnızca Pro"' . ($f['premium_only'] ? ' checked' : '') . '></td>'
+                    . '<td>' . $pro . '</td>'
                     . '<td>' . View::dt($f['updated_at']) . '</td>'
                     . '<td><form id="' . $form . '" method="post" action="/yonetim/ozellikler">' . View::csrfField() . '<input type="hidden" name="flag" value="' . $k . '"><button class="dugme kucuk" type="submit">Kaydet</button></form></td></tr>';
             }
@@ -41,7 +46,8 @@ final class Ozellikler
         }
         // Aynı adlı gizli alan + onay kutusu: işaretliyse son değer "1"
         $enabled = self::lastValue('enabled');
-        $premium = self::lastValue('premium_only');
+        // Afet modu ve toplanma alanları ücretli pakete bağlanamaz
+        $premium = in_array($flag, Features::HEP_UCRETSIZ, true) ? 0 : self::lastValue('premium_only');
         Db::run('UPDATE feature_flags SET enabled = ?, premium_only = ? WHERE flag_key = ?', [$enabled, $premium, $flag]);
         AdminAuth::audit('feature.update', $flag, ['enabled' => (bool) $enabled, 'premium_only' => (bool) $premium]);
         View::redirect('/yonetim/ozellikler?m=kaydedildi');

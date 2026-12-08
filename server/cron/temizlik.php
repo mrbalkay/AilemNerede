@@ -14,6 +14,7 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 
 use AilemNerede\Core\Config;
 use AilemNerede\Core\Db;
+use AilemNerede\Services\Events;
 use AilemNerede\Services\Plans;
 use AilemNerede\Services\Visits;
 
@@ -22,6 +23,9 @@ $historyDays = Plans::freeHistoryDays();
 $proDays = max(Plans::PRO_HISTORY_DAYS, $historyDays);
 $proUsers = 'SELECT m.user_id FROM circle_members m WHERE m.circle_id IN (' . Plans::proCircleSql() . ')';
 $eventsDays = (int) Config::get('retention.events_days', 90);
+// Afet modu akış kayıtları ("🆘 {ad} yardım istiyor" gibi): sağlık verisi sayılabilir, 30 gün
+$afetTurleri = array_values(array_filter(Events::TYPES, static fn (string $t): bool => str_starts_with($t, 'afet_')));
+$afetYer = implode(', ', array_fill(0, count($afetTurleri), '?'));
 
 $steps = [
     'konum geçmişi (en uzun süre)' => ['DELETE FROM locations WHERE recorded_at < UTC_TIMESTAMP() - INTERVAL ? DAY LIMIT 50000', [$proDays]],
@@ -33,6 +37,11 @@ $steps = [
     'çember akışı' => ['DELETE FROM events WHERE created_at < UTC_TIMESTAMP() - INTERVAL ? DAY LIMIT 50000', [$eventsDays]],
     'kapanmış SOS' => ["DELETE FROM sos_alerts WHERE status <> 'active' AND created_at < UTC_TIMESTAMP() - INTERVAL ? DAY", [$eventsDays]],
     'eski aktif SOS (48 saat)' => ["UPDATE sos_alerts SET status = 'resolved', resolved_at = UTC_TIMESTAMP() WHERE status = 'active' AND created_at < UTC_TIMESTAMP() - INTERVAL 48 HOUR", []],
+    // Afet modu: yanıtlar ("Yardım lazım", not, yanıt anındaki konum) sağlık verisi sayılabilir; kontrolle birlikte silinir (cascade)
+    'afet kontrolleri ve yanıtları (30 gün)' => ['DELETE FROM disaster_checks WHERE created_at < UTC_TIMESTAMP() - INTERVAL 30 DAY LIMIT 50000', []],
+    // Akıştaki afet olayları da (kimin yardım istediği ya da iyi olduğu) çember akışının genel süresini beklemez
+    'afet modu akış kayıtları (30 gün)' => ["DELETE FROM events WHERE type IN ($afetYer) AND created_at < UTC_TIMESTAMP() - INTERVAL 30 DAY LIMIT 50000", $afetTurleri],
+    'depremler (90 gün, kontrole bağlı olmayan)' => ['DELETE FROM earthquakes WHERE occurred_at < UTC_TIMESTAMP() - INTERVAL 90 DAY AND id NOT IN (SELECT earthquake_id FROM (SELECT DISTINCT earthquake_id FROM disaster_checks WHERE earthquake_id IS NOT NULL) x) LIMIT 50000', []],
     'süresi dolmuş oturumlar' => ['DELETE FROM sessions WHERE expires_at < UTC_TIMESTAMP()', []],
     'süresi dolmuş yönetici oturumları' => ['DELETE FROM admin_sessions WHERE expires_at < UTC_TIMESTAMP()', []],
     'yönetim işlem günlüğü (730 gün)' => ['DELETE FROM admin_audit WHERE created_at < UTC_TIMESTAMP() - INTERVAL 730 DAY LIMIT 50000', []],

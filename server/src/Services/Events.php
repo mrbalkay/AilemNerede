@@ -17,6 +17,8 @@ final class Events
         'member_joined', 'member_left', 'place_created', 'sharing_paused', 'sharing_resumed',
         // tam paket
         'crash_detected', 'trip_completed',
+        // afet modu (AFAD verisiyle ya da elle başlatılan "İyi misin?")
+        'afet_soru', 'afet_durum', 'afet_basladi', 'afet_iyi', 'afet_yardim', 'afet_duzeltme', 'afet_bitti',
     ];
 
     /**
@@ -91,6 +93,9 @@ final class Events
         $place = (string) ($d['place_name'] ?? '');
         $circle = (string) ($d['circle_name'] ?? $t('Çember', 'Circle'));
         $battery = (int) ($d['battery'] ?? 0);
+        if (str_starts_with($type, 'afet_')) {
+            return self::afetText($type, $d, $lang);
+        }
         return match ($type) {
             'arrive' => ["📍 $place", $t("$who vardı.", "$who arrived."), 'varis'],
             'leave' => ["📍 $place", $t("$who ayrıldı.", "$who left."), 'ayrilis'],
@@ -126,6 +131,69 @@ final class Events
             'trip_completed' => ["🚗 $who", self::tripText($d, $lang), 'surus'],
             default => [null, '', 'uyari'],
         };
+    }
+
+    /**
+     * Afet modu metinleri. Deneme kontrollerinde başlık (bildirim ve akış) "Deneme: " önekini alır.
+     * Bildirimde yanıt notu yer almaz (sağlık verisi sayılabilir): yalnızca ad ve durum.
+     * @param array<string,mixed> $d @return array{0:?string,1:string,2:string}
+     */
+    private static function afetText(string $type, array $d, string $lang): array
+    {
+        $t = static fn (string $tr, string $en): string => Dil::t($tr, $en, $lang);
+        $who = (string) ($d['name'] ?? $t('Bir üye', 'A member'));
+        $m = Afet::buyuklukMetni((float) ($d['magnitude'] ?? 0), $lang);
+        $yer = (string) ($d['location'] ?? '');
+        $n = (int) ($d['n'] ?? 0);
+        [$title, $body, $channel] = match ($type) {
+            'afet_soru' => [
+                $t('İyi misin?', 'Are you OK?'),
+                $t("Yakınında $m büyüklüğünde deprem oldu (AFAD). Ailene durumunu bildir.", "A magnitude $m earthquake occurred near you (AFAD). Let your family know how you are."),
+                'acil',
+            ],
+            'afet_durum' => [
+                $t(trim("$yer $m deprem"), $yer !== '' ? "M$m earthquake: $yer" : "M$m earthquake"),
+                $t(
+                    "Ailenden $n kişi etki alanında. Durumlarını gör.",
+                    ($n === 1 ? '1 family member is' : "$n family members are") . ' in the affected area. See how they are.'
+                ),
+                'uyari',
+            ],
+            'afet_basladi' => [
+                $t("$who ailene 'İyi misin?' diye soruyor", "$who is asking your family \"Are you OK?\""),
+                $t('Durumunu bildir.', 'Let them know how you are.'),
+                'acil',
+            ],
+            'afet_iyi' => [
+                $t("✅ $who iyi olduğunu bildirdi", "✅ $who says they're OK"),
+                $t('Ailenin durumunu afet ekranında gör.', "See your family's status on the disaster screen."),
+                'uyari',
+            ],
+            'afet_yardim' => [
+                $t("🆘 $who yardım istiyor", "🆘 $who needs help"),
+                $t('Afet ekranında konumunu gör.', 'See their location on the disaster screen.'),
+                'acil',
+            ],
+            'afet_duzeltme' => [
+                $t('Deprem bilgisi güncellendi', 'Earthquake information updated'),
+                $t(
+                    "AFAD depremin büyüklüğünü $m olarak güncelledi. Afet modu kapatıldı.",
+                    "AFAD updated the earthquake's magnitude to $m. Disaster mode has been turned off."
+                ),
+                'uyari',
+            ],
+            // Akışa yazılır, bildirim gönderilmez
+            'afet_bitti' => [
+                $t("$who afet modunu bitirdi", "$who ended disaster mode"),
+                '',
+                'uyari',
+            ],
+            default => [null, '', 'uyari'],
+        };
+        if ($title !== null && !empty($d['is_test'])) {
+            $title = $t('Deneme: ', 'Test: ') . $title;
+        }
+        return [$title, $body, $channel];
     }
 
     /**
