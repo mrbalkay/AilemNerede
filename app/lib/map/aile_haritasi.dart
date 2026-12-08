@@ -160,6 +160,15 @@ abstract final class HaritaResmi {
         final eski = m.location == null || isStale(m.location!.recordedAt);
         c.drawCircle(o, m.sosId != null ? 21 : 22, Paint()..color = eski ? Color.lerp(renk, Colors.grey, 0.55)! : renk);
         _yazi(c, m.initial, const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 20), o);
+        // Hareket rozeti: sağ altta beyaz daire içinde araç/yürüyüş/koşu/bisiklet simgesi
+        final h = hareketRozeti(m);
+        if (h != null) {
+          const r = Offset(45, 44);
+          c.drawCircle(r + const Offset(0, 1), 11, Paint()..color = const Color(0x33000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5));
+          c.drawCircle(r, 11, Paint()..color = Colors.white);
+          final i = hareketSimgesi(h);
+          _yazi(c, String.fromCharCode(i.codePoint), TextStyle(fontFamily: i.fontFamily, package: i.fontPackage, fontSize: 15, color: Renk.deniz), r);
+        }
       });
 
   /// Yer simgesi: beyaz daire içinde yer türünün simgesi

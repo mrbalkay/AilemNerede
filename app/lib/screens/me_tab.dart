@@ -109,8 +109,8 @@ class _MeTabState extends State<MeTab> {
         const _Section('Yolculuklar'),
         SwitchListTile(
           secondary: const Icon(Icons.directions_car_rounded),
-          title: const Text('Yolculuk özetlerimi paylaş'),
-          subtitle: const Text('Araçla bir yere vardığında çemberine mesafe, süre ve en yüksek hız bildirilir. Kapatırsan yolculukların algılanmaz, saklananlar silinir.'),
+          title: const Text('Hızımı ve yolculuk özetlerimi paylaş'),
+          subtitle: const Text('Araçtayken anlık hızın ve gidiş yönün, vardığında yolculuk özetin (mesafe, süre, en yüksek hız) çemberine gösterilir. Kapatırsan bunlar paylaşılmaz, saklanan özetler silinir; "Araçta" durumun yine görünür.'),
           value: app.tripSummaryConsent ?? false,
           onChanged: (v) async {
             try {

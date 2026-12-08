@@ -9,9 +9,20 @@ import '../config.dart';
 import '../services/location_service.dart';
 import '../services/notifications.dart';
 import '../services/push.dart';
+import '../widgets/common.dart';
 import 'session_store.dart';
 
 enum AppStatus { loading, signedOut, needsCircle, ready }
+
+/// Varsayılanı açık bayraklar: bayrak listesi yüklenemezse de açık sayılır
+const _varsayilanAcik = {'activity_status', 'satellite_map', 'history_timeline'};
+
+/// Haritayı yoklama aralığı: çemberde (benden başka) hareket eden biri varsa 5 sn, yoksa 15 sn
+Duration yoklamaAraligi(List<Member> uyeler, {DateTime? simdi}) {
+  final canli = uyeler.any((m) =>
+      !m.isMe && m.sharingEnabled && konumTaze(m.location, simdi: simdi) && (m.location!.activity?.hareketli ?? false));
+  return Duration(seconds: canli ? AppConfig.canliPollSeconds : AppConfig.pollSeconds);
+}
 
 /// Uygulamanın tek durum kaynağı: oturum, çemberler, seçili çember, yerler, akış yoklaması.
 class AppState extends ChangeNotifier {
@@ -52,7 +63,7 @@ class AppState extends ChangeNotifier {
 
   CircleSummary? get selectedCircle => circles.where((c) => c.id == selectedCircleId).firstOrNull;
   bool get sharingAnywhere => circles.any((c) => c.sharingEnabled);
-  bool feature(String key) => features[key] ?? false;
+  bool feature(String key) => features[key] ?? _varsayilanAcik.contains(key);
 
   // ---------------- Oturum ----------------
 
@@ -345,14 +356,24 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Duration? _pollAraligi;
+
   void _startPolling() {
     _poll?.cancel();
     if (status != AppStatus.ready || !_foreground) return;
-    _poll = Timer.periodic(const Duration(seconds: AppConfig.pollSeconds), (_) => _tick());
+    final aralik = _pollAraligi = yoklamaAraligi(detail?.members ?? const []);
+    _poll = Timer.periodic(aralik, (_) => _tick());
+  }
+
+  /// Biri hareket etmeye başlayınca ya da durunca yoklama sıklığı değişir
+  void _yoklamaAraliginiGuncelle() {
+    if (_poll == null || !_poll!.isActive) return;
+    if (yoklamaAraligi(detail?.members ?? const []) != _pollAraligi) _startPolling();
   }
 
   Future<void> _tick() async {
     await refreshDetail();
+    _yoklamaAraliginiGuncelle();
     final id = selectedCircleId;
     if (id == null) return;
     try {

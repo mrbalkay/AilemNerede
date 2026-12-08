@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../api/models.dart';
+import '../services/hareket.dart';
 import '../widgets/common.dart';
 
 /// Haritaya verilen GeoJSON verileri. Saf Dart: platformdan bağımsız, test edilir.
@@ -95,7 +96,25 @@ double _sinh(double v) => (exp(v) - exp(-v)) / 2;
 String uyeIkonAdi(Member m) {
   final eski = m.location == null || isStale(m.location!.recordedAt);
   final renk = m.avatarColor.replaceAll('#', '').toLowerCase();
-  return 'uye-${m.initial.codeUnits.join('_')}-$renk-${eski ? 'e' : 't'}-${m.sosId != null ? 's' : 'n'}';
+  return 'uye-${m.initial.codeUnits.join('_')}-$renk-${eski ? 'e' : 't'}-${m.sosId != null ? 's' : 'n'}-${hareketRozeti(m)?.kisaltma ?? '-'}';
+}
+
+/// İşaretin köşesindeki hareket rozeti: konum tazeyse (15 dk) ve kişi hareket ediyorsa
+Hareket? hareketRozeti(Member m, {DateTime? simdi}) {
+  final l = m.location;
+  if (l == null || !konumTaze(l, simdi: simdi)) return null;
+  final h = l.activity;
+  return h != null && h.hareketli ? h : null;
+}
+
+extension on Hareket {
+  String get kisaltma => switch (this) {
+        Hareket.driving => 'a',
+        Hareket.walking => 'y',
+        Hareket.running => 'k',
+        Hareket.cycling => 'b',
+        _ => '-',
+      };
 }
 
 /// Konumu bilinen üyeler. Özellik kimliği üye kimliğidir: dokunulan işaretten üye bulunur.

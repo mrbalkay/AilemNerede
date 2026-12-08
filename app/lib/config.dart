@@ -37,4 +37,7 @@ class AppConfig {
   /// Konum gönderim ayarları (mesafe süzgeci ve aralık hareket durumuna göre: services/hareket.dart)
   static const heartbeatMinutes = 10;
   static const pollSeconds = 15;
+
+  /// Çemberde hareket eden biri varken harita yoklama aralığı
+  static const canliPollSeconds = 5;
 }

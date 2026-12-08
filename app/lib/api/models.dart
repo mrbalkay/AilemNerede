@@ -1,5 +1,7 @@
 // Sunucu yanıtlarının modelleri. Alan adları API ile birebir aynıdır (docs/API.md).
 
+import '../services/hareket.dart';
+
 DateTime? _date(dynamic v) => v is String ? DateTime.tryParse(v)?.toLocal() : null;
 double? _dbl(dynamic v) => v is num ? v.toDouble() : null;
 
@@ -56,16 +58,24 @@ class MemberLocation {
   final double lat;
   final double lng;
   final double? accuracy;
+
+  /// m/sn. Başkasınınki yalnızca yolculuk rızası güncelse dolu gelir (sunucu süzer).
   final double? speed;
+  final double? heading;
+
+  /// Hareket durumu (telefon algılar); eski sürüm ya da bayrak kapalıysa null
+  final Hareket? activity;
   final DateTime? recordedAt;
 
-  MemberLocation({required this.lat, required this.lng, this.accuracy, this.speed, this.recordedAt});
+  MemberLocation({required this.lat, required this.lng, this.accuracy, this.speed, this.heading, this.activity, this.recordedAt});
 
   factory MemberLocation.fromJson(Map<String, dynamic> j) => MemberLocation(
         lat: _dbl(j['lat'])!,
         lng: _dbl(j['lng'])!,
         accuracy: _dbl(j['accuracy']),
         speed: _dbl(j['speed']),
+        heading: _dbl(j['heading']),
+        activity: Hareket.apiden(j['activity'] as String?),
         recordedAt: _date(j['recorded_at']),
       );
 
@@ -78,10 +88,13 @@ class PlaceRef {
   final String name;
   final String icon;
 
-  PlaceRef({required this.id, required this.name, required this.icon});
+  /// Yere varış zamanı
+  final DateTime? since;
+
+  PlaceRef({required this.id, required this.name, required this.icon, this.since});
 
   factory PlaceRef.fromJson(Map<String, dynamic> j) =>
-      PlaceRef(id: j['id'] as int, name: j['name'] as String, icon: j['icon'] as String? ?? 'pin');
+      PlaceRef(id: j['id'] as int, name: j['name'] as String, icon: j['icon'] as String? ?? 'pin', since: _date(j['since']));
 }
 
 class Member {

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/api.dart';
 import '../api/models.dart';
+import '../services/hareket.dart';
 import '../theme.dart';
 
 /// Üye avatarı: renkli daire + baş harf. Konumu eskiyse soluk görünür.
@@ -65,9 +66,9 @@ class BatteryBadge extends StatelessWidget {
 }
 
 /// "şimdi", "5 dk önce", "2 sa önce", "dün", "3 gün önce"
-String timeAgo(DateTime? t) {
+String timeAgo(DateTime? t, {DateTime? simdi}) {
   if (t == null) return 'bilinmiyor';
-  final d = DateTime.now().difference(t);
+  final d = (simdi ?? DateTime.now()).difference(t);
   if (d.inSeconds < 60) return 'şimdi';
   if (d.inMinutes < 60) return '${d.inMinutes} dk önce';
   if (d.inHours < 24) return '${d.inHours} sa önce';
@@ -101,15 +102,60 @@ const placeIconLabels = {
   'pin': 'Diğer',
 };
 
-/// Üyenin durum satırı: "📍 Okul · 5 dk önce" / "Hareket halinde · şimdi"
-String memberStatus(Member m) {
+IconData hareketSimgesi(Hareket h) => switch (h) {
+      Hareket.driving => Icons.directions_car_rounded,
+      Hareket.walking => Icons.directions_walk_rounded,
+      Hareket.running => Icons.directions_run_rounded,
+      Hareket.cycling => Icons.directions_bike_rounded,
+      _ => Icons.circle,
+    };
+
+/// Hareket durumunun gösterildiği en eski konum: daha eskisinde "x dk önce görüldü" yazar
+const durumTazelik = Duration(minutes: 15);
+
+bool konumTaze(MemberLocation? l, {DateTime? simdi}) =>
+    l?.recordedAt != null && (simdi ?? DateTime.now()).difference(l!.recordedAt!) <= durumTazelik;
+
+/// Araçta hızın gösterildiği en düşük hız (km/sa)
+const _hizGosterimEsigi = 10;
+
+/// Üyenin durum satırı: "Araçta · 62 km/sa", "Yürüyor · şimdi", "Okul · 08:10'dan beri", "25 dk önce görüldü"
+String memberStatus(Member m, {DateTime? simdi}) {
   if (!m.sharingEnabled && !m.isMe) return 'Konum paylaşımı kapalı';
   final loc = m.location;
   if (loc == null) return 'Henüz konum yok';
-  final when = timeAgo(loc.recordedAt);
-  if (m.place != null) return '${m.place!.name} · $when';
-  if (loc.moving) return 'Hareket halinde · $when';
+  final when = timeAgo(loc.recordedAt, simdi: simdi);
+  if (!konumTaze(loc, simdi: simdi)) return '$when görüldü';
+  switch (loc.activity) {
+    case Hareket.driving:
+      final kmsa = loc.speed == null ? 0 : (loc.speed! * 3.6).round();
+      return kmsa >= _hizGosterimEsigi ? 'Araçta · $kmsa km/sa' : 'Araçta · $when';
+    case Hareket.walking:
+      return 'Yürüyor · $when';
+    case Hareket.running:
+      return 'Koşuyor · $when';
+    case Hareket.cycling:
+      return 'Bisiklette · $when';
+    default:
+      break;
+  }
+  if (m.place != null) {
+    final since = m.place!.since;
+    return since != null ? '${m.place!.name} · ${saatBeri(since.toLocal())}' : '${m.place!.name} · $when';
+  }
+  if (loc.activity == null && loc.moving) return 'Hareket halinde · $when';
   return 'Güncellendi: $when';
+}
+
+/// "08:10'dan beri", "14:45'ten beri": ek, saatin okunuşunun son sözcüğüne göre (on'dan, beş'ten)
+String saatBeri(DateTime t) {
+  String iki(int n) => n.toString().padLeft(2, '0');
+  // Okunuşun son sözcüğü: dakika varsa dakikanın, yoksa saatin birler ya da onlar basamağı
+  final n = t.minute != 0 ? t.minute : t.hour;
+  const birler = ['dan', 'den', 'den', 'ten', 'ten', 'ten', 'dan', 'den', 'den', 'dan'];
+  const onlar = ['dan', 'dan', 'den', 'dan', 'tan', 'den'];
+  final ek = n % 10 != 0 || n == 0 ? birler[n % 10] : onlar[n ~/ 10];
+  return "${iki(t.hour)}:${iki(t.minute)}'$ek beri";
 }
 
 void showError(BuildContext context, Object e) {

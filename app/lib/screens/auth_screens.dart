@@ -209,7 +209,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               value: _trip,
               onChanged: (v) => setState(() => _trip = v),
               child: const Text(
-                'İsteğe bağlı: Araçla yaptığım yolculukların özetinin (mesafe, süre, en yüksek hız) çemberlerimin üyelerine bildirilmesine açık rıza veriyorum.',
+                'İsteğe bağlı: Araçtayken anlık hızımın ve gidiş yönümün, yolculuk özetlerimin (mesafe, süre, en yüksek hız) çemberlerimin üyelerine gösterilmesine açık rıza veriyorum.',
               ),
             ),
             if (PushService.available)

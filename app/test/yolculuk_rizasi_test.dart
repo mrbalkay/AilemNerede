@@ -19,7 +19,8 @@ void main() {
     ));
     await tester.tap(find.text('aç'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('mesafe, süre ve en yüksek hız'), findsOneWidget);
+    expect(find.textContaining('anlık hızın ve gidiş yönün'), findsOneWidget);
+    expect(find.textContaining('"Araçta" durumun yine görünür'), findsOneWidget);
     await tester.tap(find.text(dugme));
     await tester.pumpAndSettle();
     expect(kapandi, isTrue);

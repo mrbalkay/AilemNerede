@@ -114,6 +114,21 @@ void main() {
     });
   });
 
+  group('uyeIkonAdi hareket rozeti', () {
+    test('taze konumda hareket durumu ikon adına girer, eskide girmez', () {
+      final taze = DateTime.now().toUtc().toIso8601String();
+      final eski = DateTime.now().toUtc().subtract(const Duration(minutes: 20)).toIso8601String();
+      String ad(String? h, String t) => uyeIkonAdi(_uye(1, konum: {'lat': 41, 'lng': 29, 'recorded_at': t, 'activity': h}));
+      expect(ad('driving', taze), endsWith('-a'));
+      expect(ad('walking', taze), endsWith('-y'));
+      expect(ad('running', taze), endsWith('-k'));
+      expect(ad('cycling', taze), endsWith('-b'));
+      expect(ad('still', taze), endsWith('--'));
+      expect(ad(null, taze), endsWith('--'));
+      expect(ad('driving', eski), ad('walking', eski), reason: '15 dk\'dan eski konumda rozet yok');
+    });
+  });
+
   group('uyeNoktalari', () {
     test('konumu olmayan üye haritaya konmaz; özellik kimliği üye kimliği', () {
       final fc = uyeNoktalari([
