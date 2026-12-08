@@ -12,10 +12,12 @@ use AilemNerede\Core\Response;
 use AilemNerede\Core\V;
 use AilemNerede\Services\Circles;
 use AilemNerede\Services\Events;
+use AilemNerede\Services\Plans;
 
 final class PlaceController
 {
-    public const MAX_PLACES = 30;
+    /** Ücretsiz paketteki sınır; Pro'da Plans::PRO_MAX_PLACES */
+    public const MAX_PLACES = Plans::FREE_MAX_PLACES;
     public const ICONS = ['home', 'school', 'work', 'gym', 'shop', 'family', 'park', 'hospital', 'pin'];
 
     public static function index(Request $req): Response
@@ -35,8 +37,10 @@ final class PlaceController
     {
         $cid = $req->intParam('id');
         Circles::requireMember($cid, Auth::id());
-        if ((int) Db::value('SELECT COUNT(*) FROM places WHERE circle_id = ?', [$cid]) >= self::MAX_PLACES) {
-            throw HttpException::conflict('too_many_places', Dil::t('Bir çemberde en fazla ' . self::MAX_PLACES . ' yer tanımlanabilir.', 'A circle can have up to ' . self::MAX_PLACES . ' places.'));
+        $max = Plans::maxPlaces($cid);
+        if ((int) Db::value('SELECT COUNT(*) FROM places WHERE circle_id = ?', [$cid]) >= $max) {
+            throw HttpException::conflict('too_many_places', Dil::t("Bir çemberde en fazla $max yer tanımlanabilir.", "A circle can have up to $max places.")
+                . ($max < Plans::PRO_MAX_PLACES ? Dil::t(' Pro pakette ' . Plans::PRO_MAX_PLACES . ' yer.', ' Pro allows ' . Plans::PRO_MAX_PLACES . '.') : ''));
         }
         $b = $req->body;
         $id = Db::insert('places', [

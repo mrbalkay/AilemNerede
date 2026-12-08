@@ -14,14 +14,21 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 
 use AilemNerede\Core\Config;
 use AilemNerede\Core\Db;
+use AilemNerede\Services\Plans;
 use AilemNerede\Services\Visits;
 
-$historyDays = (int) Config::get('retention.history_days', 30);
+$historyDays = Plans::freeHistoryDays();
+// Pro çembere üye olanların geçmişi daha uzun saklanır; en uzun süreden eskisi herkes için silinir
+$proDays = max(Plans::PRO_HISTORY_DAYS, $historyDays);
+$proUsers = 'SELECT m.user_id FROM circle_members m WHERE m.circle_id IN (' . Plans::proCircleSql() . ')';
 $eventsDays = (int) Config::get('retention.events_days', 90);
 
 $steps = [
-    'konum geçmişi' => ['DELETE FROM locations WHERE recorded_at < UTC_TIMESTAMP() - INTERVAL ? DAY LIMIT 50000', [$historyDays]],
-    'yolculuklar (konum geçmişiyle aynı süre)' => ['DELETE FROM trips WHERE started_at < UTC_TIMESTAMP() - INTERVAL ? DAY LIMIT 50000', [$historyDays]],
+    'konum geçmişi (en uzun süre)' => ['DELETE FROM locations WHERE recorded_at < UTC_TIMESTAMP() - INTERVAL ? DAY LIMIT 50000', [$proDays]],
+    'konum geçmişi (Pro olmayanlar)' => ["DELETE FROM locations WHERE recorded_at < UTC_TIMESTAMP() - INTERVAL ? DAY AND user_id NOT IN ($proUsers) LIMIT 50000", [$historyDays]],
+    'yolculuklar (en uzun süre)' => ['DELETE FROM trips WHERE started_at < UTC_TIMESTAMP() - INTERVAL ? DAY LIMIT 50000', [$proDays]],
+    'yolculuklar (Pro olmayanlar)' => ["DELETE FROM trips WHERE started_at < UTC_TIMESTAMP() - INTERVAL ? DAY AND user_id NOT IN ($proUsers) LIMIT 50000", [$historyDays]],
+    'sigorta talepleri (2 yıl)' => ['DELETE FROM insurance_requests WHERE created_at < UTC_TIMESTAMP() - INTERVAL 730 DAY LIMIT 50000', []],
     'süren yolculuk durumu (2 gün hareketsiz)' => ['DELETE FROM trip_progress WHERE updated_at < UTC_TIMESTAMP() - INTERVAL 2 DAY', []],
     'çember akışı' => ['DELETE FROM events WHERE created_at < UTC_TIMESTAMP() - INTERVAL ? DAY LIMIT 50000', [$eventsDays]],
     'kapanmış SOS' => ["DELETE FROM sos_alerts WHERE status <> 'active' AND created_at < UTC_TIMESTAMP() - INTERVAL ? DAY", [$eventsDays]],

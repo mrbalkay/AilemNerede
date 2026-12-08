@@ -15,6 +15,7 @@ use AilemNerede\Core\V;
 use AilemNerede\Services\Circles;
 use AilemNerede\Services\Events;
 use AilemNerede\Services\Geo;
+use AilemNerede\Services\Plans;
 use AilemNerede\Services\SonKonum;
 use AilemNerede\Services\Yolculuk;
 
@@ -318,7 +319,7 @@ final class LocationController
         if ($day === false) {
             throw HttpException::badRequest(Dil::t('date YYYY-MM-DD olmalıdır.', 'date must be in YYYY-MM-DD format.'));
         }
-        $days = (int) Config::get('retention.history_days', 30);
+        $days = Plans::historyDays($cid);
         $oldest = (new \DateTimeImmutable('now', $tz))->setTime(0, 0)->modify("-$days days");
         if ($day < $oldest) {
             return new Response(['date' => $dateStr, 'points' => [], 'events' => [], 'retention_days' => $days]);

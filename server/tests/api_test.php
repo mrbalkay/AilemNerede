@@ -377,7 +377,7 @@ check('Özellik bayrakları kapalı', $s === 200 && ($r['flags']['chat'] ?? null
 [$s, $r] = call('POST', "/circles/$cid/messages", ['body' => 'Merhaba'], $A);
 check('Sohbet kapalıyken 403 feature_disabled', $s === 403 && ($r['error']['code'] ?? '') === 'feature_disabled', $r);
 [$s, $r] = call('POST', '/trips', ['started_at' => iso(-600), 'ended_at' => iso(), 'distance_m' => 1000], $A);
-check('Sürüş kapalıyken 403', $s === 403, $r);
+check('Cihazdan sürüş kaydı (güvenli sürüş puanı) kapalıyken 403', $s === 403 && ($r['error']['code'] ?? '') === 'feature_disabled', $r);
 
 echo "Şifre sıfırlama\n";
 [$s, $r] = call('POST', '/auth/password/forgot', ['email' => $childEmail]);

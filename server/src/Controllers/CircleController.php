@@ -14,6 +14,7 @@ use AilemNerede\Core\V;
 use AilemNerede\Services\Circles;
 use AilemNerede\Services\Events;
 use AilemNerede\Services\Features;
+use AilemNerede\Services\Plans;
 use AilemNerede\Services\Push;
 
 final class CircleController
@@ -271,6 +272,8 @@ final class CircleController
                     'url' => rtrim((string) \AilemNerede\Core\Config::get('app.base_url'), '/') . '/davet/' . $c['invite_code'],
                 ],
                 'created_at' => Circles::iso((string) $c['created_at']),
+                // Paket: bütün çemberi kapsar (Pro: 90 gün geçmiş, 100 yer, sürüş raporu)
+                'plan' => Plans::out($cid),
             ],
             'members' => $members,
             'server_time' => gmdate('Y-m-d\TH:i:s\Z'),

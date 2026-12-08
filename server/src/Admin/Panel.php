@@ -55,6 +55,8 @@ final class Panel
             Pages\KullaniciDetay::post((int) $m[1], $m[2]);
         } elseif ($get && $sub === '/pro') {
             Pages\Pro::show();
+        } elseif ($sub === '/sigorta') {
+            $get ? Pages\Sigorta::show() : Pages\Sigorta::post();
         } elseif ($get && $sub === '/ziyaretciler') {
             Pages\Ziyaretciler::show();
         } elseif ($sub === '/ozellikler') {

@@ -33,6 +33,8 @@ jobs:
       AN_DB_NAME: ailemnerede_test
       AN_DB_USER: an
       AN_DB_PASS: an
+      AN_INSURANCE_AGENCY_NAME: Test Sigorta
+      AN_INSURANCE_AGENCY_EMAIL: acente@example.com
     defaults:
       run:
         working-directory: server
@@ -57,6 +59,7 @@ jobs:
           for i in $(seq 1 20); do curl -sf http://127.0.0.1:8080/api/v1/health > /dev/null && break; sleep 0.5; done
           php tests/api_test.php http://127.0.0.1:8080
           php tests/hesap_test.php http://127.0.0.1:8080
+          php tests/paket_test.php http://127.0.0.1:8080
       - name: Saklama süresi temizliği
         run: php cron/temizlik.php
       - name: Kurulum sihirbazı ve yönetim paneli testi

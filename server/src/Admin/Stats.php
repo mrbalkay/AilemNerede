@@ -61,7 +61,9 @@ final class Stats
     /** Pro: aktif ya da ek süredeki aboneliği olan bir çemberin üyesi (uygulamadaki tanımla aynı) */
     public static function proSql(string $userCol = 'u.id'): string
     {
+        // Satın alan kişi çemberden ayrıldıysa çember Pro sayılmaz (Plans::tier ile aynı kural)
         return "EXISTS (SELECT 1 FROM subscriptions s JOIN circle_members pcm ON pcm.circle_id = s.circle_id
+                          JOIN circle_members pay ON pay.circle_id = s.circle_id AND pay.user_id = s.user_id
                          WHERE pcm.user_id = $userCol AND s.status IN ('active','grace')
                            AND (s.expires_at IS NULL OR s.expires_at > UTC_TIMESTAMP()))";
     }

@@ -140,78 +140,22 @@ final class Push
     /** @return array<string,string>|null */
     private static function serviceAccount(): ?array
     {
-        $file = (string) Config::get('fcm.service_account_file');
-        if ($file === '' || !is_readable($file)) {
+        $sa = GoogleAuth::serviceAccount((string) Config::get('fcm.service_account_file'));
+        if ($sa === null) {
             error_log('[ailemnerede] FCM servis hesabı dosyası okunamadı');
-            return null;
         }
-        // .php: JSON metnini döndüren dosya (public_html altında web'den okunamaz); .json: eski biçim
-        $raw = str_ends_with($file, '.php') ? (require $file) : file_get_contents($file);
-        $sa = is_array($raw) ? $raw : json_decode((string) $raw, true);
-        return is_array($sa) && isset($sa['client_email'], $sa['private_key'], $sa['project_id']) ? $sa : null;
+        return $sa;
     }
 
     /** @param array<string,string> $sa */
     private static function accessToken(array $sa): ?string
     {
-        $cache = sys_get_temp_dir() . '/ailemnerede-fcm-' . md5($sa['client_email']) . '.json';
-        if (is_readable($cache)) {
-            $c = json_decode((string) file_get_contents($cache), true);
-            if (is_array($c) && ($c['exp'] ?? 0) > time() + 60) {
-                return (string) $c['token'];
-            }
-        }
-
-        $now = time();
-        $b64 = static fn (string $s): string => rtrim(strtr(base64_encode($s), '+/', '-_'), '=');
-        $header = $b64((string) json_encode(['alg' => 'RS256', 'typ' => 'JWT']));
-        $claims = $b64((string) json_encode([
-            'iss' => $sa['client_email'],
-            'scope' => 'https://www.googleapis.com/auth/firebase.messaging',
-            'aud' => $sa['token_uri'] ?? 'https://oauth2.googleapis.com/token',
-            'iat' => $now,
-            'exp' => $now + 3600,
-        ]));
-        $signature = '';
-        if (!openssl_sign("$header.$claims", $signature, $sa['private_key'], OPENSSL_ALGO_SHA256)) {
-            error_log('[ailemnerede] FCM JWT imzalanamadı');
-            return null;
-        }
-        $jwt = "$header.$claims." . $b64($signature);
-
-        [$status, $resp] = self::http(
-            $sa['token_uri'] ?? 'https://oauth2.googleapis.com/token',
-            http_build_query(['grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer', 'assertion' => $jwt]),
-            ['Content-Type: application/x-www-form-urlencoded']
-        );
-        $json = json_decode($resp, true);
-        if ($status !== 200 || !is_array($json) || !isset($json['access_token'])) {
-            error_log("[ailemnerede] FCM erişim jetonu alınamadı ($status)");
-            return null;
-        }
-        @file_put_contents($cache, json_encode([
-            'token' => $json['access_token'],
-            'exp' => $now + (int) ($json['expires_in'] ?? 3600),
-        ]), LOCK_EX);
-        @chmod($cache, 0600);
-        return (string) $json['access_token'];
+        return GoogleAuth::token($sa, 'https://www.googleapis.com/auth/firebase.messaging');
     }
 
     /** @param list<string> $headers @return array{0:int,1:string} */
     private static function http(string $url, string $body, array $headers): array
     {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => $body,
-            CURLOPT_HTTPHEADER => $headers,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_TIMEOUT => 10,
-        ]);
-        $resp = curl_exec($ch);
-        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        curl_close($ch);
-        return [$status, is_string($resp) ? $resp : ''];
+        return GoogleAuth::http('POST', $url, $body, $headers);
     }
 }

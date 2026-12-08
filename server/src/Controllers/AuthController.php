@@ -437,6 +437,16 @@ final class AuthController
                 'SELECT started_at, ended_at, start_lat, start_lng, end_lat, end_lng, distance_m, max_speed_kmh, avg_speed_kmh FROM trips WHERE user_id = ? ORDER BY started_at',
                 [$uid]
             ),
+            // Ödeme bilgisi mağazada kalır; burada yalnızca ürün, durum ve bitiş tarihi
+            'subscriptions' => Db::all(
+                'SELECT circle_id, platform, product_id, tier, status, expires_at, auto_renew, created_at FROM subscriptions WHERE user_id = ?',
+                [$uid]
+            ),
+            'insurance_requests' => Db::all(
+                'SELECT type, phone, note, status, emailed_at, created_at FROM insurance_requests WHERE user_id = ? ORDER BY id',
+                [$uid]
+            ),
+            'gold_interest' => Db::value('SELECT created_at FROM gold_interest WHERE user_id = ?', [$uid]),
         ]);
     }
 
