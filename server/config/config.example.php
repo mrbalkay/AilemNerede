@@ -6,7 +6,7 @@
 return [
     'app' => [
         'name' => 'Ailem Nerede?',
-        'base_url' => 'https://ailemnerede.balkay.net',
+        'base_url' => 'https://ailemnerede.com.tr',
         'env' => 'production',        // production | development | test
         'timezone' => 'Europe/Istanbul', // Günlük geçmişin "gün" sınırları için
         'debug' => false,

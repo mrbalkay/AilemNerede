@@ -330,7 +330,7 @@ final class Wizard
         $scheme = parse_url($base, PHP_URL_SCHEME);
         $host = (string) parse_url($base, PHP_URL_HOST);
         if (!filter_var($base, FILTER_VALIDATE_URL) || !in_array($scheme, ['https', 'http'], true)) {
-            $errors[] = 'Site adresi geçerli bir adres olmalı (ör. https://ailemnerede.balkay.net).';
+            $errors[] = 'Site adresi geçerli bir adres olmalı (ör. https://ailemnerede.com.tr).';
         } elseif ($scheme === 'http' && !in_array($host, ['127.0.0.1', 'localhost', '::1'], true)) {
             $errors[] = 'Site adresi https:// ile başlamalı.';
         }
@@ -606,7 +606,7 @@ final class Wizard
     {
         $cfg = ConfigWriter::current();
         $placeholder = static fn (string $v): string => str_starts_with($v, '[') ? '' : $v;
-        $host = (string) ($_SERVER['HTTP_HOST'] ?? 'ailemnerede.balkay.net');
+        $host = (string) ($_SERVER['HTTP_HOST'] ?? 'ailemnerede.com.tr');
         $base = (string) ($cfg['app']['base_url'] ?? ((self::isHttps() ? 'https://' : 'http://') . $host));
         $legal = $cfg['legal'] ?? [];
         $mail = $cfg['mail'] ?? [];

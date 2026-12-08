@@ -13,6 +13,18 @@ Gerekenler:
 - Let's Encrypt sertifikası (Hestia > Web > alan adı > SSL'i etkinleştir)
 - SSH erişimi
 
+### 1.0 Alan adı
+
+Asıl adres `https://ailemnerede.com.tr`. Eski adres `ailemnerede.balkay.net` çalışmayı sürdürür: mağazadaki eski sürümler ve App Review demo hesapları oraya bağlıdır. İki adres aynı `public_html` klasörünü kullanır; Hestia'da yeni adres eski web alanının **takma adı** (alias) olarak eklenir, bu yüzden klasör yolu `/home/KULLANICI/web/ailemnerede.balkay.net/public_html` olarak kalır.
+
+1. Alan adı sağlayıcısında (DNS) `ailemnerede.com.tr` ve `www.ailemnerede.com.tr` için **A kaydı** → sunucunun IP adresi.
+2. Hestia > **Web** > `ailemnerede.balkay.net` > Düzenle > **Takma adlar** kutusuna alt alta `ailemnerede.com.tr` ve `www.ailemnerede.com.tr` yazıp kaydedin.
+3. Aynı ekranda **SSL** > Let's Encrypt kutusunu kaldırıp kaydedin, sonra yeniden işaretleyip kaydedin: sertifika takma adları da kapsayacak şekilde yenilenir (DNS kaydı yayılmış olmalı).
+4. `config/config.php` içinde `'base_url' => 'https://ailemnerede.com.tr'` yapın (davet bağlantıları, e-postalar ve sayfalardaki asıl adres).
+5. Kontrol: `https://ailemnerede.com.tr/api/v1/health` ve `https://ailemnerede.balkay.net/api/v1/health` ikisi de `{"ok":true,...}` döndürmeli.
+
+Uygulamalar varsayılan olarak `https://ailemnerede.com.tr` adresine bağlanır (`app/lib/config.dart`). Web uygulaması hangi adresten açıldıysa o adresin sunucusunu kullanır.
+
 ### 1.1 Veritabanı
 
 Hestia > **DB** > Veritabanı ekle. Hestia ad ve kullanıcının başına hesap adını ekler (ör. `admin_ailemnerede`). Veritabanı adını, kullanıcıyı ve şifreyi bir kenara yazın; kurulum sihirbazı bunları soracak.
@@ -67,7 +79,7 @@ php setup.php anahtar
 
 Komutu Hestia kullanıcısıyla çalıştırın; root iseniz `sudo -u KULLANICI php setup.php anahtar`. Root'un yazdığı anahtar dosyasını PHP okuyamaz.
 
-Komut 24 karakterlik bir anahtar yazar, 2 saat geçerlidir. Sonra tarayıcıda `https://ailemnerede.balkay.net/setup.php` adresini açın:
+Komut 24 karakterlik bir anahtar yazar, 2 saat geçerlidir. Sonra tarayıcıda `https://ailemnerede.com.tr/setup.php` adresini açın:
 
 1. **Anahtar:** az önceki anahtar.
 2. **Denetim:** PHP sürümü, eklentiler ve `config/` klasörüne yazma izni denetlenir.
@@ -81,11 +93,11 @@ Bitirme ekranı cron satırını ve nginx komutunu sizin yollarınızla yazar.
 
 Bitince sihirbaz kilitlenir (`config/kurulum-kilidi.php`) ve anahtar silinir. Kilitli `setup.php` yalnızca "Kurulum tamamlanmış" der; isterseniz silebilirsiniz (otomatik yayın yeniden koyar, yine kilitli kalır). Yeniden kurmak için kilit dosyasını SSH ile silmeniz gerekir.
 
-Kontrol: `https://ailemnerede.balkay.net/api/v1/health` adresi `{"ok":true,...}` döndürmeli.
+Kontrol: `https://ailemnerede.com.tr/api/v1/health` adresi `{"ok":true,...}` döndürmeli.
 
 ### 1.5 Yönetim paneli
 
-`https://ailemnerede.balkay.net/yonetim` adresinden girilir. Panelde kullanıcılar, Pro'ya geçenler, site ziyaretçileri (tekil/toplam, insan/bot ayrımı), özellik bayrakları ve yönetici hesapları bulunur.
+`https://ailemnerede.com.tr/yonetim` adresinden girilir. Panelde kullanıcılar, Pro'ya geçenler, site ziyaretçileri (tekil/toplam, insan/bot ayrımı), özellik bayrakları ve yönetici hesapları bulunur.
 
 Panelde **konum görüntüleme yoktur**. Kullanıcıların konumu ve konum geçmişi yalnızca kendilerinin ve çemberlerinindir; panel bu tablolara hiç sorgu atmaz. Panelden yapılan her işlem (giriş, askıya alma, silme, ayar değişikliği) kayıt altındadır: **Yöneticiler** > İşlem günlüğü.
 
@@ -122,8 +134,8 @@ Depo > Settings > Secrets and variables > Actions.
 
 | Ad | Örnek | Varsayılan |
 |---|---|---|
-| `API_BASE` | `https://ailemnerede.balkay.net/api/v1` | aynısı |
-| `SITE_BASE` | `https://ailemnerede.balkay.net` | aynısı |
+| `API_BASE` | `https://ailemnerede.com.tr/api/v1` | aynısı |
+| `SITE_BASE` | `https://ailemnerede.com.tr` | aynısı |
 | `MAP_STYLE_URL` | `https://harita.ornek.com/styles/liberty` | OpenFreeMap Liberty |
 | `MAP_ATTRIBUTION` | `Sağlayıcı · OpenStreetMap katkıcıları` | OpenFreeMap · OpenMapTiles · OpenStreetMap katkıcıları |
 

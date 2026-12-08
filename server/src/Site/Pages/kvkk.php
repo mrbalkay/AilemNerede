@@ -11,6 +11,8 @@ use AilemNerede\Services\Sigorta;
 use AilemNerede\Site\Layout;
 
 $days = (int) Config::get('retention.history_days', 30);
+// Sitenin alan adı (config app.base_url); eski adres takma ad olarak çalışsa da metinde asıl adres geçer
+$alan = (string) (parse_url((string) Config::get('app.base_url', 'https://ailemnerede.com.tr'), PHP_URL_HOST) ?: 'ailemnerede.com.tr');
 $proDays = max(Plans::PRO_HISTORY_DAYS, $days);
 $acente = Sigorta::agencyName();
 $eventDays = (int) Config::get('retention.events_days', 90);
@@ -26,7 +28,7 @@ Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunma
   <h1>KVKK aydınlatma metni</h1>
   <p class="tarih">Sürüm <?= AuthController::TEXT_VERSION ?></p>
 
-  <p>Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu'nun ("KVKK") 10. maddesi uyarınca, Ailem Nerede? mobil uygulaması, web uygulaması ve <strong>ailemnerede.balkay.net</strong> sitesini kullanırken işlenen kişisel verileriniz hakkında sizi bilgilendirmek için hazırlanmıştır.</p>
+  <p>Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu'nun ("KVKK") 10. maddesi uyarınca, Ailem Nerede? mobil uygulaması, web uygulaması ve <strong><?= htmlspecialchars($alan) ?></strong> sitesini kullanırken işlenen kişisel verileriniz hakkında sizi bilgilendirmek için hazırlanmıştır.</p>
 
   <h2>1. Veri sorumlusu</h2>
   <div class="kutu">

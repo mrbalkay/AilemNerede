@@ -83,4 +83,4 @@ jobs:
             "cd '$VPS_PATH' && if [ -f config/config.php ]; then php database/migrate.php; else echo 'Kurulum yapılmamış: https://alanadi/setup.php'; fi"
       - name: Sağlık kontrolü
         if: env.VPS_HOST != ''
-        run: curl -fsS "${SITE_BASE:-https://ailemnerede.balkay.net}/api/v1/health"
+        run: curl -fsS "${SITE_BASE:-https://ailemnerede.com.tr}/api/v1/health"

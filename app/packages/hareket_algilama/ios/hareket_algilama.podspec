@@ -3,7 +3,7 @@ Pod::Spec.new do |s|
   s.version          = '0.1.0'
   s.summary          = 'Ailem Nerede? hareket algılama (Core Motion).'
   s.description      = 'Telefonun hareket algılaması: araçta, yürüyor, koşuyor, bisiklette, duruyor.'
-  s.homepage         = 'https://ailemnerede.balkay.net'
+  s.homepage         = 'https://ailemnerede.com.tr'
   s.license          = { :type => 'Proprietary' }
   s.author           = { 'Ailem Nerede?' => 'destek@balkay.net' }
   s.source           = { :path => '.' }
