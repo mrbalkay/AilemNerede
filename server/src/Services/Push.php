@@ -83,7 +83,7 @@ final class Push
             if (!Accounts::sutunYok($e)) {
                 throw $e;
             }
-            Accounts::migrationUyarisi();
+            Accounts::migrationUyarisi('devices.channel_schema');
             $devices = Db::all(sprintf($sql, 'NULL AS channel_schema'), $userIds);
         }
         $kayit = ['users' => $userIds, 'title' => $title, 'body' => $body, 'data' => $data, 'devices' => count($devices)];

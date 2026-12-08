@@ -595,7 +595,7 @@ final class AuthController
             if (!Accounts::sutunYok($e)) {
                 throw $e;
             }
-            Accounts::migrationUyarisi();
+            Accounts::migrationUyarisi('devices.channel_schema');
             Db::run(sprintf($ekle, '', '', ''), [$userId, $installId, $platform, $pushToken, $appVersion, $model]);
         }
         return (int) Db::value('SELECT id FROM devices WHERE user_id = ? AND install_id = ?', [$userId, $installId]);
