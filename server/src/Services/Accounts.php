@@ -9,6 +9,41 @@ use AilemNerede\Core\Db;
 final class Accounts
 {
     /**
+     * Kullanıcının dilini (users.lang) kaydeder. Sütun henüz yoksa (dosyalar yüklenmiş ama
+     * `php database/migrate.php` çalıştırılmamış) hata vermez: dil kaydedilmez, istek sürer.
+     * Böylece yarım kalmış bir güncelleme girişi ve oturumlu istekleri kilitlemez.
+     */
+    public static function setLang(int $userId, string $lang): bool
+    {
+        try {
+            Db::run('UPDATE users SET lang = ? WHERE id = ?', [$lang, $userId]);
+            return true;
+        } catch (\PDOException $e) {
+            if (!self::sutunYok($e)) {
+                throw $e;
+            }
+            self::migrationUyarisi();
+            return false;
+        }
+    }
+
+    /** MySQL/MariaDB 1054: bilinmeyen sütun (migration uygulanmamış) */
+    public static function sutunYok(\PDOException $e): bool
+    {
+        return (int) ($e->errorInfo[1] ?? 0) === 1054;
+    }
+
+    /** İstek başına bir kez günlüğe yazar */
+    public static function migrationUyarisi(): void
+    {
+        static $yazildi = false;
+        if (!$yazildi) {
+            $yazildi = true;
+            error_log('Ailem Nerede?: users.lang sütunu yok, dil kaydedilemedi. `php database/migrate.php` çalıştırın.');
+        }
+    }
+
+    /**
      * Hesabı askıya alır, bildirim jetonlarını boşaltır. Oturum satırları durur ama
      * kullanılamaz: açık uygulama her istekte 403 account_suspended alır ve kullanıcı
      * neden çıkarıldığını görür (silinseydi genel "oturum doldu" 401'i alırdı).

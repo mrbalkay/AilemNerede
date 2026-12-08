@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../api/models.dart';
+import '../l10n/dil.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -33,17 +34,17 @@ class _InviteSheet extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('${d?.name ?? 'Çember'} davet kodu', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.deniz)),
+          Text(tx('${d?.name ?? 'Çember'} davet kodu', '${d?.name ?? 'Circle'} invite code'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.deniz)),
           const SizedBox(height: 6),
-          const Text('Aile üyen uygulamayı kendi telefonuna kurup bu kodla katılır. Kimse habersizce eklenemez.', style: TextStyle(color: Renk.gri)),
+          Text(tx('Aile üyen uygulamayı kendi telefonuna kurup bu kodla katılır. Kimse habersizce eklenemez.', 'Your family member installs the app on their own phone and joins with this code. Nobody can be added without knowing.'), style: const TextStyle(color: Renk.gri)),
           const SizedBox(height: 18),
           if (inv == null)
-            const Text('Geçerli bir davet kodu yok. Yöneticiden yeni kod oluşturmasını iste.')
+            Text(tx('Geçerli bir davet kodu yok. Yöneticiden yeni kod oluşturmasını iste.', 'There is no valid invite code. Ask an admin to create a new one.'))
           else ...[
             GestureDetector(
               onTap: () {
                 Clipboard.setData(ClipboardData(text: inv.code));
-                showInfo(context, 'Kod kopyalandı');
+                showInfo(context, tx('Kod kopyalandı', 'Code copied'));
               },
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 18),
@@ -58,18 +59,21 @@ class _InviteSheet extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              inv.expiresAt == null ? '' : 'Son geçerlilik: ${DateFormat('d MMMM HH:mm', 'tr').format(inv.expiresAt!)}',
+              inv.expiresAt == null
+                  ? ''
+                  : tx('Son geçerlilik: ${DateFormat('d MMMM HH:mm', Dil.kod).format(inv.expiresAt!)}', 'Expires: ${DateFormat('d MMMM HH:mm', Dil.kod).format(inv.expiresAt!)}'),
               textAlign: TextAlign.center,
               style: const TextStyle(color: Renk.gri),
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: () => SharePlus.instance.share(ShareParams(
-                subject: 'Ailem Nerede? daveti',
-                text: '${d!.name} çemberine katıl! Ailem Nerede? uygulamasını indir ve şu kodu gir: ${inv.code}\n${inv.url}',
+                subject: tx('Ailem Nerede? daveti', 'Ailem Nerede? invitation'),
+                text: tx('${d!.name} çemberine katıl! Ailem Nerede? uygulamasını indir ve şu kodu gir: ${inv.code}\n${inv.url}',
+                    'Join the ${d.name} circle! Download the Ailem Nerede? app and enter this code: ${inv.code}\n${inv.url}'),
               )),
               icon: const Icon(Icons.ios_share_rounded),
-              label: const Text('Daveti paylaş'),
+              label: Text(tx('Daveti paylaş', 'Share invite')),
             ),
           ],
           if (d?.isAdmin == true) ...[
@@ -83,7 +87,7 @@ class _InviteSheet extends StatelessWidget {
                   if (context.mounted) showError(context, e);
                 }
               },
-              child: const Text('Yeni kod oluştur (eskisi geçersiz olur)'),
+              child: Text(tx('Yeni kod oluştur (eskisi geçersiz olur)', 'Create new code (the old one stops working)')),
             ),
           ],
         ]),
@@ -107,10 +111,10 @@ class CircleManageScreen extends StatelessWidget {
     final d = app.detail?.id == circleId ? app.detail : null;
     return Scaffold(
       appBar: AppBar(
-        title: Text(d?.name ?? 'Çember'),
+        title: Text(d?.name ?? tx('Çember', 'Circle')),
         actions: [
           if (d?.isAdmin == true)
-            IconButton(icon: const Icon(Icons.edit_rounded), tooltip: 'Adını değiştir', onPressed: () => _rename(context, d!)),
+            IconButton(icon: const Icon(Icons.edit_rounded), tooltip: tx('Adını değiştir', 'Rename'), onPressed: () => _rename(context, d!)),
         ],
       ),
       body: d == null
@@ -118,29 +122,29 @@ class CircleManageScreen extends StatelessWidget {
           : ListView(children: [
               ListTile(
                 leading: const Icon(Icons.person_add_alt_1_rounded),
-                title: const Text('Üye davet et', style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text(d.invite?.code ?? 'Kod yok'),
+                title: Text(tx('Üye davet et', 'Invite a member'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(d.invite?.code ?? tx('Kod yok', 'No code')),
                 onTap: () => showInviteSheet(context, d),
               ),
               const Divider(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: Text('Üyeler (${d.members.length})', style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.deniz)),
+                child: Text(tx('Üyeler (${d.members.length})', 'Members (${d.members.length})'), style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.deniz)),
               ),
               for (final m in d.members)
                 ListTile(
                   leading: MemberAvatar(name: m.name, color: m.avatarColor, size: 40, userId: m.id, photoVersion: m.photoVersion),
-                  title: Text(m.isMe ? '${m.name} (sen)' : m.name),
+                  title: Text(m.isMe ? tx('${m.name} (sen)', '${m.name} (you)') : m.name),
                   subtitle: Text([
-                    m.role == 'admin' ? 'Yönetici' : 'Üye',
-                    m.sharingEnabled ? 'Paylaşım açık' : 'Paylaşım kapalı',
+                    m.role == 'admin' ? tx('Yönetici', 'Admin') : tx('Üye', 'Member'),
+                    m.sharingEnabled ? tx('Paylaşım açık', 'Sharing on') : tx('Paylaşım kapalı', 'Sharing off'),
                   ].join(' · ')),
                   trailing: d.isAdmin && !m.isMe
                       ? PopupMenuButton<String>(
                           onSelected: (v) => _memberAction(context, d, m, v),
                           itemBuilder: (_) => [
-                            PopupMenuItem(value: 'role', child: Text(m.role == 'admin' ? 'Yöneticilikten çıkar' : 'Yönetici yap')),
-                            const PopupMenuItem(value: 'remove', child: Text('Çemberden çıkar')),
+                            PopupMenuItem(value: 'role', child: Text(m.role == 'admin' ? tx('Yöneticilikten çıkar', 'Remove as admin') : tx('Yönetici yap', 'Make admin'))),
+                            PopupMenuItem(value: 'remove', child: Text(tx('Çemberden çıkar', 'Remove from circle'))),
                           ],
                         )
                       : null,
@@ -148,7 +152,7 @@ class CircleManageScreen extends StatelessWidget {
               const Divider(),
               ListTile(
                 leading: const Icon(Icons.exit_to_app_rounded, color: Renk.sos),
-                title: const Text('Çemberden ayrıl', style: TextStyle(color: Renk.sos, fontWeight: FontWeight.w700)),
+                title: Text(tx('Çemberden ayrıl', 'Leave circle'), style: const TextStyle(color: Renk.sos, fontWeight: FontWeight.w700)),
                 onTap: () => _leave(context, d),
               ),
             ]),
@@ -160,11 +164,11 @@ class CircleManageScreen extends StatelessWidget {
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Çember adı'),
+        title: Text(tx('Çember adı', 'Circle name')),
         content: TextField(controller: c, maxLength: 60, autofocus: true),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Vazgeç')),
-          TextButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Kaydet')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tx('Vazgeç', 'Cancel'))),
+          TextButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: Text(tx('Kaydet', 'Save'))),
         ],
       ),
     );
@@ -185,7 +189,7 @@ class CircleManageScreen extends StatelessWidget {
       if (action == 'role') {
         await app.api.patch('/circles/${d.id}/members/${m.id}', {'role': m.role == 'admin' ? 'member' : 'admin'});
       } else {
-        final ok = await _confirm(context, '${m.name} çemberden çıkarılsın mı?', 'Artık bu çemberin konumlarını göremez.');
+        final ok = await _confirm(context, tx('${m.name} çemberden çıkarılsın mı?', 'Remove ${m.name} from the circle?'), tx('Artık bu çemberin konumlarını göremez.', 'They will no longer be able to see this circle\'s locations.'));
         if (!ok) return;
         await app.api.delete('/circles/${d.id}/members/${m.id}');
       }
@@ -196,7 +200,7 @@ class CircleManageScreen extends StatelessWidget {
   }
 
   Future<void> _leave(BuildContext context, CircleDetail d) async {
-    final ok = await _confirm(context, '${d.name} çemberinden ayrılmak istiyor musun?', 'Konumun bu çemberle paylaşılmaz. Tekrar katılmak için yeni davet kodu gerekir.');
+    final ok = await _confirm(context, tx('${d.name} çemberinden ayrılmak istiyor musun?', 'Do you want to leave the ${d.name} circle?'), tx('Konumun bu çemberle paylaşılmaz. Tekrar katılmak için yeni davet kodu gerekir.', 'Your location will no longer be shared with this circle. You will need a new invite code to join again.'));
     if (!ok || !context.mounted) return;
     try {
       await context.read<AppState>().leaveCircle(d.id);
@@ -214,8 +218,8 @@ Future<bool> _confirm(BuildContext context, String title, String body) async {
       title: Text(title),
       content: Text(body),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
-        TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Evet', style: TextStyle(color: Renk.sos))),
+        TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tx('Vazgeç', 'Cancel'))),
+        TextButton(onPressed: () => Navigator.pop(c, true), child: Text(tx('Evet', 'Yes'), style: const TextStyle(color: Renk.sos))),
       ],
     ),
   );

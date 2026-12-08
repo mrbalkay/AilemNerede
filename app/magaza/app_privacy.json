@@ -1,0 +1,12 @@
+[
+  {"category": "PRECISE_LOCATION", "purposes": ["APP_FUNCTIONALITY"], "data_protections": ["DATA_LINKED_TO_YOU"]},
+  {"category": "NAME", "purposes": ["APP_FUNCTIONALITY"], "data_protections": ["DATA_LINKED_TO_YOU"]},
+  {"category": "EMAIL_ADDRESS", "purposes": ["APP_FUNCTIONALITY"], "data_protections": ["DATA_LINKED_TO_YOU"]},
+  {"category": "DEVICE_ID", "purposes": ["APP_FUNCTIONALITY"], "data_protections": ["DATA_LINKED_TO_YOU"]},
+  {"category": "OTHER_USER_CONTENT", "purposes": ["APP_FUNCTIONALITY"], "data_protections": ["DATA_LINKED_TO_YOU"]},
+  {"category": "OTHER_DATA", "purposes": ["APP_FUNCTIONALITY"], "data_protections": ["DATA_LINKED_TO_YOU"]},
+  {"category": "PRODUCT_INTERACTION", "purposes": ["ANALYTICS"], "data_protections": ["DATA_LINKED_TO_YOU"]},
+  {"category": "OTHER_DIAGNOSTIC_DATA", "purposes": ["APP_FUNCTIONALITY", "ANALYTICS"], "data_protections": ["DATA_LINKED_TO_YOU"]},
+  {"category": "FITNESS", "purposes": ["APP_FUNCTIONALITY"], "data_protections": ["DATA_LINKED_TO_YOU"]},
+  {"category": "PHOTOS_OR_VIDEOS", "purposes": ["APP_FUNCTIONALITY"], "data_protections": ["DATA_LINKED_TO_YOU"]}
+]

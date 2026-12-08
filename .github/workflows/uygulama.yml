@@ -56,6 +56,8 @@ jobs:
   android:
     name: Android (APK + AAB)
     needs: denetim
+    # Mağaza derlemesi yalnızca elle (Run workflow) ya da v* etiketiyle alınır; her push'ta değil.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: app } }
     env:
@@ -100,6 +102,8 @@ jobs:
   ios:
     name: iOS
     needs: denetim
+    # Mağaza derlemesi yalnızca elle (Run workflow) ya da v* etiketiyle alınır; her push'ta değil.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: macos-latest
     # Bulut imzası sertifika listesine bakıp kendi ürettiğini iptal eder: iki iOS işi aynı anda çalışmasın
     concurrency: { group: ios-imza, cancel-in-progress: false }

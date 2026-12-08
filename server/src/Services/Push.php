@@ -6,6 +6,7 @@ namespace AilemNerede\Services;
 use AilemNerede\Core\Config;
 use AilemNerede\Core\Db;
 use AilemNerede\Core\Deferred;
+use AilemNerede\Core\Dil;
 
 /**
  * Firebase Cloud Messaging HTTP v1 istemcisi (bağımlılıksız, saf PHP + cURL + OpenSSL).
@@ -38,6 +39,37 @@ final class Push
         });
     }
 
+    /**
+     * Alıcıları kayıtlı dillerine (users.lang) göre gruplar: metinli bildirimler her alıcıya kendi dilinde
+     * gönderilir. Silinmiş kullanıcılar listede yer almaz.
+     * @param list<int> $userIds
+     * @return array<string,list<int>> dil ('tr'/'en') => kullanıcı id'leri
+     */
+    public static function byLang(array $userIds): array
+    {
+        $userIds = array_values(array_unique(array_map('intval', $userIds)));
+        if ($userIds === []) {
+            return [];
+        }
+        $in = implode(',', array_fill(0, count($userIds), '?'));
+        $out = [];
+        try {
+            $rows = Db::all("SELECT id, lang FROM users WHERE id IN ($in) ORDER BY id", $userIds);
+        } catch (\PDOException $e) {
+            // Migration eksik (lang sütunu yok): herkes Türkçe sayılır, bildirim yine gider
+            if (!Accounts::sutunYok($e)) {
+                throw $e;
+            }
+            Accounts::migrationUyarisi();
+            $rows = Db::all("SELECT id, NULL AS lang FROM users WHERE id IN ($in) ORDER BY id", $userIds);
+        }
+        foreach ($rows as $r) {
+            $out[Dil::gecerli($r['lang'])][] = (int) $r['id'];
+        }
+        ksort($out);
+        return $out;
+    }
+
     /** @param list<int> $userIds @param array<string,scalar> $data */
     private static function sendNow(array $userIds, string $title, string $body, array $data, string $channel, bool $dataOnly): void
     {
@@ -47,7 +79,12 @@ final class Push
               WHERE user_id IN ($in) AND push_token IS NOT NULL AND platform <> 'web'",
             $userIds
         );
-        self::$sent[] = ['users' => $userIds, 'title' => $title, 'body' => $body, 'data' => $data, 'devices' => count($devices)];
+        $kayit = ['users' => $userIds, 'title' => $title, 'body' => $body, 'data' => $data, 'devices' => count($devices)];
+        self::$sent[] = $kayit;
+        if (Config::get('app.env') === 'test') {
+            // Testlerde gönderimler dosyaya da yazılır (Mailer gibi): uçtan uca testte incelenir
+            @file_put_contents(sys_get_temp_dir() . '/ailemnerede-test-push.jsonl', json_encode($kayit, JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND | LOCK_EX);
+        }
 
         if (!Config::get('fcm.enabled') || $devices === []) {
             return;

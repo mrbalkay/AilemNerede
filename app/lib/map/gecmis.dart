@@ -3,6 +3,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import '../api/models.dart';
 import '../services/hareket.dart';
 import 'harita_verisi.dart';
+import '../l10n/dil.dart';
 
 /// Günlük geçmiş: duraklar, etkinliğe göre rota parçaları, kaydırma çubuğunun gösterdiği nokta.
 /// Saf Dart, test edilir. Adres bulmak için konum hiçbir dış servise gönderilmez.
@@ -29,7 +30,7 @@ String _saat(DateTime t) {
 }
 
 /// "Okul · 08:10-15:20" ya da "Durak · 12:05-12:40"
-String durakEtiketi(Durak d) => '${d.yerAdi ?? 'Durak'} · ${_saat(d.bas)}-${_saat(d.son)}';
+String durakEtiketi(Durak d) => '${d.yerAdi ?? tx('Durak', 'Stop')} · ${_saat(d.bas)}-${_saat(d.son)}';
 
 /// Ardışık noktalar kümenin ortasına [yaricapM] içinde kaldıkça aynı kümededir (GPS saçılması
 /// durağı bölmez); kümenin ilk ve son noktası arası en az [enAz] ise durak sayılır. Telefon dururken

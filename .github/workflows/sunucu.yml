@@ -25,6 +25,8 @@ jobs:
           --health-interval=5s --health-timeout=5s --health-retries=20
     env:
       AN_APP_ENV: test
+      # GET /app/version testinde sürümün ortamdan geldiği denetlenir
+      AN_IOS_LATEST: '9.9.9'
       AN_APP_DEBUG: 'true'
       AN_DB_HOST: 127.0.0.1
       AN_DB_PORT: '3306'

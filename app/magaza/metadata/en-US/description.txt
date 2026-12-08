@@ -1,0 +1,34 @@
+Ailem Nerede? ("Where is my family?") puts your family on one map. Did your child get to school? Has your partner left work? You know without calling or texting.
+
+No hidden tracking. Everyone installs the app on their own phone, joins the circle themselves with an invite code, and can always see what they are sharing.
+
+WHAT IT DOES
+
+• Live map: the location and battery level of everyone in your circle on one screen.
+• Place alerts: add places like Home, School and Work. Get notified when someone arrives or leaves.
+• Activity: who arrived where, who left, whose battery is running low, in order through the day.
+• Daily history: the route a member took that day, for up to 30 days.
+• SOS button: press and hold; when the countdown ends, your whole circle gets an urgent alert with your location.
+• Request a location update: ask a member for their current location with one tap.
+• Low battery alert: the circle is told when a member's phone is about to turn off.
+
+YOU ARE IN CONTROL
+
+• Turn sharing off at any time, circle by circle. The members of your circle can see that you did.
+• Only the people in circles you joined can see your location.
+• No ads, no data selling, no tracking.
+• Download your data or delete your account completely, right in the app.
+
+GETTING STARTED
+
+1. Create an account and set up a circle.
+2. Share the invite code with your family.
+3. Everyone enters the code on their own phone to join.
+
+BACKGROUND LOCATION
+
+For place alerts to work while the app is closed, location permission must be set to "Always". Continued use of GPS running in the background can decrease battery life.
+
+The SOS button does not replace emergency services. If your life is in danger, call your local emergency number first.
+
+The app is available in Turkish and English.

@@ -19,6 +19,9 @@ final class Config
         'AN_APP_DEBUG' => 'app.debug',
         'AN_BASE_URL' => 'app.base_url',
         'AN_FCM_ENABLED' => 'fcm.enabled',
+        'AN_IOS_LATEST' => 'mobile.ios_latest_version',
+        'AN_ANDROID_LATEST' => 'mobile.android_latest_version',
+        'AN_APP_STORE_URL' => 'mobile.app_store_url',
     ];
 
     public static function load(string $dir): void

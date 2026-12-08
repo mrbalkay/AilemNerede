@@ -5,6 +5,7 @@ namespace AilemNerede\Controllers;
 
 use AilemNerede\Core\Auth;
 use AilemNerede\Core\Db;
+use AilemNerede\Core\Dil;
 use AilemNerede\Core\HttpException;
 use AilemNerede\Core\RateLimiter;
 use AilemNerede\Core\Request;
@@ -44,7 +45,7 @@ final class CircleController
         $uid = Auth::id();
         RateLimiter::hit('circle-create:' . $uid, 10, 86400);
         if ((int) Db::value('SELECT COUNT(*) FROM circle_members WHERE user_id = ?', [$uid]) >= self::MAX_CIRCLES_PER_USER) {
-            throw HttpException::conflict('too_many_circles', 'En fazla ' . self::MAX_CIRCLES_PER_USER . ' çembere üye olabilirsiniz.');
+            throw HttpException::conflict('too_many_circles', Dil::t('En fazla ' . self::MAX_CIRCLES_PER_USER . ' çembere üye olabilirsiniz.', 'You can be a member of up to ' . self::MAX_CIRCLES_PER_USER . ' circles.'));
         }
         $id = Db::transaction(static function () use ($name, $uid) {
             $id = Db::insert('circles', ['name' => $name, 'created_by' => $uid]);
@@ -87,17 +88,20 @@ final class CircleController
 
         $circle = Db::one('SELECT * FROM circles WHERE invite_code = ?', [$code]);
         if ($circle === null || strtotime($circle['invite_expires_at'] . ' UTC') < time()) {
-            throw new HttpException(404, 'invalid_code', 'Davet kodu geçersiz veya süresi dolmuş. Çember yöneticisinden yeni kod isteyin.');
+            throw new HttpException(404, 'invalid_code', Dil::t(
+                'Davet kodu geçersiz veya süresi dolmuş. Çember yöneticisinden yeni kod isteyin.',
+                'This invite code is invalid or has expired. Ask the circle admin for a new one.'
+            ));
         }
         $cid = (int) $circle['id'];
         if (Db::value('SELECT 1 FROM circle_members WHERE circle_id = ? AND user_id = ?', [$cid, $uid])) {
             return new Response(self::detail($cid, $uid));
         }
         if ((int) Db::value('SELECT COUNT(*) FROM circle_members WHERE circle_id = ?', [$cid]) >= self::MAX_MEMBERS) {
-            throw HttpException::conflict('circle_full', 'Bu çember dolu (en fazla ' . self::MAX_MEMBERS . ' üye).');
+            throw HttpException::conflict('circle_full', Dil::t('Bu çember dolu (en fazla ' . self::MAX_MEMBERS . ' üye).', 'This circle is full (up to ' . self::MAX_MEMBERS . ' members).'));
         }
         if ((int) Db::value('SELECT COUNT(*) FROM circle_members WHERE user_id = ?', [$uid]) >= self::MAX_CIRCLES_PER_USER) {
-            throw HttpException::conflict('too_many_circles', 'En fazla ' . self::MAX_CIRCLES_PER_USER . ' çembere üye olabilirsiniz.');
+            throw HttpException::conflict('too_many_circles', Dil::t('En fazla ' . self::MAX_CIRCLES_PER_USER . ' çembere üye olabilirsiniz.', 'You can be a member of up to ' . self::MAX_CIRCLES_PER_USER . ' circles.'));
         }
         Db::insert('circle_members', ['circle_id' => $cid, 'user_id' => $uid, 'role' => 'member']);
         $u = Auth::user();
@@ -113,14 +117,14 @@ final class CircleController
         $me = Auth::id();
         $myMembership = Circles::requireMember($cid, $me);
         if ($target !== $me && $myMembership['role'] !== 'admin') {
-            throw HttpException::forbidden('Üyeleri yalnızca çember yöneticisi çıkarabilir.');
+            throw HttpException::forbidden(Dil::t('Üyeleri yalnızca çember yöneticisi çıkarabilir.', 'Only a circle admin can remove members.'));
         }
         $targetUser = Db::one(
             'SELECT u.name FROM circle_members cm JOIN users u ON u.id = cm.user_id WHERE cm.circle_id = ? AND cm.user_id = ?',
             [$cid, $target]
         );
         if ($targetUser === null) {
-            throw HttpException::notFound('Üye bulunamadı.');
+            throw HttpException::notFound(Dil::t('Üye bulunamadı.', 'Member not found.'));
         }
         Db::transaction(static function () use ($cid, $target, $targetUser, $myMembership) {
             Circles::removeMember($cid, $target);
@@ -142,7 +146,7 @@ final class CircleController
             $admins = (int) Db::value("SELECT COUNT(*) FROM circle_members WHERE circle_id = ? AND role = 'admin'", [$cid]);
             $isAdmin = Db::value("SELECT 1 FROM circle_members WHERE circle_id = ? AND user_id = ? AND role = 'admin'", [$cid, $target]);
             if ($isAdmin && $admins <= 1) {
-                throw HttpException::conflict('last_admin', 'Çemberde en az bir yönetici kalmalıdır.');
+                throw HttpException::conflict('last_admin', Dil::t('Çemberde en az bir yönetici kalmalıdır.', 'A circle needs at least one admin.'));
             }
         }
         Db::run('UPDATE circle_members SET role = ? WHERE circle_id = ? AND user_id = ?', [$role, $cid, $target]);
@@ -171,7 +175,7 @@ final class CircleController
         $me = Auth::id();
         Circles::requireMember($cid, $me);
         if (!Circles::canSeeLocation($cid, $me, $target)) {
-            throw HttpException::forbidden('Bu üye konum paylaşımını kapattı.');
+            throw HttpException::forbidden(Dil::t('Bu üye konum paylaşımını kapattı.', 'This member has turned off location sharing.'));
         }
         RateLimiter::hit("ping:$me:$target", 2, 60);
         Push::toUsers([$target], '', '', ['type' => 'location_request', 'circle_id' => $cid, 'from' => $me], 'silent', true);
@@ -183,7 +187,7 @@ final class CircleController
     {
         $c = Db::one('SELECT * FROM circles WHERE id = ?', [$cid]);
         if ($c === null) {
-            throw HttpException::notFound('Çember bulunamadı.');
+            throw HttpException::notFound(Dil::t('Çember bulunamadı.', 'Circle not found.'));
         }
         $rows = Db::all(
             "SELECT u.id, u.name, u.avatar_color, up.version AS photo_version, cm.role, cm.sharing_enabled, cm.joined_at,

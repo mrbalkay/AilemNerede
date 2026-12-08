@@ -5,8 +5,9 @@ Aileler için konum paylaşım uygulaması. Çemberdeki herkes uygulamayı **ken
 - **Tanıtım sitesi, web uygulaması ve API:** https://ailemnerede.balkay.net
 - **Sunucu:** saf PHP 8.1+ ve MySQL 8, kendi VPS'inizde (Hestia panelde her şey `public_html` altında). Composer veya üçüncü taraf bulut veritabanı gerekmez. Kurulum `setup.php` sihirbazıyla yapılır.
 - **Yönetim paneli:** `/yonetim`. Kullanıcılar, Pro'ya geçenler, site ziyaretçileri (tekil/toplam, insan/bot). İki aşamalı doğrulama, IP kısıtı, işlem günlüğü. Panelde konum görüntüleme yoktur: konum ve konum geçmişi yalnızca kullanıcının ve çemberinindir.
-- **Mobil:** Flutter (Android, iOS). Web sürümü yalnızca görüntüler, konum paylaşmaz.
-- **Derleme:** tüm derlemeler GitHub Actions'ta yapılır.
+- **Mobil:** Flutter (Android, iPhone). Web sürümü yalnızca görüntüler, konum paylaşmaz.
+- **Diller:** Türkçe ve İngilizce (uygulama, API mesajları, bildirimler, site). Telefonun dili izlenir, Ben > Dil'den değiştirilir.
+- **Derleme:** tüm derlemeler GitHub Actions'ta yapılır. Her push'ta yalnızca analiz, test ve web derlemesi çalışır; Android/iOS mağaza derlemesi (TestFlight yüklemesi dahil) Actions > "Uygulama (Android, iOS, Web)" > Run workflow ile ya da `v*` etiketiyle alınır.
 
 ## Özellikler
 
@@ -37,6 +38,7 @@ docs/     Kurulum, API, mağaza başvurusu, tam paket yol haritası
 |---|---|
 | `Sunucu (PHP + MySQL)` | PHP sözdizimi denetimi, MySQL 8 üzerinde migration, uçtan uca API testi, kurulum sihirbazı ve yönetim paneli testi. Testler geçerse Hestia'ya yüklenecek `sunucu-paketi` (public_html) artifact'ını üretir |
 | `Uygulama (Android, iOS, Web)` | `flutter analyze` ve `flutter test`, APK + AAB, iOS (imzasız veya imzalı IPA), web. `v*` etiketinde GitHub sürümü oluşturur |
+| `Mağaza (App Store Connect)` | `app/magaza/` altındaki mağaza metinlerini ve ekran görüntülerini App Store Connect'e yükler (incelemeye göndermez) |
 | `VPS'e yayın` | `main` dalına gönderimde public_html paketini üretir, sunucuya rsync ile yükler (ayar dosyalarına dokunmaz), migration uygular |
 
 Derlenen dosyalar her çalıştırmanın **Artifacts** bölümündedir. Gerekli secrets ve ayarlar için [docs/KURULUM.md](docs/KURULUM.md).

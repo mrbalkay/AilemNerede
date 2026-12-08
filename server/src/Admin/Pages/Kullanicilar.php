@@ -11,7 +11,7 @@ use AilemNerede\Core\Db;
 final class Kullanicilar
 {
     private const PER_PAGE = 50;
-    private const FILTERS = ['' => 'Tümü', 'pro' => 'Pro', 'askida' => 'Askıda', 'cocuk' => '18 yaş altı', 'android' => 'Android', 'ios' => 'iOS', 'web' => 'Web'];
+    private const FILTERS = ['' => 'Tümü', 'pro' => 'Pro', 'askida' => 'Askıda', 'cocuk' => '13-17 yaş', 'android' => 'Android', 'ios' => 'iOS', 'web' => 'Web'];
     private const SORTS = ['yeni' => 'En yeni', 'eski' => 'En eski', 'ad' => 'Ada göre', 'son' => 'Son görülme'];
 
     public static function show(): void
@@ -76,7 +76,7 @@ final class Kullanicilar
             }
             echo '<div class="kaydir"><table class="tablo"><thead><tr><th>Ad</th><th>E-posta</th><th>Kayıt</th><th>Son görülme</th><th>Cihaz</th><th class="sayi">Çember</th><th>Pro</th><th>Durum</th></tr></thead><tbody>';
             foreach ($rows as $r) {
-                echo '<tr><td><a href="/yonetim/kullanicilar/' . (int) $r['id'] . '">' . View::e($r['name']) . '</a>' . ($r['age_group'] === 'minor' ? ' <span class="durum">18-</span>' : '') . '</td>'
+                echo '<tr><td><a href="/yonetim/kullanicilar/' . (int) $r['id'] . '">' . View::e($r['name']) . '</a>' . ($r['age_group'] === 'minor' ? ' <span class="durum">13-17</span>' : '') . '</td>'
                     . '<td>' . View::e($r['email']) . '</td><td>' . View::dt($r['created_at'], false) . '</td><td>' . View::dt($r['son_gorulme']) . '</td>'
                     . '<td>' . View::e(self::platforms((string) $r['platformlar'])) . '</td><td class="sayi">' . View::n($r['cemberler']) . '</td>'
                     . '<td>' . ($r['pro'] ? '<span class="durum iyi">Pro</span>' : '') . '</td>'

@@ -1,19 +1,189 @@
+import CoreLocation
 import Flutter
 import UIKit
 import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  /// Konum paylaşımı açıkken uygulama sonlansa da iOS'un onu yeniden başlatması için
+  private let arkaPlanKonum = ArkaPlanKonum()
+
+  /// Sahne bağlanmadan arka planda başlatılırsa (konum olayı) Dart'ı çalıştıran motor
+  private var arkaPlanMotoru: FlutterEngine?
+  private var ortukMotorHazir = false
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     // Uygulama açıkken gelen yerel bildirimler de görünsün
     UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    // Konum olayıyla (önemli konum değişikliği) arka planda yeniden başlatıldıysa izleme hemen
+    // yeniden kurulmalı (Apple: yeni yönetici + startMonitoringSignificantLocationChanges).
+    let konumlaAcildi = launchOptions?[.location] != nil
+    arkaPlanKonum.baslat(konumOlayiylaAcildi: konumlaAcildi)
+    let sonuc = super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    if konumlaAcildi {
+      // iOS arka plan başlatmasında sahneyi (ve onunla Flutter motorunu) bağlamayabilir.
+      // Kısa süre içinde örtük motor kurulmadıysa Dart'ın arka plan giriş noktasını (arkaPlanMain:
+      // arayüzsüz bootstrap → konum akışı; izin/pencere yok) başsız bir motorda çalıştır.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+        self?.gerekirseArkaPlanMotoruBaslat()
+      }
+    }
+    return sonuc
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    arkaPlanKonum.kanalKur(engineBridge.applicationRegistrar.messenger())
+    ortukMotorHazir = true
+    // Arayüz geldi: başsız motoru kapat (iki Dart örneği aynı anda konum göndermesin)
+    arkaPlanMotorunuKapat()
+  }
+
+  /// Başsız motordaki Dart'a önce konum akışını ve zamanlayıcıları durdurmasını söyler
+  /// ("arkaPlanKapat"), yanıtı (en çok [kapatmaBeklemesi]) bekleyip motoru yok eder. Yerel önemli
+  /// konum izlemesi açık kalır; arayüz motorunun Dart'ı akışı kendisi yeniden kurar.
+  private func arkaPlanMotorunuKapat() {
+    guard let motor = arkaPlanMotoru else { return }
+    arkaPlanMotoru = nil
+    var bitti = false
+    let yokEt = {
+      guard !bitti else { return }
+      bitti = true
+      motor.destroyContext()
+    }
+    let kanal = FlutterMethodChannel(name: "ailemnerede/arkaplan", binaryMessenger: motor.binaryMessenger)
+    kanal.invokeMethod("arkaPlanKapat", arguments: nil) { _ in
+      // Motorun kendi yanıt geri çağrısının içinde yok etme: bir sonraki turda
+      DispatchQueue.main.async { yokEt() }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + AppDelegate.kapatmaBeklemesi) { yokEt() }
+  }
+
+  private static let kapatmaBeklemesi: TimeInterval = 2
+
+  private func gerekirseArkaPlanMotoruBaslat() {
+    guard !ortukMotorHazir, arkaPlanMotoru == nil,
+      UIApplication.shared.applicationState == .background
+    else { return }
+    let motor = FlutterEngine(name: "ailemnerede.arkaplan", project: nil, allowHeadlessExecution: true)
+    // main() değil: arayüzü (runApp, izin pencereleri) çalıştırmayan ayrı giriş noktası (lib/main.dart)
+    guard motor.run(withEntrypoint: "arkaPlanMain") else { return }
+    GeneratedPluginRegistrant.register(with: motor)
+    arkaPlanKonum.kanalKur(motor.binaryMessenger)
+    arkaPlanMotoru = motor
+  }
+}
+
+/// Önemli konum değişikliği izlemesi. Standart konum akışı (geolocator) sonlanan uygulamayı geri
+/// getirmez; bu izleme getirir (yeniden başlatma, bellek nedeniyle kapatma, güncelleme sonrası).
+///
+/// * Dart, paylaşım başlayınca "arkaPlanIzlemeyiBaslat", durunca "arkaPlanIzlemeyiDurdur" çağırır.
+///   Bayrak UserDefaults'ta saklanır; arka planda yeniden başlatmada Flutter hazır olmadan okunur.
+/// * İzleme yalnızca bayrak açık VE "Her zaman" izni varken çalışır (izin değişince yeniden denetlenir).
+/// * Köprü: konum olayıyla uyanınca Dart akışı kurulana dek (en çok [kopruSuresi]) standart güncellemeler
+///   açılır; böylece iOS süreci ~10 sn sonra askıya almaz. Dart "arkaPlanIzlemeyiBaslat" deyince kapanır.
+final class ArkaPlanKonum: NSObject, CLLocationManagerDelegate {
+  private static let acikAnahtari = "an_arka_plan_konum_izleme"
+  private static let kopruSuresi: TimeInterval = 180
+
+  private let yonetici = CLLocationManager()
+  private var kanal: FlutterMethodChannel?
+  private var dartAkisiAcik = false
+  private var kopruAcik = false
+  private var kopruZamanlayici: Timer?
+
+  private var izlemeAcik: Bool {
+    get { UserDefaults.standard.bool(forKey: Self.acikAnahtari) }
+    set { UserDefaults.standard.set(newValue, forKey: Self.acikAnahtari) }
+  }
+
+  private var herZamanIzni: Bool { yonetici.authorizationStatus == .authorizedAlways }
+
+  override init() {
+    super.init()
+    yonetici.delegate = self
+    yonetici.desiredAccuracy = kCLLocationAccuracyHundredMeters
+    yonetici.distanceFilter = 100
+    yonetici.pausesLocationUpdatesAutomatically = false
+    yonetici.allowsBackgroundLocationUpdates = true
+    yonetici.showsBackgroundLocationIndicator = false
+  }
+
+  func baslat(konumOlayiylaAcildi: Bool) {
+    uygula()
+    if konumOlayiylaAcildi { kopruyuAc() }
+  }
+
+  func kanalKur(_ messenger: FlutterBinaryMessenger) {
+    // Yeni motor = henüz akışını bildirmemiş yeni Dart örneği
+    dartAkisiAcik = false
+    let k = FlutterMethodChannel(name: "ailemnerede/konum", binaryMessenger: messenger)
+    k.setMethodCallHandler { [weak self] call, result in
+      guard let self else {
+        result(nil)
+        return
+      }
+      switch call.method {
+      case "arkaPlanIzlemeyiBaslat":
+        self.izlemeAcik = true
+        self.dartAkisiAcik = true
+        self.kopruyuKapat()
+        self.uygula()
+        result(self.herZamanIzni)
+      case "arkaPlanIzlemeyiDurdur":
+        self.izlemeAcik = false
+        self.dartAkisiAcik = false
+        self.kopruyuKapat()
+        self.uygula()
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    kanal = k
+  }
+
+  /// İzlemeyi bayrağa ve izne göre aç/kapat (tekrar çağrılabilir)
+  private func uygula() {
+    if izlemeAcik && herZamanIzni && CLLocationManager.significantLocationChangeMonitoringAvailable() {
+      yonetici.startMonitoringSignificantLocationChanges()
+    } else {
+      yonetici.stopMonitoringSignificantLocationChanges()
+      kopruyuKapat()
+    }
+  }
+
+  private func kopruyuAc() {
+    guard izlemeAcik, herZamanIzni, !dartAkisiAcik, !kopruAcik else { return }
+    kopruAcik = true
+    yonetici.startUpdatingLocation()
+    kopruZamanlayici?.invalidate()
+    kopruZamanlayici = Timer.scheduledTimer(withTimeInterval: Self.kopruSuresi, repeats: false) { [weak self] _ in
+      self?.kopruyuKapat()
+    }
+  }
+
+  private func kopruyuKapat() {
+    kopruZamanlayici?.invalidate()
+    kopruZamanlayici = nil
+    guard kopruAcik else { return }
+    kopruAcik = false
+    yonetici.stopUpdatingLocation()
+  }
+
+  func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+    uygula()
+  }
+
+  func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+    // Askıdayken önemli değişiklikle uyandırıldı ve Dart akışı çalışmıyor: Dart'a zaman tanı
+    if !dartAkisiAcik { kopruyuAc() }
+  }
+
+  func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+    // Geçici hatalar (kCLErrorLocationUnknown) yok sayılır; izin reddi yetki değişikliğiyle gelir
   }
 }

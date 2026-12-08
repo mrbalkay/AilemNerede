@@ -1,6 +1,7 @@
 // Sunucu yanıtlarının modelleri. Alan adları API ile birebir aynıdır (docs/API.md).
 
 import '../services/hareket.dart';
+import '../l10n/dil.dart';
 
 DateTime? _date(dynamic v) => v is String ? DateTime.tryParse(v)?.toLocal() : null;
 double? _dbl(dynamic v) => v is num ? v.toDouble() : null;
@@ -182,12 +183,13 @@ class Member {
   }
 }
 
-/// Türkçe büyük harf kuralıyla baş harf (i → İ, ı → I)
+/// Baş harf. Türkçede Türkçe büyük harf kuralı uygulanır (i → İ); İngilizcede i → I.
+/// ı her iki dilde de I olur.
 String initialOf(String name) {
   final t = name.trim();
   if (t.isEmpty) return '?';
   final c = String.fromCharCode(t.runes.first);
-  if (c == 'i') return 'İ';
+  if (c == 'i' && !Dil.ingilizce) return 'İ';
   if (c == 'ı') return 'I';
   return c.toUpperCase();
 }
@@ -302,11 +304,11 @@ class FeedEvent {
     final place = data['place_name'] ?? '';
     switch (type) {
       case 'place_created':
-        return '$name yeni bir yer ekledi: $place';
+        return tx('$name yeni bir yer ekledi: $place', '$name added a new place: $place');
       case 'arrive':
-        return '$name vardı: $place';
+        return tx('$name vardı: $place', '$name arrived: $place');
       case 'leave':
-        return '$name ayrıldı: $place';
+        return tx('$name ayrıldı: $place', '$name left: $place');
       case 'trip_completed':
         return '$name $body';
       default:

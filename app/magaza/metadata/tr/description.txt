@@ -1,0 +1,34 @@
+Ailem Nerede? ailenin birbirini tek haritada görmesini sağlar. Çocuğun okula vardı mı, eşin işten çıktı mı? Aramadan, mesaj atmadan bilirsin.
+
+Gizli takip yok. Herkes uygulamayı kendi telefonuna kendisi kurar, davet koduyla çembere kendisi katılır ve neyi paylaştığını her zaman görür.
+
+NELER YAPAR?
+
+• Canlı harita: çemberindeki herkesin konumu ve pil durumu tek ekranda.
+• Yer bildirimleri: "Ev", "Okul", "İş" gibi yerler ekle. Biri vardığında ya da ayrıldığında haberin olsun.
+• Akış: gün içinde kim nereye vardı, kim ayrıldı, kimin pili azaldı; hepsi sırayla.
+• Günlük geçmiş: bir üyenin o gün izlediği rota, 30 güne kadar.
+• SOS düğmesi: basılı tut, geri sayım bitince bütün çemberine konumunla birlikte acil uyarı gitsin.
+• Konumunu güncelle: bir üyeden güncel konumunu tek dokunuşla iste.
+• Düşük pil uyarısı: bir üyenin telefonu kapanmak üzereyken çember bilgilendirilir.
+
+KONTROL SENDE
+
+• Paylaşımı istediğin an, çember bazında kapatabilirsin. Kapattığında çemberindekiler bunu görür.
+• Konumunu yalnızca kendi katıldığın çemberlerdeki kişiler görür.
+• Reklam yok, veri satışı yok, izleme (tracking) yok.
+• Verilerini uygulamadan indirebilir, hesabını uygulamadan tamamen silebilirsin.
+
+NASIL BAŞLANIR?
+
+1. Hesap oluştur ve bir çember kur.
+2. Davet kodunu ailenle paylaş.
+3. Herkes kendi telefonunda kodu girip katılsın.
+
+ARKA PLANDA KONUM
+
+Yer bildirimlerinin uygulama kapalıyken de çalışması için konum izninin "Her Zaman" olarak verilmesi gerekir. Arka planda sürekli GPS kullanımı pil ömrünü azaltabilir.
+
+SOS düğmesi acil durum hizmetlerinin yerini tutmaz. Hayati tehlikede önce 112'yi ara.
+
+Uygulama Türkçe ve İngilizce kullanılabilir.

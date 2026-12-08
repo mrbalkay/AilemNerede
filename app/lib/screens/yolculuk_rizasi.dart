@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/dil.dart';
+
 /// Uygulamanın gösterdiği rıza metninin sürümü. Sunucu (AuthController::TRIP_CONSENT_VERSION)
 /// hızı yalnızca bu sürüme verilmiş rızayla gösterir; metin değişirse ikisi birlikte yükseltilir.
-const yolculukRizaSurumu = '2026-12-v3';
+const yolculukRizaSurumu = '2026-12-v4';
 
 /// Yolculuk rızası isteği: kararla birlikte gösterilen metnin sürümü gider
 Map<String, Object> yolculukRizasi(bool verildi) => {'trip_summary': verildi, 'trip_summary_version': yolculukRizaSurumu};
@@ -17,17 +19,22 @@ Future<bool?> yolculukRizasiSor(BuildContext context) {
       canPop: false,
       child: AlertDialog(
         icon: const Icon(Icons.directions_car_rounded),
-        title: const Text('Hız ve yolculuk özetleri'),
-        content: const Text(
+        title: Text(tx('Hız ve yolculuk özetleri', 'Speed and trip summaries')),
+        content: Text(tx(
           'Araçtayken anlık hızın ve gidiş yönün çemberindekilere görünsün mü? Bir yere vardığında da '
-          '"12,4 km yolu 18 dakikada tamamladı" gibi bir özet gider: mesafe, süre ve en yüksek hız. '
-          'Bunlar yalnızca konum paylaşımını açık tuttuğun çemberlere gider.\n\n'
-          'Paylaşmazsan hızın ve yolculuk özetin paylaşılmaz; "Araçta" durumun yine görünür. '
-          'Kararını Ben sekmesinden istediğin an değiştirebilirsin.',
-        ),
+              '"12,4 km yolu 18 dakikada tamamladı" gibi bir özet gider: mesafe, süre ve en yüksek hız. '
+              'Bunlar yalnızca konum paylaşımını açık tuttuğun çemberlere gider.\n\n'
+              'Paylaşmazsan hızın ve yolculuk özetin paylaşılmaz; "Araçta" durumun yine görünür. '
+              'Kararını Ben > Hesap ayarları\'ndan istediğin an değiştirebilirsin.',
+          'Should the people in your circle see your live speed and heading while you are in a vehicle? When you arrive somewhere, '
+              'a summary such as "completed 12.4 km in 18 minutes" is also sent: distance, duration and top speed. '
+              'These only go to circles where you keep location sharing on.\n\n'
+              'If you choose not to share, your speed and trip summaries are not shared; your "Driving" status is still visible. '
+              'You can change your decision at any time in Me > Account settings.',
+        )),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Paylaşma')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Paylaş')),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tx('Paylaşma', 'Don\'t share'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tx('Paylaş', 'Share'))),
         ],
       ),
     ),

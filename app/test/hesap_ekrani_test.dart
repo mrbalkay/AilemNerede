@@ -1,5 +1,6 @@
 import 'package:ailemnerede/api/api.dart';
 import 'package:ailemnerede/api/models.dart';
+import 'package:ailemnerede/l10n/dil.dart';
 import 'package:ailemnerede/screens/hesap_ekrani.dart';
 import 'package:ailemnerede/state/app_state.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -41,6 +42,17 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(HesapEkrani), findsNothing);
     expect(find.text('kök'), findsOneWidget);
+  });
+
+  testWidgets('İngilizce seçiliyken şifre formu İngilizce', (t) async {
+    Dil.testIcin('en');
+    addTearDown(() => Dil.testIcin('tr'));
+    await _ac(t, SifreFormu(kaydet: (m, y) async {}, bitti: () {}));
+    expect(find.widgetWithText(TextField, 'Current password'), findsOneWidget);
+    await t.tap(find.text('Change password'));
+    await t.pumpAndSettle();
+    expect(find.text('Enter your current password.'), findsOneWidget);
+    expect(fotoBoyutHatasi(700001), contains('too large'));
   });
 
   group('şifre', () {

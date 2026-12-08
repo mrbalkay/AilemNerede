@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace AilemNerede\Services;
 
 use AilemNerede\Core\Db;
+use AilemNerede\Core\Dil;
 use AilemNerede\Core\HttpException;
 
 /** Profil fotoğrafı: kare 512 px JPEG'e yeniden kodlama ve görme yetkisi. */
@@ -20,18 +21,18 @@ final class Photos
     public static function normalize(string $bytes): string
     {
         if (strlen($bytes) > self::MAX_BYTES) {
-            throw new HttpException(400, 'invalid_image', 'Fotoğraf çok büyük.');
+            throw new HttpException(400, 'invalid_image', Dil::t('Fotoğraf çok büyük.', 'The photo is too large.'));
         }
         $src = $bytes === '' ? false : @imagecreatefromstring($bytes);
         if ($src === false) {
-            throw new HttpException(400, 'invalid_image', 'Fotoğraf okunamadı.');
+            throw new HttpException(400, 'invalid_image', Dil::t('Fotoğraf okunamadı.', "The photo couldn't be read."));
         }
         $src = self::orient($src, self::orientation($bytes));
         $w = imagesx($src);
         $h = imagesy($src);
         if (min($w, $h) < self::MIN_SIZE) {
             imagedestroy($src);
-            throw new HttpException(400, 'invalid_image', 'Fotoğraf okunamadı.');
+            throw new HttpException(400, 'invalid_image', Dil::t('Fotoğraf okunamadı.', "The photo couldn't be read."));
         }
         $kenar = min($w, $h);
         $hedef = min($kenar, self::SIZE);

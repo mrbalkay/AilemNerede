@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:intl/intl.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../api/models.dart';
+import '../l10n/dil.dart';
 import '../map/aile_haritasi.dart';
 import '../map/gecmis.dart';
 import '../map/yol_tarifi.dart';
+import '../services/yasam_dongusu.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -35,10 +39,49 @@ class _MemberScreenState extends State<MemberScreen> {
   bool _loading = true;
   String? _error;
 
+  /// Sayfa açıkken bugünün rotası ve olayları kendiliğinden yenilenir
+  static const yenilemeAraligi = Duration(seconds: 30);
+  Timer? _yenileme;
+  late final AppLifecycleListener _yasamDongusu;
+
+  /// Haritadaki üye işaretinin en son gösterilen hali
+  Member? _sonUye;
+  bool _uyeKatmani = false;
+
+  /// Kullanıcı haritayı elle oynattı: sessiz yenilemeler kamerayı oynatmaz
+  bool _elleOynatildi = false;
+
   @override
   void initState() {
     super.initState();
     _load();
+    _yenileme = Timer.periodic(yenilemeAraligi, (_) => _sessizYenile());
+    _yasamDongusu = AppLifecycleListener(onResume: _sessizYenile);
+  }
+
+  @override
+  void dispose() {
+    _yenileme?.cancel();
+    _yasamDongusu.dispose();
+    _c?.removeListener(_kameraDinle);
+    super.dispose();
+  }
+
+  bool get _bugun => DateUtils.isSameDay(_day, DateTime.now());
+
+  /// Bugüne bakılıyorsa rota ve olaylar yeniden yüklenir (eski günler değişmez)
+  void _sessizYenile() {
+    if (!mounted || !_bugun || !YasamDongusu.onPlanda) return;
+    _load(sessiz: true);
+  }
+
+  void _haritaOlustu(MapLibreMapController c) {
+    _c = c;
+    c.addListener(_kameraDinle);
+  }
+
+  void _kameraDinle() {
+    if (_c?.cameraMoveReason == CameraMoveReason.gesture) _elleOynatildi = true;
   }
 
   String get _dayStr => DateFormat('yyyy-MM-dd').format(_day);
@@ -46,12 +89,16 @@ class _MemberScreenState extends State<MemberScreen> {
   // Gün hızlı değiştirilirse yalnızca son isteğin yanıtı gösterilir
   int _istek = 0;
 
-  Future<void> _load() async {
+  /// [sessiz]: arka planda yenileme; yükleniyor göstergesi çıkmaz, hata olursa eldeki rota kalır.
+  Future<void> _load({bool sessiz = false}) async {
     final no = ++_istek;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    if (!sessiz) {
+      _elleOynatildi = false;
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     List<HistoryPoint> points = [];
     List<FeedEvent> events = [];
     String? error;
@@ -63,6 +110,7 @@ class _MemberScreenState extends State<MemberScreen> {
       error = e.toString();
     }
     if (!mounted || no != _istek) return;
+    if (sessiz && error != null) return;
     final app = context.read<AppState>();
     // Duraklar yalnızca uygulamadaki kayıtlı yerlerle adlandırılır; adres için dış servis yok
     final yerler = app.detail?.id == widget.circleId ? app.places : const <Place>[];
@@ -72,10 +120,11 @@ class _MemberScreenState extends State<MemberScreen> {
       _error = error;
       _loading = false;
       _duraklar = app.feature('history_timeline') ? duraklar(points, yerler) : const [];
-      _an = null;
+      // Sessiz yenilemede kaydırma çubuğunun yeri korunur
+      if (!sessiz) _an = null;
     });
     // Yüklenemediyse de haritada önceki günün rotası kalmaz
-    _rotayiGoster();
+    _rotayiGoster(sigdir: !sessiz || !_elleOynatildi);
   }
 
   Future<void> _stilHazir() async {
@@ -83,13 +132,17 @@ class _MemberScreenState extends State<MemberScreen> {
     if (c == null) return;
     await HaritaKatmani.rotaEkle(c, _points);
     await HaritaKatmani.gecmisKatmanlariEkle(c);
+    // Üyenin şu anki konumu (haritadaki ile aynı işaret)
+    final m = _sonUye;
+    await HaritaKatmani.uyeleriEkle(c, [?m]);
+    _uyeKatmani = true;
     _hazir = true;
     // Stil yüklenirken gün değiştiyse son rota verilir
     await _rotayiGoster();
   }
 
   /// Yeni günün rotası haritaya verilir (harita hazır değilse hazır olunca verilir)
-  Future<void> _rotayiGoster() async {
+  Future<void> _rotayiGoster({bool sigdir = true}) async {
     final c = _c;
     if (c == null || !_hazir || !mounted) return;
     try {
@@ -99,7 +152,7 @@ class _MemberScreenState extends State<MemberScreen> {
     } catch (e) {
       debugPrint('Rota gösterilemedi: $e');
     }
-    _fit();
+    if (sigdir) _fit();
   }
 
   /// Kaydırma çubuğu: o andaki konum haritada koyu noktayla gösterilir
@@ -124,7 +177,7 @@ class _MemberScreenState extends State<MemberScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Text(
-            '${DateFormat.Hm('tr').format(an)}${durum == null ? '' : ' · $durum'}',
+            '${DateFormat.Hm(Dil.kod).format(an)}${durum == null ? '' : ' · $durum'}',
             style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.deniz),
           ),
         ),
@@ -132,13 +185,13 @@ class _MemberScreenState extends State<MemberScreen> {
           Slider(
             value: an.difference(bas).inMinutes.clamp(0, toplam).toDouble(),
             max: toplam,
-            label: DateFormat.Hm('tr').format(an),
+            label: DateFormat.Hm(Dil.kod).format(an),
             onChanged: (v) => _anDegisti(bas.add(Duration(minutes: v.round()))),
           ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Wrap(spacing: 14, runSpacing: 4, children: [
-            for (final (tur, ad) in const [('arac', 'Araç'), ('yaya', 'Yürüyüş'), ('bisiklet', 'Bisiklet')])
+            for (final (tur, ad) in [('arac', tx('Araç', 'Vehicle')), ('yaya', tx('Yürüyüş', 'Walking')), ('bisiklet', tx('Bisiklet', 'Cycling'))])
               Row(mainAxisSize: MainAxisSize.min, children: [
                 Container(width: 14, height: 4, decoration: BoxDecoration(color: HaritaKatmani.rotaRenkleri[tur], borderRadius: BorderRadius.circular(2))),
                 const SizedBox(width: 6),
@@ -152,15 +205,36 @@ class _MemberScreenState extends State<MemberScreen> {
 
   void _fit() {
     final c = _c;
-    if (_points.isEmpty || c == null) return;
-    noktalaraSigdir(c, _points.map((p) => LatLng(p.lat, p.lng)).toList(), tekNoktaYakinlik: 15);
+    if (c == null) return;
+    final l = _bugun ? _sonUye?.location : null;
+    final pts = [..._points.map((p) => LatLng(p.lat, p.lng)), if (l != null) LatLng(l.lat, l.lng)];
+    if (pts.isEmpty) return;
+    noktalaraSigdir(c, pts, tekNoktaYakinlik: 15);
+  }
+
+  /// Üyenin konumu değişti: işaret taşınır, bugüne bakılıyorsa rota da yenilenir
+  void _uyeDegisti(Member m) {
+    final once = _sonUye;
+    _sonUye = m;
+    if (once == null) return;
+    final eskiKonum = once.location;
+    final yeniKonum = m.location;
+    final konumDegisti = eskiKonum?.lat != yeniKonum?.lat || eskiKonum?.lng != yeniKonum?.lng || eskiKonum?.recordedAt != yeniKonum?.recordedAt;
+    final c = _c;
+    if (c != null && _uyeKatmani && (konumDegisti || once.sosId != m.sosId)) {
+      HaritaKatmani.uyeleriGuncelle(c, [m]).catchError((Object e) => debugPrint('Üye işareti güncellenemedi: $e'));
+    }
+    if (konumDegisti && _bugun) _load(sessiz: true);
   }
 
   Future<void> _ping(AppState app) async {
     try {
       await app.api.post('/circles/${widget.circleId}/members/${widget.memberId}/ping');
-      if (mounted) showInfo(context, 'İstek gönderildi. Telefonu açıksa konumu birazdan güncellenir.');
-      Future.delayed(const Duration(seconds: 20), app.refreshDetail);
+      if (mounted) showInfo(context, tx('İstek gönderildi. Telefonu açıksa konumu birazdan güncellenir.', 'Request sent. If their phone is on, their location will update shortly.'));
+      Future.delayed(const Duration(seconds: 20), () async {
+        await app.refreshDetail();
+        if (mounted) _load(sessiz: true);
+      });
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -173,7 +247,13 @@ class _MemberScreenState extends State<MemberScreen> {
     final app = context.watch<AppState>();
     final m = app.detail?.members.where((x) => x.id == widget.memberId).firstOrNull;
     if (m == null) {
-      return Scaffold(appBar: AppBar(), body: const Center(child: Text('Üye bulunamadı.')));
+      return Scaffold(appBar: AppBar(), body: Center(child: Text(tx('Üye bulunamadı.', 'Member not found.'))));
+    }
+    if (!identical(m, _sonUye)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _uyeDegisti(m);
+      });
+      _sonUye ??= m;
     }
     final days = List.generate(7, (i) => DateTime.now().subtract(Duration(days: i)));
     final canSee = m.isMe || m.sharingEnabled;
@@ -204,7 +284,7 @@ class _MemberScreenState extends State<MemberScreen> {
                   child: OutlinedButton.icon(
                     onPressed: () => _ping(app),
                     icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Konumunu güncelle'),
+                    label: Text(tx('Konumunu güncelle', 'Request location update')),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -212,20 +292,23 @@ class _MemberScreenState extends State<MemberScreen> {
                   child: OutlinedButton.icon(
                     onPressed: m.location == null ? null : () => _directions(m),
                     icon: const Icon(Icons.directions_rounded),
-                    label: const Text('Yol tarifi'),
+                    label: Text(tx('Yol tarifi', 'Directions')),
                   ),
                 ),
               ]),
             ),
           if (!canSee)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text('Bu üye konum paylaşımını kapattı. Konumunu ve geçmişini göremezsin.', style: TextStyle(fontSize: 16)),
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                  tx('Bu üye konum paylaşımını kapattı. Konumunu ve geçmişini göremezsin.',
+                      "This member has turned off location sharing. You can't see their location or history."),
+                  style: const TextStyle(fontSize: 16)),
             )
           else ...[
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 24, 16, 8),
-              child: Text('Günlük geçmiş', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.deniz)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+              child: Text(tx('Günlük geçmiş', 'Daily history'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.deniz)),
             ),
             SizedBox(
               height: 44,
@@ -246,7 +329,7 @@ class _MemberScreenState extends State<MemberScreen> {
                       ),
                     ),
                   IconButton(
-                    tooltip: 'Tarih seç',
+                    tooltip: tx('Tarih seç', 'Pick a date'),
                     icon: const Icon(Icons.calendar_month_rounded),
                     onPressed: () async {
                       final picked = await showDatePicker(
@@ -277,7 +360,7 @@ class _MemberScreenState extends State<MemberScreen> {
                         target: m.location != null ? LatLng(m.location!.lat, m.location!.lng) : const LatLng(39, 35),
                         zoom: m.location != null ? 14 : 5,
                       ),
-                      onMapCreated: (c) => _c = c,
+                      onMapCreated: _haritaOlustu,
                       onStyleLoaded: _stilHazir,
                       kaydirmaIcinde: true,
                     ),
@@ -289,13 +372,13 @@ class _MemberScreenState extends State<MemberScreen> {
             if (!_loading && _points.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(16),
-                child: Text(_error ?? 'Bu gün için konum kaydı yok.', style: const TextStyle(color: Renk.gri)),
+                child: Text(_error ?? tx('Bu gün için konum kaydı yok.', 'No location records for this day.'), style: const TextStyle(color: Renk.gri)),
               ),
             if (_points.length > 1 && app.feature('history_timeline')) _zamanCizelgesi(),
             if (_duraklar.isNotEmpty) ...[
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Text('Duraklar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Renk.deniz)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Text(tx('Duraklar', 'Stops'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Renk.deniz)),
               ),
               for (final d in _duraklar)
                 ListTile(
@@ -309,7 +392,7 @@ class _MemberScreenState extends State<MemberScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                 child: Text(
-                  '${DateFormat.Hm('tr').format(_points.first.recordedAt!)} – ${DateFormat.Hm('tr').format(_points.last.recordedAt!)} · ${_points.length} nokta',
+                  '${DateFormat.Hm(Dil.kod).format(_points.first.recordedAt!)} – ${DateFormat.Hm(Dil.kod).format(_points.last.recordedAt!)} · ${tx('${_points.length} nokta', _points.length == 1 ? '1 point' : '${_points.length} points')}',
                   style: const TextStyle(color: Renk.gri),
                 ),
               ),
@@ -317,7 +400,7 @@ class _MemberScreenState extends State<MemberScreen> {
               ListTile(
                 leading: Icon(eventIcon(e.type), color: e.type == 'sos' ? Renk.sos : Renk.turkuaz),
                 title: Text(e.display),
-                trailing: Text(e.createdAt == null ? '' : DateFormat.Hm('tr').format(e.createdAt!), style: const TextStyle(color: Renk.gri)),
+                trailing: Text(e.createdAt == null ? '' : DateFormat.Hm(Dil.kod).format(e.createdAt!), style: const TextStyle(color: Renk.gri)),
               ),
           ],
         ],
@@ -327,9 +410,9 @@ class _MemberScreenState extends State<MemberScreen> {
 
   String _dayLabel(DateTime d) {
     final now = DateTime.now();
-    if (DateUtils.isSameDay(d, now)) return 'Bugün';
-    if (DateUtils.isSameDay(d, now.subtract(const Duration(days: 1)))) return 'Dün';
-    return DateFormat('d MMM E', 'tr').format(d);
+    if (DateUtils.isSameDay(d, now)) return tx('Bugün', 'Today');
+    if (DateUtils.isSameDay(d, now.subtract(const Duration(days: 1)))) return tx('Dün', 'Yesterday');
+    return DateFormat(tx('d MMM E', 'E, MMM d'), Dil.kod).format(d);
   }
 }
 

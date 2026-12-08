@@ -20,7 +20,8 @@ Layout::head('Kullanım koşulları', 'Ailem Nerede? kullanım koşulları.');
   <ul>
     <li>Uygulamayı yalnızca kendi telefonunuza, kendi hesabınızla kurabilirsiniz.</li>
     <li>Bir kişinin konumunu onun bilgisi ve rızası olmadan izlemek için uygulamayı kullanamazsınız. Bu kullanım hesabın kapatılmasına yol açar ve ilgili mevzuat kapsamında suç oluşturabilir.</li>
-    <li>18 yaşından küçükler, veli veya vasi onayıyla kayıt olabilir.</li>
+    <li>Hesap açmak için en az 13 yaşında olmalısınız. 13-17 yaş arasındakiler ancak veli veya vasi onayıyla kayıt olabilir.</li>
+    <li>Hizmet 13 yaşından küçük çocuklara yönelik değildir; 13 yaşından küçük biri adına açıldığını öğrendiğimiz hesaplar silinir. Veliler bu konuda <a href="mailto:<?= Layout::legal('contact_email') ?>"><?= Layout::legal('contact_email') ?></a> adresine yazabilir.</li>
   </ul>
 
   <h2>3. Acil durumlar</h2>

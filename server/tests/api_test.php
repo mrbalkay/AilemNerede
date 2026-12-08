@@ -8,15 +8,22 @@ declare(strict_types=1);
 $base = rtrim($argv[1] ?? 'http://127.0.0.1:8080', '/') . '/api/v1';
 $mailFile = sys_get_temp_dir() . '/ailemnerede-test-mail.jsonl';
 @unlink($mailFile);
+// Test ortamında sunucu gönderdiği bildirimleri de dosyaya yazar (Services/Push.php)
+$pushFile = sys_get_temp_dir() . '/ailemnerede-test-push.jsonl';
+@unlink($pushFile);
 
 $failures = 0;
 $passed = 0;
 
-function call(string $method, string $path, ?array $body = null, ?string $token = null): array
+/** $lang: Accept-Language başlığı; null ise başlık gönderilmez (eski uygulama sürümleri gibi) */
+function call(string $method, string $path, ?array $body = null, ?string $token = null, ?string $lang = null): array
 {
     global $base;
     $ch = curl_init($base . $path);
     $headers = ['Accept: application/json'];
+    if ($lang !== null) {
+        $headers[] = 'Accept-Language: ' . $lang;
+    }
     if ($body !== null) {
         $headers[] = 'Content-Type: application/json';
         curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
@@ -49,6 +56,27 @@ function check(string $label, bool $ok, mixed $ctx = null): void
             echo '    ' . substr(json_encode($ctx, JSON_UNESCAPED_UNICODE), 0, 600) . "\n";
         }
     }
+}
+
+/**
+ * Sunucunun gönderdiği bildirimlerden $filter'a uyanlar. Bildirimler yanıttan sonra gönderildiği için
+ * en az $min kayıt görünene kadar kısa süre beklenir.
+ * @return list<array<string,mixed>>
+ */
+function pushes(callable $filter, int $min = 1): array
+{
+    global $pushFile;
+    $out = [];
+    for ($i = 0; $i < 40; $i++) {
+        clearstatcache();
+        $rows = array_map(static fn ($l) => json_decode($l, true), is_file($pushFile) ? (file($pushFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: []) : []);
+        $out = array_values(array_filter($rows, static fn ($r) => is_array($r) && $filter($r)));
+        if (count($out) >= $min) {
+            break;
+        }
+        usleep(100_000);
+    }
+    return $out;
 }
 
 function iso(int $offsetSeconds = 0): string
@@ -85,6 +113,7 @@ check('Paketlenmemiş sunucunun sürümü "geliştirme"', ($r['version'] ?? '') 
 check('Jetonsuz istek 401', $s === 401, $r);
 
 echo "Kayıt ve giriş\n";
+$kayitHata = static fn (array $r): string => (string) ($r['error']['message'] ?? '');
 [$s, $r] = call('POST', '/auth/register', ['name' => 'Ayşe', 'email' => $parentEmail, 'password' => 'gizli-sifre-1', 'consents' => ['kvkk_notice' => true]]);
 check('Konum rızası olmadan kayıt reddedilir', $s === 400, $r);
 [$s, $r] = call('POST', '/auth/register', ['name' => 'Ayşe', 'email' => $parentEmail, 'password' => 'gizli-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true], 'device' => device()]);
@@ -95,8 +124,18 @@ $aId = $r['user']['id'] ?? 0;
 check('Aynı e-posta 409', $s === 409, $r);
 [$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true]]);
 check('Veli onayı olmadan çocuk kaydı reddedilir', $s === 400, $r);
-[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true, 'guardian' => true], 'device' => device()]);
-check('Çocuk kaydı (veli onaylı) 201', $s === 201, $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true, 'guardian' => true]]);
+check('13+ onayı olmadan çocuk kaydı reddedilir', $s === 400 && ($r['error']['details']['field'] ?? null) === 'age_group' && $kayitHata($r) === '13 yaşından küçükler hesap açamaz.', $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true, 'guardian' => true, 'age_13_plus' => false]], null, 'en');
+check('13+ onayı false: İngilizce ileti', $s === 400 && $kayitHata($r) === 'Children under 13 cannot create an account.', $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'child', 'consents' => ['kvkk_notice' => true, 'location' => true, 'guardian' => true, 'age_13_plus' => true]]);
+check("age_group 'child' reddedilir", $s === 400 && ($r['error']['details']['field'] ?? null) === 'age_group' && $kayitHata($r) === '13 yaşından küçükler hesap açamaz.', $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'baby', 'consents' => ['kvkk_notice' => true, 'location' => true]]);
+check('Bilinmeyen age_group 400', $s === 400 && ($r['error']['details']['field'] ?? null) === 'age_group', $r);
+[$s, $r] = call('POST', '/auth/login', ['email' => $childEmail, 'password' => 'cocuk-sifre-1']);
+check('Reddedilen kayıtlar hesap açmaz', $s === 401, $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Can', 'email' => $childEmail, 'password' => 'cocuk-sifre-1', 'age_group' => 'minor', 'consents' => ['kvkk_notice' => true, 'location' => true, 'guardian' => true, 'age_13_plus' => true], 'device' => device()]);
+check('Çocuk kaydı (13+ ve veli onaylı) 201', $s === 201 && ($r['user']['age_group'] ?? null) === 'minor', $r);
 $B = $r['token'] ?? '';
 $bId = $r['user']['id'] ?? 0;
 [$s, $r] = call('POST', '/auth/login', ['email' => $parentEmail, 'password' => 'yanlis']);
@@ -115,6 +154,8 @@ check('Davet kodu 6 karakter', strlen($code) === 6, $r);
 check('Yanlış kod 404', $s === 404, $r);
 [$s, $r] = call('POST', '/circles/join', ['code' => strtolower(substr($code, 0, 3) . '-' . substr($code, 3))], $B);
 check('Kodla katılım 201', $s === 201 && count($r['members'] ?? []) === 2, $r);
+[$s, $r] = call('GET', '/me', null, $A);
+check('/me çemberin üye sayısını verir', $s === 200 && ($r['circles'][0]['member_count'] ?? null) === 2, $r);
 [$s, $r] = call('GET', "/circles/$cid", null, $A);
 $child = array_values(array_filter($r['members'] ?? [], fn ($m) => $m['id'] === $bId))[0] ?? null;
 check('Çember detayı: çocuk görünüyor, henüz konum yok', $s === 200 && $child !== null && $child['location'] === null, $r);
@@ -171,7 +212,7 @@ call('PUT', "/circles/$cid/sharing", ['enabled' => true], $B);
 check('Konum isteği (ping) 200', $s === 200, $r);
 
 echo "Sürüş özeti\n";
-[$s, $r] = call('POST', '/auth/register', ['name' => 'Murat', 'email' => "surucu+$run@example.com", 'password' => 'surucu-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true, 'trip_summary_version' => '2026-12-v3'], 'device' => device()]);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Murat', 'email' => "surucu+$run@example.com", 'password' => 'surucu-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true, 'trip_summary_version' => '2026-12-v4'], 'device' => device()]);
 $C = $r['token'] ?? '';
 $cId = $r['user']['id'] ?? 0;
 [$s, $r] = call('GET', '/me', null, $C);
@@ -199,7 +240,7 @@ check('Özet bir kez gönderilir', count(array_keys(array_column($r['events'] ??
 check('Günlük geçmişte sürüş özeti', in_array('trip_completed', array_column($r['events'] ?? [], 'type')), $r['events'] ?? $r);
 [$s, $r] = call('GET', '/me/export', null, $C);
 check('Verilerimi indir: yolculuklar dahil', count($r['trips'] ?? []) === 1 && abs(($r['trips'][0]['distance_m'] ?? 0) - 9000) <= 5, $r['trips'] ?? $r);
-[$s, $r] = call('POST', '/auth/register', ['name' => 'Deniz', 'email' => "gizli+$run@example.com", 'password' => 'gizli-sifre-9', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true, 'trip_summary_version' => '2026-12-v3'], 'device' => device()]);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Deniz', 'email' => "gizli+$run@example.com", 'password' => 'gizli-sifre-9', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true, 'trip_summary_version' => '2026-12-v4'], 'device' => device()]);
 $D = $r['token'] ?? '';
 call('POST', '/circles/join', ['code' => $code], $D);
 [$s, $r] = call('PUT', "/circles/$cid/sharing", ['enabled' => false], $D);
@@ -236,7 +277,7 @@ call('DELETE', '/me', ['password' => 'rizasiz-sifre-3'], $E);
 [$s, $r] = call('POST', '/auth/register', ['name' => 'Fikret', 'email' => "sonradan+$run@example.com", 'password' => 'sonradan-sifre-4', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true], 'device' => device()]);
 $F = $r['token'] ?? '';
 call('POST', '/circles/join', ['code' => $code], $F);
-[$s, $r] = call('PUT', '/me/consents', ['trip_summary' => true, 'trip_summary_version' => '2026-12-v3'], $F);
+[$s, $r] = call('PUT', '/me/consents', ['trip_summary' => true, 'trip_summary_version' => '2026-12-v4'], $F);
 check('Yolculuk rızası sonradan verilir', $s === 200 && ($r['consents']['trip_summary'] ?? null) === true, $r);
 [$s, $r] = call('GET', '/me', null, $F);
 check('Rıza /me\'de görünür, bildirim rızası değişmez', ($r['consents']['trip_summary'] ?? null) === true && ($r['consents']['push_abroad'] ?? null) === false, $r['consents'] ?? $r);
@@ -249,7 +290,7 @@ check('Rıza geri alınınca özetler akıştan silinir', $tripsOf('Fikret') ===
 [$s, $r] = call('GET', '/me/export', null, $F);
 check('Rıza geri alınınca yolculuklar silinir', ($r['trips'] ?? null) === [], $r['trips'] ?? $r);
 $rizalar = array_values(array_filter($r['consents'] ?? [], fn ($c) => $c['type'] === 'trip_summary'));
-check('Yolculuk rızası kayıtları güncel rıza metni sürümüyle', count($rizalar) === 2 && $rizalar[0]['version'] === '2026-12-v3', $rizalar);
+check('Yolculuk rızası kayıtları güncel rıza metni sürümüyle', count($rizalar) === 2 && $rizalar[0]['version'] === '2026-12-v4', $rizalar);
 call('DELETE', '/me', ['password' => 'sonradan-sifre-4'], $F);
 [$s, $r] = call('DELETE', '/me', ['password' => 'surucu-sifre-1'], $C);
 check('Sürücü hesabı silinir (yolculuklarıyla)', $s === 204, $r);
@@ -289,7 +330,7 @@ $kendim = array_values(array_filter($r['members'] ?? [], fn ($m) => $m['is_me'])
 check('Kişi kendi hızını görür', ($kendim['location']['speed'] ?? null) === 20.0, $kendim);
 [$s, $r] = call('GET', "/circles/$hcid/members/$gId/history", null, $E);
 check('Geçmişte rızasız hız gizli', $s === 200 && count($r['points'] ?? []) > 0 && array_filter($r['points'], fn ($p) => $p['speed'] !== null) === [], $r['points'] ?? $r);
-[$s, $r] = call('POST', '/auth/register', ['name' => 'Hakan', 'email' => "rizali+$run@example.com", 'password' => 'rizali-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true, 'trip_summary_version' => '2026-12-v3'], 'device' => device()]);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Hakan', 'email' => "rizali+$run@example.com", 'password' => 'rizali-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true, 'trip_summary_version' => '2026-12-v4'], 'device' => device()]);
 $H = $r['token'] ?? '';
 $hId = $r['user']['id'] ?? 0;
 [, $r] = call('GET', "/circles/$hcid", null, $E);
@@ -302,7 +343,7 @@ $uyeH = function () use ($hcid, $hId, $E): ?array {
     return array_values(array_filter($r['members'] ?? [], fn ($m) => $m['id'] === $hId))[0] ?? null;
 };
 check('Yeni sürüm rızayla hız görünür', ($uyeH()['location']['speed'] ?? null) === 15.0 && ($uyeH()['location']['heading'] ?? null) === 45.0, $uyeH());
-db()->prepare("UPDATE consents SET version = '2026-12-v2' WHERE user_id = ? AND type = 'trip_summary'")->execute([$hId]);
+db()->prepare("UPDATE consents SET version = '2026-12-v3' WHERE user_id = ? AND type = 'trip_summary'")->execute([$hId]);
 [, $r] = call('GET', '/me', null, $H);
 check('Eski sürüm rıza yeniden sorulur', array_key_exists('trip_summary', $r['consents'] ?? []) && $r['consents']['trip_summary'] === null, $r['consents'] ?? $r);
 $l = $uyeH()['location'] ?? [];
@@ -315,7 +356,7 @@ check('Eski uygulamanın rızasıyla hız gizli', array_key_exists('speed', $l) 
 [$s, $r] = call('POST', '/auth/register', ['name' => 'Eski', 'email' => "eskiapp+$run@example.com", 'password' => 'eskiapp-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true], 'device' => device()]);
 $eskiRiza = call('GET', '/me', null, $r['token'] ?? '')[1]['consents'] ?? [];
 check('Eski uygulamayla kayıtta yolculuk rızası yeniden sorulur', $s === 201 && array_key_exists('trip_summary', $eskiRiza) && $eskiRiza['trip_summary'] === null, $eskiRiza);
-[$s, $r] = call('PUT', '/me/consents', ['trip_summary' => true, 'trip_summary_version' => '2026-12-v3'], $H);
+[$s, $r] = call('PUT', '/me/consents', ['trip_summary' => true, 'trip_summary_version' => '2026-12-v4'], $H);
 check('Yeniden verilen rızayla hız görünür', $s === 200 && ($r['consents']['trip_summary'] ?? null) === true && ($uyeH()['location']['speed'] ?? null) === 15.0, $uyeH());
 [$s, $r] = call('POST', "/circles/$hcid/places", ['name' => 'Ofis', 'icon' => 'work', 'lat' => 40.6, 'lng' => 29.6, 'radius_m' => 150], $E);
 call('POST', '/locations', ['points' => [['lat' => 40.6001, 'lng' => 29.6, 'accuracy' => 10, 'activity' => 'still', 'recorded_at' => iso(-5)]]], $H);
@@ -355,9 +396,138 @@ check('Eski oturumlar kapanır', $s === 401, $r);
 check('Yeni şifreyle giriş', $s === 200, $r);
 $B = $r['token'] ?? '';
 
+echo "Dil (Türkçe / İngilizce)\n";
+$msg = static fn (array $r): string => (string) ($r['error']['message'] ?? '');
+[$s, $r] = call('GET', '/me');
+check('Başlık yoksa hata iletisi Türkçe', $s === 401 && $msg($r) === 'Oturum açmanız gerekiyor.', $r);
+[$s, $r] = call('GET', '/me', null, null, 'en');
+check('Accept-Language: en ile hata iletisi İngilizce', $s === 401 && $msg($r) === 'Please sign in to continue.', $r);
+[$s, $r] = call('GET', '/me', null, null, 'tr-TR,tr;q=0.9,en-US;q=0.8');
+check('İlk dil tr-TR ise Türkçe', $msg($r) === 'Oturum açmanız gerekiyor.', $r);
+[$s, $r] = call('GET', '/me', null, null, 'en-US,en;q=0.9,tr;q=0.8');
+check('İlk dil en-US ise İngilizce (sonraki tr sayılmaz)', $msg($r) === 'Please sign in to continue.', $r);
+[$s, $r] = call('GET', '/me', null, null, 'de-DE,de;q=0.9');
+check('Başka bir dil (de) İngilizce alır', $msg($r) === 'Please sign in to continue.', $r);
+[$s, $r] = call('GET', '/yok-boyle-bir-yol', null, null, 'en');
+check('Bilinmeyen uç nokta iletisi İngilizce', $s === 404 && $msg($r) === 'Endpoint not found.', $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Emma', 'email' => 'gecersiz', 'password' => 'english-pass-1'], null, 'en');
+check('Doğrulama hatası İngilizce', $s === 400 && $msg($r) === 'Please enter a valid email address.' && ($r['error']['details']['field'] ?? '') === 'email', $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Emma', 'email' => 'gecersiz', 'password' => 'english-pass-1']);
+check('Aynı doğrulama hatası başlıksız Türkçe', $s === 400 && $msg($r) === 'Geçerli bir e-posta adresi girin.', $r);
+[$s, $r] = call('POST', '/auth/login', ['email' => "emma+$run@example.com", 'password' => 'yanlis'], null, 'en');
+check('Hatalı giriş iletisi İngilizce', $s === 401 && $msg($r) === 'Incorrect email or password.', $r);
+
+$emmaEmail = "emma+$run@example.com";
+$zeynepEmail = "zeynep+$run@example.com";
+$riza = ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true];
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Emma', 'email' => $emmaEmail, 'password' => 'english-pass-1', 'consents' => $riza, 'device' => device()], null, 'en-GB');
+check('İngilizce kayıt: lang = en', $s === 201 && ($r['user']['lang'] ?? null) === 'en', $r);
+$EN = $r['token'] ?? '';
+$enId = $r['user']['id'] ?? 0;
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Zeynep', 'email' => $zeynepEmail, 'password' => 'turkce-sifre-1', 'consents' => $riza, 'device' => device()]);
+check('Başlıksız kayıt: lang = tr', $s === 201 && ($r['user']['lang'] ?? null) === 'tr', $r);
+$TR = $r['token'] ?? '';
+$trId = $r['user']['id'] ?? 0;
+[$s, $r] = call('GET', '/me', null, $EN);
+check('Başlıksız istek kayıtlı dili değiştirmez', ($r['user']['lang'] ?? null) === 'en', $r['user'] ?? $r);
+
+[$s, $r] = call('POST', '/circles', ['name' => 'Family'], $EN, 'en');
+$dilCid = $r['circle']['id'] ?? 0;
+$dilCode = $r['circle']['invite']['code'] ?? '';
+[$s, $r] = call('POST', '/circles/join', ['code' => $dilCode], $TR);
+check('Türkçe üye İngilizce üyenin çemberine katıldı', $s === 201, $r);
+[$s, $r] = call('GET', "/circles/$dilCid/events", null, $EN, 'en');
+$enJoin = array_values(array_filter($r['events'] ?? [], fn ($e) => $e['type'] === 'member_joined'))[0] ?? [];
+check('Akış metni İngilizce', ($enJoin['title'] ?? '') === 'Family' && ($enJoin['body'] ?? '') === 'Zeynep joined the circle.', $enJoin);
+[$s, $r] = call('GET', "/circles/$dilCid/events", null, $TR);
+$trJoin = array_values(array_filter($r['events'] ?? [], fn ($e) => $e['type'] === 'member_joined'))[0] ?? [];
+check('Aynı olay başlıksız istekte Türkçe', ($trJoin['id'] ?? 0) === ($enJoin['id'] ?? -1) && ($trJoin['body'] ?? '') === 'Zeynep çembere katıldı.', $trJoin);
+$p = pushes(fn ($x) => ($x['data']['event_id'] ?? 0) === ($enJoin['id'] ?? -1));
+check('Bildirim alıcının dilinde: Türkçe üyenin eylemi İngilizce üyeye İngilizce gider', count($p) === 1 && $p[0]['users'] === [$enId] && $p[0]['body'] === 'Zeynep joined the circle.', $p);
+
+[$s, $r] = call('PUT', "/circles/$dilCid/sharing", ['enabled' => false], $EN, 'en');
+[$s, $r] = call('GET', "/circles/$dilCid/events?limit=1", null, $EN, 'en');
+$pause = $r['events'][0] ?? [];
+check('Paylaşımı durdurma akışta İngilizce', ($pause['type'] ?? '') === 'sharing_paused' && ($pause['body'] ?? '') === 'Paused location sharing.', $pause);
+$p = pushes(fn ($x) => ($x['data']['event_id'] ?? 0) === ($pause['id'] ?? -1));
+check('İngilizce üyenin eylemi Türkçe üyeye Türkçe gider', count($p) === 1 && $p[0]['users'] === [$trId] && $p[0]['title'] === 'Emma' && $p[0]['body'] === 'Konum paylaşımını durdurdu.', $p);
+call('PUT', "/circles/$dilCid/sharing", ['enabled' => true], $EN, 'en');
+
+// Üçüncü üye: tek olay, iki dilde iki ayrı bildirim; ardından sürüş özeti
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Hans', 'email' => "hans+$run@example.com", 'password' => 'deutsch-pass-1', 'consents' => $riza, 'device' => device()], null, 'de-DE,de;q=0.9');
+check('Almanca cihaz: lang = en', $s === 201 && ($r['user']['lang'] ?? null) === 'en', $r);
+$DE = $r['token'] ?? '';
+$deId = $r['user']['id'] ?? 0;
+[$s, $r] = call('POST', '/circles/join', ['code' => $dilCode], $DE, 'de-DE,de;q=0.9');
+[$s, $r] = call('GET', "/circles/$dilCid/events?limit=1", null, $TR);
+$hansJoin = $r['events'][0] ?? [];
+$p = pushes(fn ($x) => ($x['data']['event_id'] ?? 0) === ($hansJoin['id'] ?? -1), 2);
+usort($p, fn ($a, $b) => strcmp($a['body'], $b['body']));
+check(
+    'Tek olay her alıcıya kendi dilinde bildirilir',
+    count($p) === 2
+        && $p[0]['users'] === [$enId] && $p[0]['body'] === 'Hans joined the circle.'
+        && $p[1]['users'] === [$trId] && $p[1]['body'] === 'Hans çembere katıldı.',
+    $p
+);
+call('POST', '/locations', ['points' => $surus], $DE, 'de');
+call('POST', '/locations', ['points' => $dur], $DE, 'de');
+$tripOf = function (string $token, ?string $lang) use ($dilCid): array {
+    [, $r] = call('GET', "/circles/$dilCid/events?limit=10", null, $token, $lang);
+    return array_values(array_filter($r['events'] ?? [], fn ($e) => $e['type'] === 'trip_completed'))[0] ?? [];
+};
+$enTrip = $tripOf($EN, 'en');
+check('Sürüş özeti İngilizce', ($enTrip['title'] ?? '') === '🚗 Hans' && ($enTrip['body'] ?? '') === 'Completed a 9.0 km trip in 10 minutes. Top speed 90 km/h.', $enTrip);
+$trTrip = $tripOf($TR, null);
+check('Aynı sürüş özeti Türkçe', ($trTrip['id'] ?? 0) === ($enTrip['id'] ?? -1) && ($trTrip['body'] ?? '') === '9,0 km yolu 10 dakikada tamamladı. En yüksek hız 90 km/sa.', $trTrip);
+$p = pushes(fn ($x) => ($x['data']['event_id'] ?? 0) === ($enTrip['id'] ?? -1), 2);
+usort($p, fn ($a, $b) => strcmp($a['body'], $b['body']));
+check(
+    'Sürüş özeti bildirimi alıcının dilinde',
+    count($p) === 2
+        && $p[0]['users'] === [$trId] && $p[0]['body'] === '9,0 km yolu 10 dakikada tamamladı. En yüksek hız 90 km/sa.'
+        && $p[1]['users'] === [$enId] && $p[1]['body'] === 'Completed a 9.0 km trip in 10 minutes. Top speed 90 km/h.',
+    $p
+);
+[$s, $r] = call('GET', "/circles/$dilCid/members/$deId/history", null, $EN, 'en');
+$histTrip = array_values(array_filter($r['events'] ?? [], fn ($e) => $e['type'] === 'trip_completed'))[0] ?? [];
+check('Günlük geçmişteki olay metni de istek dilinde', ($histTrip['body'] ?? '') === 'Completed a 9.0 km trip in 10 minutes. Top speed 90 km/h.', $histTrip);
+
+// Şifre sıfırlama e-postası isteğin değil hesabın dilinde
+call('POST', '/auth/password/forgot', ['email' => $emmaEmail]);
+call('POST', '/auth/password/forgot', ['email' => $zeynepEmail], null, 'en');
+$mailTo = static function (string $to) use ($mailFile): array {
+    $rows = array_map(static fn ($l) => json_decode($l, true), file($mailFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: []);
+    return array_values(array_filter($rows, static fn ($m) => is_array($m) && $m['to'] === $to))[0] ?? [];
+};
+$m = $mailTo($emmaEmail);
+check('İngilizce hesabın sıfırlama e-postası İngilizce (istek başlıksız)', ($m['subject'] ?? '') === 'Your Ailem Nerede? password reset code' && preg_match('/^Hi Emma,\n\nYour password reset code: \d{6}\n/', $m['text'] ?? '') === 1, $m);
+$m = $mailTo($zeynepEmail);
+check('Türkçe hesabın sıfırlama e-postası Türkçe (istek İngilizce)', ($m['subject'] ?? '') === 'Ailem Nerede? şifre sıfırlama kodunuz' && preg_match('/^Merhaba Zeynep,\n\nŞifre sıfırlama kodunuz: \d{6}\n/', $m['text'] ?? '') === 1, $m);
+
+// Kayıtlı dil: açık başlıkla güncellenir, girişte istekten alınır
+[$s, $r] = call('GET', '/me', null, $TR, 'en-US');
+check('Kimlikli istekte farklı dil kayıtlı dili günceller', $s === 200 && ($r['user']['lang'] ?? null) === 'en', $r['user'] ?? $r);
+[$s, $r] = call('GET', '/me', null, $TR);
+check('Sonraki başlıksız istekte dil korunur', ($r['user']['lang'] ?? null) === 'en', $r['user'] ?? $r);
+[$s, $r] = call('PATCH', '/me', ['name' => ''], $TR, 'tr');
+check('Dil tr\'ye dönünce hata Türkçe', $s === 400 && $msg($r) === "'name' alanı zorunludur.", $r);
+[$s, $r] = call('GET', '/me', null, $TR);
+check('Kayıtlı dil yeniden tr', ($r['user']['lang'] ?? null) === 'tr', $r['user'] ?? $r);
+[$s, $r] = call('POST', '/auth/login', ['email' => $emmaEmail, 'password' => 'english-pass-1'], null, 'tr-TR');
+check('Türkçe cihazdan giriş: lang = tr', $s === 200 && ($r['user']['lang'] ?? null) === 'tr', $r);
+[$s, $r] = call('POST', '/auth/login', ['email' => $emmaEmail, 'password' => 'english-pass-1'], null, 'en');
+check('İngilizce cihazdan giriş: lang = en', $s === 200 && ($r['user']['lang'] ?? null) === 'en', $r);
+[$s, $r] = call('DELETE', '/me', ['password' => 'yanlis'], $EN, 'en');
+check('Hesap silmede hatalı şifre iletisi İngilizce', $s === 400 && $msg($r) === 'Incorrect password.', $r);
+call('DELETE', '/me', ['password' => 'deutsch-pass-1'], $DE);
+call('DELETE', '/me', ['password' => 'turkce-sifre-1'], $TR);
+[$s, $r] = call('DELETE', '/me', ['password' => 'english-pass-1'], $EN, 'en');
+check('Dil testi hesapları silindi', $s === 204, $r);
+
 echo "KVKK hakları\n";
 [$s, $r] = call('GET', '/me/export', null, $B);
-check('Verilerimi indir', $s === 200 && count($r['locations'] ?? []) === 5 && count($r['consents'] ?? []) === 3, ['status' => $s, 'loc' => count($r['locations'] ?? [])]);
+check('Verilerimi indir', $s === 200 && count($r['locations'] ?? []) === 5 && count($r['consents'] ?? []) === 4 && in_array('age_13_plus', array_column($r['consents'] ?? [], 'type'), true), ['status' => $s, 'loc' => count($r['locations'] ?? [])]);
 [$s, $r] = call('POST', '/auth/logout', null, $A2);
 check('Çıkış 204', $s === 204, $r);
 [$s, $r] = call('GET', '/me', null, $A2);
@@ -373,6 +543,55 @@ check('Yönetici silinince kalan üye yönetici olur', $s === 200 && count($r['m
 check('Silinen hesapla giriş yapılamaz', $s === 401, $r);
 [$s, $r] = call('DELETE', '/me', ['password' => 'yeni-sifre-12'], $B);
 check('Son üye silinince çember de silinir', $s === 204, $r);
+
+echo "Mağazadaki son sürüm (Güncelle barı)\n";
+[$s, $r] = call('GET', '/app/version?platform=ios');
+check('iOS sürüm sorgusu oturumsuz 200', $s === 200 && array_key_exists('latest', $r) && array_key_exists('url', $r), $r);
+if (getenv('AN_IOS_LATEST')) {
+    check('iOS sürümü config/ortamdan gelir', ($r['latest'] ?? null) === getenv('AN_IOS_LATEST'), $r);
+}
+[$s, $r] = call('GET', '/app/version?platform=android');
+check('Android sürüm sorgusu Play adresini verir', $s === 200 && str_starts_with((string) ($r['url'] ?? ''), 'https://play.google.com/store/apps/details?id='), $r);
+[$s, $r] = call('GET', '/app/version?platform=windows', null, null, 'en');
+check('Geçersiz platform 400 (İngilizce mesaj)', $s === 400 && str_contains((string) ($r['error']['message'] ?? ''), 'invalid'), $r);
+
+// Dosyalar yüklenip migration henüz çalıştırılmadıysa (users.lang yok) hesap işlemleri kilitlenmemeli:
+// dil kaydedilemez ama giriş, kayıt, oturumlu istekler ve şifre sıfırlama çalışır.
+$dbHost = getenv('AN_DB_HOST');
+if ($dbHost !== false && $dbHost !== '') {
+    echo "Migration eksikken (users.lang yok)\n";
+    $pdo = new PDO(
+        sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $dbHost, getenv('AN_DB_PORT') ?: '3306', getenv('AN_DB_NAME')),
+        (string) getenv('AN_DB_USER'),
+        (string) getenv('AN_DB_PASS'),
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+    );
+    $pdo->exec('ALTER TABLE users DROP COLUMN lang');
+    try {
+        $mEmail = 'migrasyon-' . bin2hex(random_bytes(4)) . '@example.com';
+        $kayit = ['name' => 'Eksik', 'email' => $mEmail, 'password' => 'eksik-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true]];
+        [$s, $r] = call('POST', '/auth/register', $kayit, null, 'en');
+        check('lang sütunu yokken kayıt 201', $s === 201 && isset($r['token']), $r);
+        [$s, $r] = call('POST', '/auth/login', ['email' => $mEmail, 'password' => 'eksik-sifre-1'], null, 'en');
+        check('lang sütunu yokken giriş 200', $s === 200 && isset($r['token']), $r);
+        $M = $r['token'] ?? '';
+        [$s, $r] = call('GET', '/me', null, $M, 'en');
+        check('lang sütunu yokken dil başlıklı /me 200', $s === 200, $r);
+        [$s, $r] = call('POST', '/circles', ['name' => 'Eksik çember'], $M, 'en');
+        check('lang sütunu yokken çember kurulur', $s === 201, $r);
+        $mCid = $r['circle']['id'] ?? 0;
+        [$s, $r] = call('PUT', "/circles/$mCid/sharing", ['enabled' => false], $M, 'en');
+        check('lang sütunu yokken bildirimli olay (paylaşım kapatma) 200', $s === 200, $r);
+        [$s, $r] = call('POST', '/auth/password/forgot', ['email' => $mEmail], null, 'en');
+        check('lang sütunu yokken şifre sıfırlama 200', $s === 200, $r);
+        [$s, $r] = call('DELETE', '/me', ['password' => 'eksik-sifre-1'], $M, 'en');
+        check('lang sütunu yokken hesap silme 204', $s === 204, $r);
+    } finally {
+        $pdo->exec("ALTER TABLE users ADD COLUMN lang CHAR(2) NOT NULL DEFAULT 'tr'");
+    }
+    [$s, $r] = call('POST', '/auth/login', ['email' => 'yok@example.com', 'password' => 'x-sifre-123'], null, 'en');
+    check('Sütun geri gelince API çalışmaya devam eder', $s === 401, $r);
+}
 
 echo "\n$passed başarılı, $failures başarısız\n";
 exit($failures === 0 ? 0 : 1);

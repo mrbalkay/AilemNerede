@@ -34,7 +34,7 @@ Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunma
   <h2>2. İşlenen kişisel veriler</h2>
   <table>
     <tr><th>Kategori</th><th>Veriler</th></tr>
-    <tr><td>Kimlik ve iletişim</td><td>Ad (takma ad olabilir), e-posta adresi, 18 yaşından küçük olup olmadığınız bilgisi</td></tr>
+    <tr><td>Kimlik ve iletişim</td><td>Ad (takma ad olabilir), e-posta adresi, yaş grubunuz (18 yaş ve üstü / 13-17 yaş) ve 13-17 yaş için en az 13 yaşında olduğunuza dair beyanınız</td></tr>
     <tr><td>Konum</td><td>Konum paylaşımı açıkken telefonunuzun GPS konumu, konumun doğruluğu, hız, yön, yükseklik ve kayıt zamanı; tanımladığınız yerler (ev, okul vb.) ve bu yerlere varış/ayrılış zamanları; ayrıca rıza verdiyseniz bu konumlardan otomatik çıkarılan yolculuk özetleri (başlangıç ve bitiş yeri ve zamanı, mesafe, en yüksek ve ortalama hız)</td></tr>
     <tr><td>Hareket durumu</td><td>Telefonunuzun işletim sisteminin hareket sensörlerinden çıkardığı ya da konumun hızından tahmin edilen durum etiketi (duruyor, yürüyor, koşuyor, bisiklette, araçta). Hareket sensörlerinin ham verisi telefondan çıkmaz, işlenmez</td></tr>
     <tr><td>Görsel</td><td>Eklemeyi seçerseniz profil fotoğrafınız (sunucuda küçültülür, içindeki konum ve cihaz bilgileri silinir)</td></tr>
@@ -55,7 +55,7 @@ Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunma
     <li><strong>Hizmetin güvenliğini sağlamak, kötüye kullanımı önlemek:</strong> meşru menfaat (KVKK m.5/2-f).</li>
     <li><strong>Yasal yükümlülükleri yerine getirmek ve yetkili makamların taleplerini karşılamak:</strong> kanunlarda açıkça öngörülmesi ve hukuki yükümlülük (KVKK m.5/2-a, ç).</li>
   </ul>
-  <p>18 yaşından küçük kullanıcılar için kayıt sırasında veli veya vasinin onayı alınır.</p>
+  <p>Hesap açmak için en az 13 yaşında olmak gerekir. 13-17 yaş arasındaki kullanıcılar için kayıt sırasında veli veya vasinin onayı alınır. Hizmet 13 yaşından küçük çocuklara yönelik değildir ve onların kişisel verilerini bilerek işlemeyiz; 13 yaşından küçük biri adına hesap açıldığını öğrenirsek hesabı ve verilerini sileriz. Veliler bu konuda <a href="mailto:<?= Layout::legal('contact_email') ?>"><?= Layout::legal('contact_email') ?></a> adresine başvurabilir.</p>
 
   <h2>4. Verilerin kimlerle paylaşıldığı</h2>
   <ul>

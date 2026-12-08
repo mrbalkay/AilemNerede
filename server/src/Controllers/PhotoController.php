@@ -5,6 +5,7 @@ namespace AilemNerede\Controllers;
 
 use AilemNerede\Core\Auth;
 use AilemNerede\Core\Db;
+use AilemNerede\Core\Dil;
 use AilemNerede\Core\HttpException;
 use AilemNerede\Core\RateLimiter;
 use AilemNerede\Core\Request;
@@ -20,7 +21,7 @@ final class PhotoController
         $b64 = $req->body['photo'] ?? null;
         $bytes = is_string($b64) ? base64_decode($b64, true) : false;
         if ($bytes === false) {
-            throw new HttpException(400, 'invalid_image', 'Fotoğraf okunamadı.');
+            throw new HttpException(400, 'invalid_image', Dil::t('Fotoğraf okunamadı.', "The photo couldn't be read."));
         }
         $jpeg = Photos::normalize($bytes);
         Db::run(
@@ -45,7 +46,7 @@ final class PhotoController
             ? Db::value('SELECT data FROM user_photos WHERE user_id = ?', [$owner])
             : null;
         if ($data === null) {
-            throw HttpException::notFound('Fotoğraf bulunamadı.');
+            throw HttpException::notFound(Dil::t('Fotoğraf bulunamadı.', 'Photo not found.'));
         }
         return Response::binary((string) $data, 'image/jpeg', 86400);
     }

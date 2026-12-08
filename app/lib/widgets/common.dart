@@ -5,6 +5,7 @@ import '../api/api.dart';
 import '../api/models.dart';
 import '../services/foto_onbellegi.dart';
 import '../services/hareket.dart';
+import '../l10n/dil.dart';
 import '../theme.dart';
 
 /// Üye avatarı: renkli daire + baş harf. Konumu eskiyse soluk görünür.
@@ -93,20 +94,20 @@ class BatteryBadge extends StatelessWidget {
     final color = low ? Renk.sos : Renk.gri;
     return Row(mainAxisSize: MainAxisSize.min, children: [
       Icon(icon, size: 16, color: color),
-      Text('%$level', style: TextStyle(fontSize: 12.5, color: color, fontWeight: low ? FontWeight.w700 : FontWeight.w500)),
+      Text(tx('%$level', '$level%'), style: TextStyle(fontSize: 12.5, color: color, fontWeight: low ? FontWeight.w700 : FontWeight.w500)),
     ]);
   }
 }
 
 /// "şimdi", "5 dk önce", "2 sa önce", "dün", "3 gün önce"
 String timeAgo(DateTime? t, {DateTime? simdi}) {
-  if (t == null) return 'bilinmiyor';
+  if (t == null) return tx('bilinmiyor', 'unknown');
   final d = (simdi ?? DateTime.now()).difference(t);
-  if (d.inSeconds < 60) return 'şimdi';
-  if (d.inMinutes < 60) return '${d.inMinutes} dk önce';
-  if (d.inHours < 24) return '${d.inHours} sa önce';
-  if (d.inDays == 1) return 'dün';
-  return '${d.inDays} gün önce';
+  if (d.inSeconds < 60) return tx('şimdi', 'now');
+  if (d.inMinutes < 60) return tx('${d.inMinutes} dk önce', '${d.inMinutes} min ago');
+  if (d.inHours < 24) return tx('${d.inHours} sa önce', '${d.inHours} hr ago');
+  if (d.inDays == 1) return tx('dün', 'yesterday');
+  return tx('${d.inDays} gün önce', '${d.inDays} days ago');
 }
 
 bool isStale(DateTime? t) => t == null || DateTime.now().difference(t).inMinutes > 60;
@@ -123,17 +124,18 @@ IconData placeIcon(String icon) => switch (icon) {
       _ => Icons.place_rounded,
     };
 
-const placeIconLabels = {
-  'home': 'Ev',
-  'school': 'Okul',
-  'work': 'İş',
-  'gym': 'Spor',
-  'shop': 'Alışveriş',
-  'family': 'Akraba',
-  'park': 'Park',
-  'hospital': 'Sağlık',
-  'pin': 'Diğer',
-};
+/// Getter: dil değişince etiketler de değişsin
+Map<String, String> get placeIconLabels => {
+      'home': tx('Ev', 'Home'),
+      'school': tx('Okul', 'School'),
+      'work': tx('İş', 'Work'),
+      'gym': tx('Spor', 'Gym'),
+      'shop': tx('Alışveriş', 'Shopping'),
+      'family': tx('Akraba', 'Relatives'),
+      'park': tx('Park', 'Park'),
+      'hospital': tx('Sağlık', 'Health'),
+      'pin': tx('Diğer', 'Other'),
+    };
 
 IconData hareketSimgesi(Hareket h) => switch (h) {
       Hareket.driving => Icons.directions_car_rounded,
@@ -154,31 +156,31 @@ const _hizGosterimEsigi = 10;
 
 /// Hareket durumunun kısa adı (geçmiş kaydırma çubuğunda); bilinmiyorsa null
 String? hareketAdi(Hareket? h) => switch (h) {
-      Hareket.driving => 'Araçta',
-      Hareket.walking => 'Yürüyor',
-      Hareket.running => 'Koşuyor',
-      Hareket.cycling => 'Bisiklette',
-      Hareket.still => 'Duruyor',
+      Hareket.driving => tx('Araçta', 'Driving'),
+      Hareket.walking => tx('Yürüyor', 'Walking'),
+      Hareket.running => tx('Koşuyor', 'Running'),
+      Hareket.cycling => tx('Bisiklette', 'Cycling'),
+      Hareket.still => tx('Duruyor', 'Still'),
       _ => null,
     };
 
 /// Üyenin durum satırı: "Araçta · 62 km/sa", "Yürüyor · şimdi", "Okul · 08:10'dan beri", "25 dk önce görüldü"
 String memberStatus(Member m, {DateTime? simdi}) {
-  if (!m.sharingEnabled && !m.isMe) return 'Konum paylaşımı kapalı';
+  if (!m.sharingEnabled && !m.isMe) return tx('Konum paylaşımı kapalı', 'Location sharing off');
   final loc = m.location;
-  if (loc == null) return 'Henüz konum yok';
+  if (loc == null) return tx('Henüz konum yok', 'No location yet');
   final when = timeAgo(loc.recordedAt, simdi: simdi);
-  if (!konumTaze(loc, simdi: simdi)) return '$when görüldü';
+  if (!konumTaze(loc, simdi: simdi)) return tx('$when görüldü', 'seen $when');
   switch (loc.activity) {
     case Hareket.driving:
       final kmsa = loc.speed == null ? 0 : (loc.speed! * 3.6).round();
-      return kmsa >= _hizGosterimEsigi ? 'Araçta · $kmsa km/sa' : 'Araçta · $when';
+      return kmsa >= _hizGosterimEsigi ? tx('Araçta · $kmsa km/sa', 'Driving · $kmsa km/h') : tx('Araçta · $when', 'Driving · $when');
     case Hareket.walking:
-      return 'Yürüyor · $when';
+      return tx('Yürüyor · $when', 'Walking · $when');
     case Hareket.running:
-      return 'Koşuyor · $when';
+      return tx('Koşuyor · $when', 'Running · $when');
     case Hareket.cycling:
-      return 'Bisiklette · $when';
+      return tx('Bisiklette · $when', 'Cycling · $when');
     default:
       break;
   }
@@ -186,13 +188,14 @@ String memberStatus(Member m, {DateTime? simdi}) {
     final since = m.place!.since;
     return since != null ? '${m.place!.name} · ${saatBeri(since.toLocal())}' : '${m.place!.name} · $when';
   }
-  if (loc.activity == null && loc.moving) return 'Hareket halinde · $when';
-  return 'Güncellendi: $when';
+  if (loc.activity == null && loc.moving) return tx('Hareket halinde · $when', 'On the move · $when');
+  return tx('Güncellendi: $when', 'Updated: $when');
 }
 
 /// "08:10'dan beri", "14:45'ten beri": ek, saatin okunuşunun son sözcüğüne göre (on'dan, beş'ten)
 String saatBeri(DateTime t) {
   String iki(int n) => n.toString().padLeft(2, '0');
+  if (Dil.ingilizce) return 'since ${iki(t.hour)}:${iki(t.minute)}';
   // Okunuşun son sözcüğü: dakika varsa dakikanın, yoksa saatin birler ya da onlar basamağı
   final n = t.minute != 0 ? t.minute : t.hour;
   const birler = ['dan', 'den', 'den', 'ten', 'ten', 'ten', 'dan', 'den', 'den', 'dan'];
@@ -202,7 +205,7 @@ String saatBeri(DateTime t) {
 }
 
 void showError(BuildContext context, Object e) {
-  final msg = e is ApiException ? e.message : 'Bir hata oluştu. Lütfen tekrar deneyin.';
+  final msg = e is ApiException ? e.message : tx('Bir hata oluştu. Lütfen tekrar deneyin.', 'Something went wrong. Please try again.');
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating));

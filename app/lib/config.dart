@@ -1,3 +1,5 @@
+import 'l10n/dil.dart';
+
 /// Derleme zamanı ayarları. GitHub Actions bunları --dart-define ile verir.
 class AppConfig {
   static const apiBase = String.fromEnvironment(
@@ -20,7 +22,7 @@ class AppConfig {
   /// Harita verisi kaynakları: haritada ⓘ düğmesinin içinde gösterilir
   static const mapAttribution = String.fromEnvironment(
     'MAP_ATTRIBUTION',
-    defaultValue: 'OpenStreetMap katkıcıları · OpenMapTiles · OpenFreeMap',
+    defaultValue: _varsayilanAtif,
   );
 
   /// Uydu görünümü için Esri (ArcGIS Location Platform) anahtarı. Boşsa uydu düğmesi gizlenir.
@@ -28,6 +30,12 @@ class AppConfig {
   static const esriApiKey = String.fromEnvironment('ESRI_API_KEY');
 
   static const esriAttribution = 'Esri, Maxar, Earthstar Geographics';
+  static const _varsayilanAtif = 'OpenStreetMap katkıcıları · OpenMapTiles · OpenFreeMap';
+
+  /// Ekranda gösterilecek atıf: varsayılan metin geçerli dile göre, özel metin olduğu gibi.
+  static String get mapAttributionText => mapAttribution == _varsayilanAtif
+      ? tx(_varsayilanAtif, 'OpenStreetMap contributors · OpenMapTiles · OpenFreeMap')
+      : mapAttribution;
 
   static const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.0');
 

@@ -6,6 +6,7 @@ namespace AilemNerede\Controllers;
 use AilemNerede\Core\Auth;
 use AilemNerede\Core\Config;
 use AilemNerede\Core\Db;
+use AilemNerede\Core\Dil;
 use AilemNerede\Core\HttpException;
 use AilemNerede\Core\RateLimiter;
 use AilemNerede\Core\Request;
@@ -36,7 +37,7 @@ final class LocationController
         RateLimiter::hit('loc:' . $uid, 720, 3600);
         $raw = $req->body['points'] ?? null;
         if (!is_array($raw) || $raw === [] || count($raw) > self::MAX_BATCH) {
-            throw HttpException::badRequest('points 1-' . self::MAX_BATCH . ' öğe içermelidir.');
+            throw HttpException::badRequest(Dil::t('points 1-' . self::MAX_BATCH . ' öğe içermelidir.', 'points must contain 1-' . self::MAX_BATCH . ' items.'));
         }
 
         $battery = null;
@@ -50,7 +51,7 @@ final class LocationController
         $points = [];
         foreach ($raw as $p) {
             if (!is_array($p)) {
-                throw HttpException::badRequest('Geçersiz nokta.');
+                throw HttpException::badRequest(Dil::t('Geçersiz nokta.', 'Invalid point.'));
             }
             $recorded = V::isoToUtc($p['recorded_at'] ?? null);
             $ts = strtotime(substr($recorded, 0, 19) . ' UTC');
@@ -308,14 +309,14 @@ final class LocationController
         Circles::requireMember($cid, $me);
         Circles::requireMember($cid, $target);
         if (!Circles::canSeeLocation($cid, $me, $target)) {
-            throw HttpException::forbidden('Bu üye konum paylaşımını kapattı.');
+            throw HttpException::forbidden(Dil::t('Bu üye konum paylaşımını kapattı.', 'This member has turned off location sharing.'));
         }
 
         $tz = new \DateTimeZone((string) Config::get('app.timezone', 'Europe/Istanbul'));
         $dateStr = $req->query['date'] ?? (new \DateTimeImmutable('now', $tz))->format('Y-m-d');
         $day = \DateTimeImmutable::createFromFormat('!Y-m-d', $dateStr, $tz);
         if ($day === false) {
-            throw HttpException::badRequest('date YYYY-MM-DD olmalıdır.');
+            throw HttpException::badRequest(Dil::t('date YYYY-MM-DD olmalıdır.', 'date must be in YYYY-MM-DD format.'));
         }
         $days = (int) Config::get('retention.history_days', 30);
         $oldest = (new \DateTimeImmutable('now', $tz))->setTime(0, 0)->modify("-$days days");

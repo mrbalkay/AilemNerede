@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../services/location_service.dart';
 import '../services/push.dart';
+import '../l10n/dil.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -24,7 +25,7 @@ const fotoEnFazla = 700000;
 /// Seçilen fotoğraf sunucuya gönderilemeyecek kadar büyükse kullanıcıya gösterilecek metin.
 /// PNG'de (ekran görüntüsü) seçicinin kalite ayarı işlemez, bu yüzden boyut ayrıca denetlenir.
 String? fotoBoyutHatasi(int bayt) =>
-    bayt > fotoEnFazla ? 'Bu fotoğraf çok büyük. Kamerayla çekilmiş bir fotoğraf seç ya da daha küçük bir resim dene.' : null;
+    bayt > fotoEnFazla ? tx('Bu fotoğraf çok büyük. Kamerayla çekilmiş bir fotoğraf seç ya da daha küçük bir resim dene.', 'This photo is too large. Pick a photo taken with the camera or try a smaller image.') : null;
 
 /// Hesap: profil (fotoğraf, ad, renk), e-posta, şifre, bildirim tercihleri, rızalar, verilerim.
 class HesapEkrani extends StatefulWidget {
@@ -67,7 +68,7 @@ class _HesapEkraniState extends State<HesapEkrani> {
     } else if (!await HareketAlgilama.izinVar()) {
       final verildi = await LocationService.hareketIzniIste();
       if (!verildi && mounted) {
-        showInfo(context, 'Hareket izni verilmedi. Telefonun ayarlarından "Fiziksel etkinlik" ya da "Hareket ve Fitness" iznini açabilirsin.');
+        showInfo(context, tx('Hareket izni verilmedi. Telefonun ayarlarından "Fiziksel etkinlik" ya da "Hareket ve Fitness" iznini açabilirsin.', 'Motion permission was not granted. You can turn on "Physical activity" or "Motion & Fitness" in your phone\'s settings.'));
         await openAppSettings();
       }
     } else {
@@ -79,13 +80,13 @@ class _HesapEkraniState extends State<HesapEkrani> {
   Future<void> _profilKaydet() async {
     final ad = _ad.text.trim();
     if (ad.isEmpty) {
-      showInfo(context, 'Adını yaz.');
+      showInfo(context, tx('Adını yaz.', 'Enter your name.'));
       return;
     }
     setState(() => _kaydediliyor = true);
     try {
       await context.read<AppState>().profilKaydet(ad, _renk);
-      if (mounted) showInfo(context, 'Profilin kaydedildi.');
+      if (mounted) showInfo(context, tx('Profilin kaydedildi.', 'Your profile has been saved.'));
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -99,13 +100,13 @@ class _HesapEkraniState extends State<HesapEkrani> {
       context: context,
       builder: (context) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const Icon(Icons.photo_library_rounded), title: const Text('Galeriden seç'), onTap: () => Navigator.pop(context, 'galeri')),
+          ListTile(leading: const Icon(Icons.photo_library_rounded), title: Text(tx('Galeriden seç', 'Choose from library')), onTap: () => Navigator.pop(context, 'galeri')),
           if (!kIsWeb)
-            ListTile(leading: const Icon(Icons.photo_camera_rounded), title: const Text('Fotoğraf çek'), onTap: () => Navigator.pop(context, 'kamera')),
+            ListTile(leading: const Icon(Icons.photo_camera_rounded), title: Text(tx('Fotoğraf çek', 'Take photo')), onTap: () => Navigator.pop(context, 'kamera')),
           if (app.user?.photoVersion != null)
             ListTile(
               leading: const Icon(Icons.delete_outline_rounded, color: Renk.sos),
-              title: const Text('Fotoğrafı kaldır', style: TextStyle(color: Renk.sos)),
+              title: Text(tx('Fotoğrafı kaldır', 'Remove photo'), style: const TextStyle(color: Renk.sos)),
               onTap: () => Navigator.pop(context, 'kaldir'),
             ),
         ]),
@@ -145,11 +146,12 @@ class _HesapEkraniState extends State<HesapEkrani> {
     final app = context.read<AppState>();
     try {
       final data = await app.api.get('/me/export');
+      final dosya = tx('ailemnerede-verilerim.json', 'ailemnerede-my-data.json');
       final bytes = utf8.encode(const JsonEncoder.withIndent('  ').convert(data));
       await SharePlus.instance.share(ShareParams(
-        files: [XFile.fromData(Uint8List.fromList(bytes), name: 'ailemnerede-verilerim.json', mimeType: 'application/json')],
-        fileNameOverrides: const ['ailemnerede-verilerim.json'],
-        subject: 'Ailem Nerede? verilerim',
+        files: [XFile.fromData(Uint8List.fromList(bytes), name: dosya, mimeType: 'application/json')],
+        fileNameOverrides: [dosya],
+        subject: tx('Ailem Nerede? verilerim', 'My Ailem Nerede? data'),
       ));
     } catch (e) {
       if (mounted) showError(context, e);
@@ -161,15 +163,15 @@ class _HesapEkraniState extends State<HesapEkrani> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Hesabın silinsin mi?'),
+        title: Text(tx('Hesabın silinsin mi?', 'Delete your account?')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Hesabın, profil fotoğrafın, konum geçmişin, çember üyeliklerin ve tüm verilerin kalıcı olarak silinir. Bu işlem geri alınamaz.'),
+          Text(tx('Hesabın, profil fotoğrafın, konum geçmişin, çember üyeliklerin ve tüm verilerin kalıcı olarak silinir. Bu işlem geri alınamaz.', "Your account, profile photo, location history, circle memberships and all your data will be permanently deleted. This can't be undone.")),
           const SizedBox(height: 12),
-          TextField(controller: pw, obscureText: true, decoration: const InputDecoration(labelText: 'Şifren')),
+          TextField(controller: pw, obscureText: true, decoration: InputDecoration(labelText: tx('Şifren', 'Your password'))),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Kalıcı olarak sil', style: TextStyle(color: Renk.sos))),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tx('Vazgeç', 'Cancel'))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tx('Kalıcı olarak sil', 'Delete permanently'), style: const TextStyle(color: Renk.sos))),
         ],
       ),
     );
@@ -201,7 +203,7 @@ class _HesapEkraniState extends State<HesapEkrani> {
       return const Scaffold(body: SizedBox.shrink());
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Hesap')),
+      appBar: AppBar(title: Text(tx('Hesap', 'Account'))),
       body: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
         const SizedBox(height: 20),
         Center(
@@ -214,20 +216,20 @@ class _HesapEkraniState extends State<HesapEkrani> {
           child: TextButton.icon(
             onPressed: _fotoSuruyor ? null : _fotoDegistir,
             icon: const Icon(Icons.photo_camera_rounded),
-            label: const Text('Fotoğrafı değiştir'),
+            label: Text(tx('Fotoğrafı değiştir', 'Change photo')),
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24),
-          child: Text('Fotoğrafın yalnızca çemberindekilere görünür ve haritada işaretinde yer alır.',
-              textAlign: TextAlign.center, style: TextStyle(color: Renk.gri, fontSize: 13)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Text(tx('Fotoğrafın yalnızca çemberindekilere görünür ve haritada işaretinde yer alır.', 'Your photo is only visible to your circle and appears on your map marker.'),
+              textAlign: TextAlign.center, style: const TextStyle(color: Renk.gri, fontSize: 13)),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           child: TextField(
             controller: _ad,
             maxLength: 60,
-            decoration: const InputDecoration(labelText: 'Adın'),
+            decoration: InputDecoration(labelText: tx('Adın', 'Your name')),
             onChanged: (_) => setState(() {}),
           ),
         ),
@@ -236,7 +238,7 @@ class _HesapEkraniState extends State<HesapEkrani> {
           child: Wrap(spacing: 10, runSpacing: 10, children: [
             for (final c in _renkler)
               Semantics(
-                label: 'Renk $c',
+                label: tx('Renk $c', 'Colour $c'),
                 selected: _renk == c,
                 child: GestureDetector(
                   onTap: () => setState(() => _renk = c),
@@ -253,78 +255,78 @@ class _HesapEkraniState extends State<HesapEkrani> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: Align(
             alignment: Alignment.centerRight,
-            child: FilledButton(onPressed: _kaydediliyor ? null : _profilKaydet, child: const Text('Kaydet')),
+            child: FilledButton(onPressed: _kaydediliyor ? null : _profilKaydet, child: Text(tx('Kaydet', 'Save'))),
           ),
         ),
-        const _Bolum('Hesap'),
+        _Bolum(tx('Hesap', 'Account')),
         ListTile(
           leading: const Icon(Icons.alternate_email_rounded),
-          title: const Text('E-posta'),
+          title: Text(tx('E-posta', 'Email')),
           subtitle: Text(u.email),
-          trailing: const Text('Değiştir', style: TextStyle(color: Renk.turkuaz, fontWeight: FontWeight.w700)),
+          trailing: Text(tx('Değiştir', 'Change'), style: const TextStyle(color: Renk.turkuaz, fontWeight: FontWeight.w700)),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EpostaDegistirEkrani())),
         ),
         ListTile(
           leading: const Icon(Icons.lock_outline_rounded),
-          title: const Text('Şifre'),
+          title: Text(tx('Şifre', 'Password')),
           subtitle: const Text('••••••••'),
-          trailing: const Text('Değiştir', style: TextStyle(color: Renk.turkuaz, fontWeight: FontWeight.w700)),
+          trailing: Text(tx('Değiştir', 'Change'), style: const TextStyle(color: Renk.turkuaz, fontWeight: FontWeight.w700)),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SifreDegistirEkrani())),
         ),
-        const _Bolum('Bildirimler'),
+        _Bolum(tx('Bildirimler', 'Notifications')),
         if (PushService.available)
           SwitchListTile(
             secondary: const Icon(Icons.notifications_active_rounded),
-            title: const Text('Uygulama kapalıyken de bildirim al'),
-            subtitle: const Text('Bildirim metinleri Google Firebase ve Apple üzerinden (yurt dışı) iletilir. Kapalıyken bildirimleri yalnızca uygulama açıkken görürsün.'),
+            title: Text(tx('Uygulama kapalıyken de bildirim al', 'Get notifications when the app is closed too')),
+            subtitle: Text(tx('Bildirim metinleri Google Firebase ve Apple üzerinden (yurt dışı) iletilir. Kapalıyken bildirimleri yalnızca uygulama açıkken görürsün.', 'Notification text is delivered through Google Firebase and Apple (servers outside Türkiye). When this is off, you only see notifications while the app is open.')),
             value: app.pushAbroadConsent,
             onChanged: (v) => _dene(() => app.setPushConsent(v)),
           ),
         SwitchListTile(
           secondary: const Icon(Icons.battery_alert_rounded),
-          title: const Text('Düşük pil bildirimleri'),
-          subtitle: const Text('Çemberindekilerin pili azaldığında'),
+          title: Text(tx('Düşük pil bildirimleri', 'Low battery alerts')),
+          subtitle: Text(tx('Çemberindekilerin pili azaldığında', 'When someone in your circle is low on battery')),
           value: u.notifyBatteryLow,
           onChanged: (v) => _dene(() => app.bildirimTercihi(dusukPil: v)),
         ),
         SwitchListTile(
           secondary: const Icon(Icons.route_rounded),
-          title: const Text('Yolculuk özetleri'),
-          subtitle: const Text('Çemberindekiler bir yolculuğu bitirdiğinde'),
+          title: Text(tx('Yolculuk özetleri', 'Trip summaries')),
+          subtitle: Text(tx('Çemberindekiler bir yolculuğu bitirdiğinde', 'When someone in your circle finishes a trip')),
           value: u.notifyTrips,
           onChanged: (v) => _dene(() => app.bildirimTercihi(yolculuk: v)),
         ),
-        const _Bolum('Gizlilik'),
+        _Bolum(tx('Gizlilik', 'Privacy')),
         if (LocationService.supported)
           SwitchListTile(
             secondary: const Icon(Icons.directions_walk_rounded),
-            title: const Text('Hareket algılama'),
-            subtitle: const Text('Araçta ya da yürürken olduğunu daha doğru algılar, dururken pili korur. Kapalıyken durumun hızından tahmin edilir.'),
+            title: Text(tx('Hareket algılama', 'Motion detection')),
+            subtitle: Text(tx('Araçta ya da yürürken olduğunu daha doğru algılar, dururken pili korur. Kapalıyken durumun hızından tahmin edilir.', "Detects more accurately whether you're driving or walking, and saves battery while you're still. When off, your status is estimated from your speed.")),
             value: _hareket ?? false,
             onChanged: _hareket == null ? null : _hareketDegistir,
           ),
         SwitchListTile(
           secondary: const Icon(Icons.directions_car_rounded),
-          title: const Text('Hızımı ve yolculuk özetlerimi paylaş'),
-          subtitle: const Text('Araçtayken anlık hızın ve gidiş yönün, vardığında yolculuk özetin (mesafe, süre, en yüksek hız) çemberine gösterilir. Kapatırsan bunlar paylaşılmaz, saklanan özetler silinir; "Araçta" durumun yine görünür.'),
+          title: Text(tx('Hızımı ve yolculuk özetlerimi paylaş', 'Share my speed and trip summaries')),
+          subtitle: Text(tx('Araçtayken anlık hızın ve gidiş yönün, vardığında yolculuk özetin (mesafe, süre, en yüksek hız) çemberine gösterilir. Kapatırsan bunlar paylaşılmaz, saklanan özetler silinir; "Araçta" durumun yine görünür.', 'While you\'re in a vehicle, your circle sees your live speed and heading, and when you arrive, your trip summary (distance, duration, top speed). If you turn this off, these aren\'t shared and stored summaries are deleted; your "Driving" status is still visible.')),
           value: app.tripSummaryConsent ?? false,
           onChanged: (v) => _dene(() => app.setTripSummaryConsent(v)),
         ),
-        const _Bolum('Verilerim'),
+        _Bolum(tx('Verilerim', 'My data')),
         ListTile(
           leading: const Icon(Icons.download_rounded),
-          title: const Text('Verilerimi indir'),
-          subtitle: const Text('Hesabın, rızaların, profil fotoğrafın ve konum geçmişin (JSON)'),
+          title: Text(tx('Verilerimi indir', 'Download my data')),
+          subtitle: Text(tx('Hesabın, rızaların, profil fotoğrafın ve konum geçmişin (JSON)', 'Your account, consents, profile photo and location history (JSON)')),
           onTap: _verileriIndir,
         ),
         ListTile(
           leading: const Icon(Icons.delete_forever_rounded, color: Renk.sos),
-          title: const Text('Hesabımı sil', style: TextStyle(color: Renk.sos, fontWeight: FontWeight.w700)),
-          subtitle: const Text('Hesabın ve tüm verilerin kalıcı olarak silinir'),
+          title: Text(tx('Hesabımı sil', 'Delete my account'), style: const TextStyle(color: Renk.sos, fontWeight: FontWeight.w700)),
+          subtitle: Text(tx('Hesabın ve tüm verilerin kalıcı olarak silinir', 'Your account and all your data are permanently deleted')),
           onTap: _hesabiSil,
         ),
         const Divider(),
-        ListTile(leading: const Icon(Icons.logout_rounded), title: const Text('Çıkış yap'), onTap: _cikis),
+        ListTile(leading: const Icon(Icons.logout_rounded), title: Text(tx('Çıkış yap', 'Log out')), onTap: _cikis),
       ]),
     );
   }
@@ -355,12 +357,12 @@ class SifreDegistirEkrani extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Şifre değiştir')),
+        appBar: AppBar(title: Text(tx('Şifre değiştir', 'Change password'))),
         body: SingleChildScrollView(
           child: SifreFormu(
             kaydet: context.read<AppState>().sifreDegistir,
             bitti: () {
-              showInfo(context, 'Şifren değişti. Diğer cihazlardaki oturumların kapatıldı.');
+              showInfo(context, tx('Şifren değişti. Diğer cihazlardaki oturumların kapatıldı.', 'Your password has been changed. You have been signed out on your other devices.'));
               Navigator.of(context).pop();
             },
           ),
@@ -396,11 +398,11 @@ class _SifreFormuState extends State<SifreFormu> {
 
   Future<void> _gonder() async {
     final hata = _mevcut.text.isEmpty
-        ? 'Mevcut şifreni yaz.'
+        ? tx('Mevcut şifreni yaz.', 'Enter your current password.')
         : _yeni.text.length < 8
-            ? 'Yeni şifre en az 8 karakter olmalı.'
+            ? tx('Yeni şifre en az 8 karakter olmalı.', 'Your new password must be at least 8 characters.')
             : _yeni.text != _tekrar.text
-                ? 'Şifreler aynı değil.'
+                ? tx('Şifreler aynı değil.', "The passwords don't match.")
                 : null;
     setState(() => _hata = hata);
     if (hata != null) return;
@@ -419,16 +421,16 @@ class _SifreFormuState extends State<SifreFormu> {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          TextField(controller: _mevcut, obscureText: true, autofillHints: const [AutofillHints.password], decoration: const InputDecoration(labelText: 'Mevcut şifre')),
+          TextField(controller: _mevcut, obscureText: true, autofillHints: const [AutofillHints.password], decoration: InputDecoration(labelText: tx('Mevcut şifre', 'Current password'))),
           const SizedBox(height: 12),
-          TextField(controller: _yeni, obscureText: true, autofillHints: const [AutofillHints.newPassword], decoration: const InputDecoration(labelText: 'Yeni şifre')),
+          TextField(controller: _yeni, obscureText: true, autofillHints: const [AutofillHints.newPassword], decoration: InputDecoration(labelText: tx('Yeni şifre', 'New password'))),
           const SizedBox(height: 12),
-          TextField(controller: _tekrar, obscureText: true, autofillHints: const [AutofillHints.newPassword], decoration: const InputDecoration(labelText: 'Yeni şifre (tekrar)')),
+          TextField(controller: _tekrar, obscureText: true, autofillHints: const [AutofillHints.newPassword], decoration: InputDecoration(labelText: tx('Yeni şifre (tekrar)', 'New password (again)'))),
           if (_hata != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_hata!, style: const TextStyle(color: Renk.sos))),
           const SizedBox(height: 8),
-          const Text('Şifren değişince diğer cihazlardaki oturumların kapanır; bu cihazda açık kalırsın.', style: TextStyle(color: Renk.gri, fontSize: 13)),
+          Text(tx('Şifren değişince diğer cihazlardaki oturumların kapanır; bu cihazda açık kalırsın.', "When your password changes, you're signed out on your other devices; you stay signed in on this one."), style: const TextStyle(color: Renk.gri, fontSize: 13)),
           const SizedBox(height: 16),
-          FilledButton(onPressed: _suruyor ? null : _gonder, child: const Text('Şifreyi değiştir')),
+          FilledButton(onPressed: _suruyor ? null : _gonder, child: Text(tx('Şifreyi değiştir', 'Change password'))),
         ]),
       );
 }
@@ -440,13 +442,13 @@ class EpostaDegistirEkrani extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.read<AppState>();
     return Scaffold(
-      appBar: AppBar(title: const Text('E-posta değiştir')),
+      appBar: AppBar(title: Text(tx('E-posta değiştir', 'Change email'))),
       body: SingleChildScrollView(
         child: EpostaDegistirAkisi(
           kodIste: app.epostaKoduIste,
           dogrula: app.epostaDogrula,
           bitti: () {
-            showInfo(context, 'E-posta adresin değişti.');
+            showInfo(context, tx('E-posta adresin değişti.', 'Your email address has been changed.'));
             Navigator.of(context).pop();
           },
         ),
@@ -497,9 +499,9 @@ class _EpostaDegistirAkisiState extends State<EpostaDegistirAkisi> {
   Future<void> _kodGonder() async {
     final eposta = _eposta.text.trim();
     final hata = !_epostaBicimi.hasMatch(eposta)
-        ? 'Geçerli bir e-posta adresi yaz.'
+        ? tx('Geçerli bir e-posta adresi yaz.', 'Enter a valid email address.')
         : _sifre.text.isEmpty
-            ? 'Mevcut şifreni yaz.'
+            ? tx('Mevcut şifreni yaz.', 'Enter your current password.')
             : null;
     setState(() => _hata = hata);
     if (hata != null) return;
@@ -511,7 +513,7 @@ class _EpostaDegistirAkisiState extends State<EpostaDegistirAkisi> {
 
   Future<void> _dogrula() async {
     final kod = _kod.text.trim();
-    final hata = RegExp(r'^\d{6}$').hasMatch(kod) ? null : 'Kod 6 haneli olmalı.';
+    final hata = RegExp(r'^\d{6}$').hasMatch(kod) ? null : tx('Kod 6 haneli olmalı.', 'The code must be 6 digits.');
     setState(() => _hata = hata);
     if (hata != null) return;
     await _calistir(() async {
@@ -522,7 +524,7 @@ class _EpostaDegistirAkisiState extends State<EpostaDegistirAkisi> {
 
   Future<void> _yenidenGonder() => _calistir(() async {
         await widget.kodIste(_eposta.text.trim(), _sifre.text);
-        if (mounted) showInfo(context, 'Yeni kod gönderildi.');
+        if (mounted) showInfo(context, tx('Yeni kod gönderildi.', 'A new code has been sent.'));
       });
 
   @override
@@ -538,28 +540,28 @@ class _EpostaDegistirAkisiState extends State<EpostaDegistirAkisi> {
                   controller: _eposta,
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.email],
-                  decoration: const InputDecoration(labelText: 'Yeni e-posta adresi'),
+                  decoration: InputDecoration(labelText: tx('Yeni e-posta adresi', 'New email address')),
                 ),
                 const SizedBox(height: 12),
-                TextField(controller: _sifre, obscureText: true, autofillHints: const [AutofillHints.password], decoration: const InputDecoration(labelText: 'Mevcut şifre')),
+                TextField(controller: _sifre, obscureText: true, autofillHints: const [AutofillHints.password], decoration: InputDecoration(labelText: tx('Mevcut şifre', 'Current password'))),
                 ?hata,
                 const SizedBox(height: 16),
-                FilledButton(onPressed: _suruyor ? null : _kodGonder, child: const Text('Kod gönder')),
+                FilledButton(onPressed: _suruyor ? null : _kodGonder, child: Text(tx('Kod gönder', 'Send code'))),
               ]
             : [
-                Text('${_eposta.text.trim()} adresine 6 haneli bir kod gönderdik. Kod 15 dakika geçerli.'),
+                Text(tx('${_eposta.text.trim()} adresine 6 haneli bir kod gönderdik. Kod 15 dakika geçerli.', 'We sent a 6-digit code to ${_eposta.text.trim()}. The code is valid for 15 minutes.')),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _kod,
                   keyboardType: TextInputType.number,
                   maxLength: 6,
                   autofillHints: const [AutofillHints.oneTimeCode],
-                  decoration: const InputDecoration(labelText: 'Doğrulama kodu'),
+                  decoration: InputDecoration(labelText: tx('Doğrulama kodu', 'Verification code')),
                 ),
                 ?hata,
                 const SizedBox(height: 16),
-                FilledButton(onPressed: _suruyor ? null : _dogrula, child: const Text('Doğrula')),
-                TextButton(onPressed: _suruyor ? null : _yenidenGonder, child: const Text('Kodu yeniden gönder')),
+                FilledButton(onPressed: _suruyor ? null : _dogrula, child: Text(tx('Doğrula', 'Verify'))),
+                TextButton(onPressed: _suruyor ? null : _yenidenGonder, child: Text(tx('Kodu yeniden gönder', 'Resend code'))),
               ],
       ),
     );

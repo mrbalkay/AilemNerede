@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../api/models.dart';
 import '../config.dart';
+import '../l10n/dil.dart';
 import '../services/foto_onbellegi.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -206,18 +207,18 @@ class _HaritaAtfiState extends State<HaritaAtfi> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Harita kaynakları', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Renk.deniz)),
+              Text(tx('Harita kaynakları', 'Map sources'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Renk.deniz)),
               const SizedBox(height: 12),
-              const Text('© ${AppConfig.mapAttribution}'),
+              Text('© ${AppConfig.mapAttributionText}'),
               if (tur != HaritaTuru.harita) ...[
                 const SizedBox(height: 6),
-                const Text('Uydu görüntüsü: © ${AppConfig.esriAttribution}'),
+                Text(tx('Uydu görüntüsü: © ${AppConfig.esriAttribution}', 'Satellite imagery: © ${AppConfig.esriAttribution}')),
               ],
               const SizedBox(height: 8),
               TextButton(
                 style: TextButton.styleFrom(padding: EdgeInsets.zero),
                 onPressed: () => launchUrl(Uri.parse('https://www.openstreetmap.org/copyright'), mode: LaunchMode.externalApplication),
-                child: const Text('OpenStreetMap telif bilgisi'),
+                child: Text(tx('OpenStreetMap telif bilgisi', 'OpenStreetMap copyright')),
               ),
             ]),
           ),
@@ -229,7 +230,7 @@ class _HaritaAtfiState extends State<HaritaAtfi> {
         padding: const EdgeInsets.all(4),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Tooltip(
-            message: 'Harita kaynakları',
+            message: tx('Harita kaynakları', 'Map sources'),
             child: Material(
               color: Colors.white.withValues(alpha: 0.85),
               shape: const CircleBorder(),
@@ -247,7 +248,7 @@ class _HaritaAtfiState extends State<HaritaAtfi> {
                     margin: const EdgeInsets.only(left: 4),
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(4)),
-                    child: const Text('© OpenStreetMap katkıcıları', style: TextStyle(fontSize: 10.5, color: Renk.murekkep)),
+                    child: Text(tx('© OpenStreetMap katkıcıları', '© OpenStreetMap contributors'), style: const TextStyle(fontSize: 10.5, color: Renk.murekkep)),
                   )
                 : const SizedBox.shrink(),
           ),

@@ -5,25 +5,38 @@ Temel adres: `https://ailemnerede.balkay.net/api/v1`
 - İstek ve yanıt gövdeleri JSON'dur (`Content-Type: application/json`).
 - Kimlik doğrulama: `Authorization: Bearer <token>`. Jeton `register` veya `login` yanıtında gelir; sunucuda SHA-256 özeti saklanır, kullanıldıkça süresi uzar (varsayılan 180 gün hareketsizlik).
 - Zamanlar ISO 8601, UTC.
+- Dil: `Accept-Language` başlığı (aşağıda [Dil](#dil)). Başlık yoksa Türkçe.
 - Hata biçimi:
 
 ```json
-{ "error": { "code": "invalid_request", "message": "Türkçe açıklama", "details": { "field": "name" } } }
+{ "error": { "code": "invalid_request", "message": "İstek dilinde açıklama", "details": { "field": "name" } } }
 ```
 
 Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (403), `account_suspended` (403, hesap yönetim panelinden askıya alındı; askı kalkana kadar açık oturumla yapılan her istek bu hatayı alır, uygulama oturumu kapatıp mesajı gösterir. Askı kalkınca eski oturumlar geçersizdir, yeniden giriş gerekir), `feature_disabled` (403), `premium_required` (402), `not_found` (404), `conflict`/`email_taken` (409), `rate_limited` (429), `invalid_image` (400, profil fotoğrafı okunamadı, 64 px'ten küçük ya da 700 KB'tan büyük).
+
+## Dil
+
+Sunucu Türkçe (`tr`) ve İngilizce (`en`) konuşur. Dili isteğin `Accept-Language` başlığı belirler:
+
+- İlk dil etiketi `tr` ile başlıyorsa (`tr`, `tr-TR`) Türkçe.
+- Başka bir dilse (`en-US`, `de`, ...) İngilizce. Yalnızca ilk etiket dikkate alınır; `q` değerlerine bakılmaz.
+- Başlık yoksa ya da boşsa Türkçe (başlık göndermeyen eski uygulama sürümleri Türkçedir).
+
+İstek dilinde dönenler: hata iletileri (`error.message`) ile akış olaylarının `title` ve `body` alanları. Hata kodları (`error.code`) dile göre değişmez; uygulama mantığı koda bakmalıdır.
+
+Kullanıcının dili `users.lang` sütununda saklanır ve `user.lang` alanında (`"tr"` / `"en"`) döner. Kayıtta ve girişte istek dilinden alınır; kimlik doğrulamalı bir istekte başlık açıkça gönderilmiş ve kayıtlı dilden farklıysa güncellenir (başlıksız istek kayıtlı dili değiştirmez). Push bildirimleri ve şifre sıfırlama e-postası isteği yapanın değil **alıcının kayıtlı dilinde** gönderilir: aynı olay Türkçe üyeye Türkçe, İngilizce üyeye İngilizce bildirilir.
 
 ## Hesap
 
 | Yöntem | Yol | Gövde | Not |
 |---|---|---|---|
 | GET | `/health` | | Kimlik gerekmez |
-| POST | `/auth/register` | `name`, `email`, `password` (8-128), `age_group` (`adult`/`minor`), `consents: {kvkk_notice, location, guardian?, push_abroad?}`, `device?` | `kvkk_notice` ve `location` zorunlu `true`. `minor` için `guardian` zorunlu. 201 `{token, user}` |
-| POST | `/auth/login` | `email`, `password`, `device?` | `{token, user}` |
-| POST | `/auth/password/forgot` | `email` | 6 haneli kod e-postayla gider. Hesap olmasa da `{ok:true}` |
+| POST | `/auth/register` | `name`, `email`, `password` (8-128), `age_group` (`adult` = 18+, `minor` = 13-17), `consents: {kvkk_notice, location, guardian?, age_13_plus?, push_abroad?, trip_summary?}`, `device?` | `kvkk_notice` ve `location` zorunlu `true`. `minor` için `age_13_plus` ("en az 13 yaşındayım" beyanı) ve `guardian` zorunlu `true`; `adult` için `age_13_plus` isteğe bağlıdır. 13 yaş altı hesap açamaz: `age_group: "child"` ya da `minor` + eksik/`false` `age_13_plus` → 400 "13 yaşından küçükler hesap açamaz." (`details.field = "age_group"`). Gönderilen rızalar `consents` tablosuna sürümüyle yazılır. `user.lang` istek dilinden alınır. 201 `{token, user}` |
+| POST | `/auth/login` | `email`, `password`, `device?` | `{token, user}`. `user.lang` istek diline güncellenir |
+| POST | `/auth/password/forgot` | `email` | 6 haneli kod e-postayla, hesabın kayıtlı dilinde gider. Hesap olmasa da `{ok:true}` |
 | POST | `/auth/password/reset` | `email`, `code`, `password` | Tüm oturumlar kapanır |
 | POST | `/auth/logout` | | Bu cihazın push jetonu da silinir |
-| GET | `/me` | | Kullanıcı, rızalar. `user` içinde `photo_version` (fotoğraf yoksa `null`), `notify_battery_low`, `notify_trips` |
+| GET | `/me` | | Kullanıcı (`id`, `name`, `email`, `avatar_color`, `age_group`, `lang`, `created_at`), rızalar. `user` içinde ayrıca `photo_version` (fotoğraf yoksa `null`), `notify_battery_low`, `notify_trips` |
 | PATCH | `/me` | `name?`, `avatar_color?` (`#RRGGBB`), `notify_battery_low?`, `notify_trips?` (bool), `password?` + `current_password` | Şifre değişince bu oturum dışındaki tüm oturumlar kapanır ve o cihazların push jetonu silinir. Bildirim tercihleri yalnızca kişinin alacağı anlık bildirimi süzer (düşük pil, yolculuk özeti); akış aynen kalır |
 | POST | `/me/email` | `email`, `current_password` | Yeni adrese 6 haneli kod gider (15 dk). Adres başka hesaptaysa yanıt yine `{ok:true}`, o adrese kod değil bilgi gider. Yeni istek önceki kodu geçersiz kılar |
 | POST | `/me/email/verify` | `code` | `{user}`. 5 yanlış denemede kod geçersiz olur; hata her durumda "Kod geçersiz veya süresi dolmuş.". Eski adrese maskeli yeni adresle bilgi gider |
@@ -32,7 +45,7 @@ Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (
 | GET | `/users/{id}/photo` | | `image/jpeg`. Yalnızca kişinin kendisi ve onunla ortak çemberi olanlar; diğerleri ve fotoğrafsız kişi aynı 404'ü alır. Uygulama `?v=<photo_version>` ekler (önbellek) |
 | DELETE | `/me` | `password` | Hesap ve tüm veriler kalıcı silinir. Yöneticisi kalmayan çemberde en eski üye yönetici olur |
 | GET | `/me/export` | | KVKK veri taşınabilirliği: hesap, rızalar, çemberler, 30 günlük konumlar, profil fotoğrafı (`photo: {format, base64}`) (JSON) |
-| PUT | `/me/consents` | `push_abroad` ve/veya `trip_summary` (bool), `trip_summary_version` | `push_abroad`: yurt dışı aktarım rızası, `false` ise push jetonları silinir. `trip_summary`: anlık hız/yön ve yolculuk özeti rızası. Uygulama gösterdiği metnin sürümünü `trip_summary_version` ile bildirir; yalnızca güncel sürüm (`2026-12-v3`) bildirilirse rıza o sürümle kaydedilir, yoksa eski sürümle (eski uygulama eski metni göstermiştir). Kayıtta aynı alan `consents.trip_summary_version` olarak gider. `/me` ve bu uç eski sürümde verilmiş "evet" için `null` döner, uygulama yeniden sorar |
+| PUT | `/me/consents` | `push_abroad` ve/veya `trip_summary` (bool), `trip_summary_version` | `push_abroad`: yurt dışı aktarım rızası, `false` ise push jetonları silinir. `trip_summary`: anlık hız/yön ve yolculuk özeti rızası. Uygulama gösterdiği metnin sürümünü `trip_summary_version` ile bildirir; yalnızca güncel sürüm (`2026-12-v4`) bildirilirse rıza o sürümle kaydedilir, yoksa eski sürümle (eski uygulama eski metni göstermiştir). Kayıtta aynı alan `consents.trip_summary_version` olarak gider. `/me` ve bu uç eski sürümde verilmiş "evet" için `null` döner, uygulama yeniden sorar |
 | POST | `/devices` | `install_id`, `platform` (`android`/`ios`/`web`), `push_token?`, `app_version?`, `model?` | Push jetonu yalnızca `push_abroad` rızası varsa saklanır |
 
 `device` nesnesi `/devices` gövdesiyle aynıdır.
@@ -80,7 +93,7 @@ Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (
 | POST | `/sos` | `lat?`, `lng?`, `accuracy?`, `message?` | Kullanıcının tüm çemberlerine yüksek öncelikli bildirim. 10 dakikada 10 |
 | GET | `/sos/active` | | Görülebilen aktif SOS'lar |
 | POST | `/sos/{sid}/resolve` | | Gönderen veya çember üyesi kapatır. 48 saat sonra kendiliğinden kapanır |
-| GET | `/circles/{id}/events` | `?after_id=` veya `?before_id=`, `limit` (1-100) | Akış. `after_id` yoklama için, `before_id` sayfalama için |
+| GET | `/circles/{id}/events` | `?after_id=` veya `?before_id=`, `limit` (1-100) | Akış. `after_id` yoklama için, `before_id` sayfalama için. `title` ve `body` istek dilindedir |
 
 Olay türleri: `arrive`, `leave`, `sos`, `sos_resolved`, `battery_low`, `member_joined`, `member_left`, `sharing_paused`, `sharing_resumed`, `place_created`, `sos_cancelled`, `crash_detected`.
 
@@ -113,5 +126,5 @@ Olay türleri: `arrive`, `leave`, `sos`, `sos_resolved`, `battery_low`, `member_
 
 ## Hız gizliliği ve hareket durumu
 
-`GET /circles/{id}` üye çıktısında `location.activity` (bayrak `activity_status` açıksa), yerdeki üye için `place.since` (varış zamanı, ISO 8601) bulunur. `location.speed` ve `location.heading` (ve geçmişteki `speed`) yalnızca bakan kişinin kendisi için ya da üyenin son `trip_summary` rızası verilmiş ve güncel metin sürümündeyse (`2026-12-v3`) dolu döner; aksi halde `null`.
+`GET /circles/{id}` üye çıktısında `location.activity` (bayrak `activity_status` açıksa), yerdeki üye için `place.since` (varış zamanı, ISO 8601) bulunur. `location.speed` ve `location.heading` (ve geçmişteki `speed`) yalnızca bakan kişinin kendisi için ya da üyenin son `trip_summary` rızası verilmiş ve güncel metin sürümündeyse (`2026-12-v4`) dolu döner; aksi halde `null`.
 

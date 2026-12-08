@@ -1,0 +1,89 @@
+name: Mağaza (App Store Connect)
+
+# App Store Connect'teki sürüm sayfasını depodaki metin ve görsellerle doldurur:
+# ad, alt başlık, açıklama, anahtar kelimeler, bağlantılar, ekran görüntüleri, inceleme notları.
+# İncelemeye GÖNDERMEZ; gönderim App Store Connect'te elle yapılır.
+# Kaynak: app/magaza/ (metadata/<dil>/*.txt, screenshots/<dil>/*.png)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['app/magaza/**', '.github/workflows/magaza.yml']
+
+concurrency: { group: magaza, cancel-in-progress: false }
+
+jobs:
+  app-store:
+    name: App Store metinleri ve görselleri
+    runs-on: macos-latest
+    env:
+      # Adlar bilerek APP_STORE_CONNECT_* değil: fastlane o adları kendi seçenekleri olarak okur
+      ASC_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      # İsteğe bağlı: inceleme için demo hesabın şifresi (depo herkese açık olduğundan dosyada tutulmaz)
+      DEMO_REVIEW_PASSWORD: ${{ secrets.DEMO_REVIEW_PASSWORD }}
+      # İnceleme bilgisi Apple'da ilgili kişi adı, soyadı, telefon ve e-posta olmadan kaydedilemez.
+      # Bu bilgiler herkese açık depoda tutulmaz: ya App Store Connect'te bir kez elle girilir
+      # (sonra iş akışı notları ve demo kullanıcıyı günceller) ya da bu secret'lar tanımlanır.
+      REVIEW_FIRST_NAME: ${{ secrets.REVIEW_FIRST_NAME }}
+      REVIEW_LAST_NAME: ${{ secrets.REVIEW_LAST_NAME }}
+      REVIEW_PHONE: ${{ secrets.REVIEW_PHONE }}
+      REVIEW_EMAIL: ${{ secrets.REVIEW_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Anahtar
+        run: |
+          if [ -z "$ASC_P8" ]; then echo "::error::APP_STORE_CONNECT_API_KEY secret'ı tanımlı değil"; exit 1; fi
+          ruby -rjson -e 'File.write(ARGV[0], JSON.generate(key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], key: ENV["ASC_P8"], in_house: false))' "$RUNNER_TEMP/asc.json"
+          chmod 600 "$RUNNER_TEMP/asc.json"
+          if [ -n "$DEMO_REVIEW_PASSWORD" ]; then printf '%s' "$DEMO_REVIEW_PASSWORD" > app/magaza/metadata/review_information/demo_password.txt; fi
+          RI=app/magaza/metadata/review_information
+          [ -n "$REVIEW_FIRST_NAME" ] && printf '%s' "$REVIEW_FIRST_NAME" > $RI/first_name.txt
+          [ -n "$REVIEW_LAST_NAME" ] && printf '%s' "$REVIEW_LAST_NAME" > $RI/last_name.txt
+          [ -n "$REVIEW_PHONE" ] && printf '%s' "$REVIEW_PHONE" > $RI/phone_number.txt
+          [ -n "$REVIEW_EMAIL" ] && printf '%s' "$REVIEW_EMAIL" > $RI/email_address.txt
+          true
+      - name: App Store Connect'e yükle
+        env:
+          FASTLANE_SKIP_UPDATE_CHECK: '1'
+          FASTLANE_HIDE_CHANGELOG: '1'
+          CI: 'true'
+          FASTLANE_OPT_OUT_USAGE: '1'
+        run: |
+          SURUM="$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//')"
+          # deliver, yapılandırma dosyası yoksa etkileşimli kurulum sorar; boş bir Deliverfile yeterli
+          mkdir -p "$RUNNER_TEMP/deliver/fastlane" && : > "$RUNNER_TEMP/deliver/fastlane/Deliverfile"
+          KOK="$GITHUB_WORKSPACE/app/magaza"
+          cd "$RUNNER_TEMP/deliver"
+          # İnceleme bilgisi Apple'ın zorunlu ilgili kişi alanları yüzünden reddedilirse metinler ve görseller
+          # yine yüklensin: yalnızca bu hata için inceleme bilgisi olmadan bir kez daha denenir.
+          # Başka her hata (anahtar, ağ, metin, görsel) iş akışını düşürür.
+          set -o pipefail
+          LOG="$RUNNER_TEMP/deliver-1.log"
+          yukle() { fastlane deliver \
+            --api_key_path "$RUNNER_TEMP/asc.json" \
+            --app_identifier net.balkay.ailemnerede \
+            --platform ios \
+            --app_version "$SURUM" \
+            --metadata_path "$KOK/metadata" \
+            --screenshots_path "$KOK/screenshots" \
+            --skip_binary_upload true \
+            --overwrite_screenshots true \
+            --force true \
+            --submit_for_review false \
+            --run_precheck_before_submit false "$@"; }
+          if yukle 2>&1 | tee "$LOG"; then
+            exit 0
+          fi
+          if ! grep -qiE 'contactFirstName|contactLastName|contactPhone|contactEmail|missing a required attribute' "$LOG"; then
+            echo "::error::fastlane deliver başarısız (inceleme bilgisi hatası değil); yeniden denenmiyor. Ayrıntı yukarıdaki günlükte."
+            exit 1
+          fi
+          echo "::warning::İnceleme bilgisi kaydedilemedi: App Store Connect ilgili kişi adı/soyadı/telefon/e-posta istiyor. Metinler ve görseller inceleme bilgisi olmadan yeniden yükleniyor. App Store Connect > App Review Information bölümünü (ilgili kişi, demo hesap, notlar) elle doldurun ya da REVIEW_* secret'larını tanımlayın."
+          mv "$KOK/metadata/review_information" "$RUNNER_TEMP/review_information"
+          yukle
+      - name: Temizlik
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc.json" "$RUNNER_TEMP/review_information" "$RUNNER_TEMP/deliver-1.log" app/magaza/metadata/review_information/demo_password.txt app/magaza/metadata/review_information/{first_name,last_name,phone_number,email_address}.txt

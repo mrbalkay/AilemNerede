@@ -1,0 +1,27 @@
+name: App Store incelemesine gönder
+
+# Yalnızca elle çalışır: Actions > App Store incelemesine gönder > Run workflow
+on:
+  workflow_dispatch:
+    inputs:
+      islem:
+        description: 'gonder: incelemeye gönder, iptal: incelemeden geri çek'
+        type: choice
+        options: [gonder, iptal]
+        default: gonder
+
+concurrency: { group: magaza, cancel-in-progress: false }
+
+jobs:
+  gonder:
+    name: İncelemeye gönder
+    runs-on: ubuntu-latest
+    env:
+      ASC_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      ISLEM: ${{ inputs.islem }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet 'pyjwt[crypto]' requests
+      - run: python3 .github/scripts/asc_gonder.py

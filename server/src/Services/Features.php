@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace AilemNerede\Services;
 
 use AilemNerede\Core\Db;
+use AilemNerede\Core\Dil;
 use AilemNerede\Core\HttpException;
 
 /** Tam paket özelliklerinin açık/kapalı durumu ve premium kontrolü. */
@@ -54,7 +55,7 @@ final class Features
             throw HttpException::featureDisabled($flag);
         }
         if ($f['premium_only'] && ($userId === null || !self::userHasPremium($userId))) {
-            throw new HttpException(402, 'premium_required', 'Bu özellik Premium üyelikle kullanılabilir.', ['feature' => $flag]);
+            throw new HttpException(402, 'premium_required', Dil::t('Bu özellik Premium üyelikle kullanılabilir.', 'This feature is available with Premium.'), ['feature' => $flag]);
         }
     }
 
