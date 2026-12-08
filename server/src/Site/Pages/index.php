@@ -5,11 +5,21 @@ declare(strict_types=1);
 defined('AN_SAYFA') || exit;
 
 use AilemNerede\Core\Config;
+use AilemNerede\Services\Features;
+use AilemNerede\Services\Plans;
 use AilemNerede\Site\Layout;
 
-$play = (string) Config::get('mobile.play_store_url');
-$appStore = (string) Config::get('mobile.app_store_url');
+['ios' => $appStore, 'android' => $play] = Layout::magaza();
+Layout::$appStoreId = Layout::appStoreNo($appStore);
 $days = (int) Config::get('retention.history_days', 30);
+$proDays = max(Plans::PRO_HISTORY_DAYS, $days);
+$freePlaces = Plans::FREE_MAX_PLACES;
+$proPlaces = Plans::PRO_MAX_PLACES;
+try {
+    $proSatista = (bool) (Features::all()['premium']['enabled'] ?? false);
+} catch (\Throwable) {
+    $proSatista = false;
+}
 
 $t = static fn (string $tr, string $en): string => Layout::t($tr, $en);
 
@@ -17,17 +27,23 @@ Layout::head('Ailem Nerede?', $t(
     'Ailen birbirinin nerede olduğunu görsün. Okula vardı, evden çıktı bildirimleri, SOS ve pil durumu. Gizli takip yok, veri Türkiye\'de.',
     'Let your family see where everyone is. Arrived-at-school and left-home alerts, SOS and battery status. No secret tracking; data is stored in Türkiye.'
 ));
-?>
-<section class="kap kahraman">
-  <div>
-    <h1><?= $t('Okula vardı mı? Sormadan bil.', 'At school yet? Know without asking.') ?></h1>
-    <p class="giris"><?= $t('Ailen birbirinin konumunu tek haritada görür. Çocuğun okula vardığında ya da evden çıktığında telefonuna bildirim gelir.', 'Your family sees each other\'s location on one map. You get a notification when your child arrives at school or leaves home.') ?></p>
-    <div class="indir">
+
+$indir = static function (string $ek = '') use ($appStore, $play, $t): void {
+    ?>
+    <div class="indir <?= $ek ?>">
       <?php if ($appStore !== ''): ?><a class="dugme" href="<?= Layout::e($appStore) ?>"><?= $t('App Store\'dan indir', 'Download on the App Store') ?></a><?php endif; ?>
       <?php if ($play !== ''): ?><a class="dugme" href="<?= Layout::e($play) ?>"><?= $t('Google Play\'den indir', 'Get it on Google Play') ?></a><?php endif; ?>
       <?php if ($appStore === '' && $play === ''): ?><span class="dugme" aria-disabled="true"><?= $t('Mağazalara çok yakında', 'Coming to the stores very soon') ?></span><?php endif; ?>
       <a class="dugme ikincil" href="/app/"><?= $t('Web\'den giriş yap', 'Sign in on the web') ?></a>
     </div>
+    <?php
+};
+?>
+<section class="kap kahraman">
+  <div>
+    <h1><?= $t('Okula vardı mı? Sormadan bil.', 'At school yet? Know without asking.') ?></h1>
+    <p class="giris"><?= $t('Ailen birbirinin konumunu tek haritada görür. Çocuğun okula vardığında ya da evden çıktığında telefonuna bildirim gelir.', 'Your family sees each other\'s location on one map. You get a notification when your child arrives at school or leaves home.') ?></p>
+    <?php $indir(); ?>
     <p class="not"><?= $t('Ücretsiz. Her aile üyesi uygulamayı kendi telefonuna kurar ve davet koduyla katılır.', 'Free. Each family member installs the app on their own phone and joins with an invite code.') ?></p>
   </div>
 
@@ -87,10 +103,31 @@ Layout::head('Ailem Nerede?', $t(
   </div>
 </section>
 
+<div class="kap">
+  <ul class="guven" aria-label="<?= $t('Kısaca', 'In short') ?>">
+    <li>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>
+      <span><b><?= $t('iPhone, Android ve web', 'iPhone, Android and web') ?></b><?= $t('Aynı hesap her yerde', 'One account everywhere') ?></span>
+    </li>
+    <li>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.4 7.5 9.5 4.4-1.1 7.5-4.9 7.5-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg>
+      <span><b><?= $t('Veriler Türkiye\'de', 'Data stays in Türkiye') ?></b><?= $t('Kendi sunucumuzda saklanır', 'Stored on our own server') ?></span>
+    </li>
+    <li>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+      <span><b><?= $t("$days gün sonra silinir", "Deleted after $days days") ?></b><?= $t('Konum geçmişi kendiliğinden', 'Location history, automatically') ?></span>
+    </li>
+    <li>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/></svg>
+      <span><b><?= $t('Reklam yok', 'No ads') ?></b><?= $t('Konum verisi satılmaz', 'Location data is never sold') ?></span>
+    </li>
+  </ul>
+</div>
+
 <section class="bolum" id="ozellikler">
   <div class="kap">
     <h2><?= $t('Bir bakışta herkes nerede', 'Where everyone is, at a glance') ?></h2>
-    <p class="aciklama"><?= $t('İlk sürümde aile güvenliği için gereken her şey var. Fazlası yok.', 'The first release has everything a family needs for safety. Nothing more.') ?></p>
+    <p class="aciklama"><?= $t('Aile güvenliği için gereken her şey tek uygulamada. Fazlası yok.', 'Everything a family needs for safety, in one app. Nothing more.') ?></p>
     <ul class="ozellikler">
       <li>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg>
@@ -126,29 +163,102 @@ Layout::head('Ailem Nerede?', $t(
   </div>
 </section>
 
+<section class="bolum gun">
+  <div class="kap gun-izgara">
+    <div class="gun-metin">
+      <h2><?= $t('Gün boyu, aramadan haberin olur', 'All day long, you know without calling') ?></h2>
+      <p class="aciklama"><?= $t('Evi, okulu, kursu bir kez yer olarak ekle. Sonrası kendiliğinden gelir: kim vardı, kim çıktı, kimin pili azaldı. Kimse kimseye "neredesin?" diye yazmak zorunda kalmaz.', 'Add home, school and the class as places once. The rest arrives on its own: who arrived, who left, whose battery is low. Nobody has to text "where are you?" again.') ?></p>
+      <p class="gun-not"><?= $t('Bildirimler yalnızca çemberindeki kişilere gider. Yerleri ve bildirimleri her üye kendisi açıp kapatabilir.', 'Notifications only go to the people in your circle. Each member can turn places and notifications on or off.') ?></p>
+    </div>
+    <figure class="akis">
+      <figcaption>
+        <strong><?= $t('Akış', 'Feed') ?></strong>
+        <span><?= $t('Bugün · Ailem', 'Today · My Family') ?></span>
+      </figcaption>
+      <ol>
+        <li class="u-can"><time>07:52</time><i aria-hidden="true">C</i><p><?= $t('<b>Can</b> evden çıktı', '<b>Can</b> left home') ?></p></li>
+        <li class="u-can varis"><time>08:14</time><i aria-hidden="true">C</i><p><?= $t('<b>Can</b> okula vardı', '<b>Can</b> arrived at school') ?></p></li>
+        <li class="u-ayse pil"><time>12:40</time><i aria-hidden="true">A</i><p><?= $t('<b>Ayşe</b>\'nin pili %15', '<b>Ayşe</b>\'s battery is at 15%') ?></p></li>
+        <li class="u-can varis"><time>15:50</time><i aria-hidden="true">C</i><p><?= $t('<b>Can</b> kursa vardı', '<b>Can</b> arrived at class') ?></p></li>
+        <li class="u-mert"><time>18:20</time><i aria-hidden="true">M</i><p><?= $t('<b>Mert</b> işten çıktı', '<b>Mert</b> left work') ?></p></li>
+        <li class="u-can varis"><time>19:05</time><i aria-hidden="true">C</i><p><?= $t('<b>Can</b> eve vardı', '<b>Can</b> arrived home') ?></p></li>
+      </ol>
+    </figure>
+  </div>
+</section>
+
 <section class="bolum seffaf" id="gizlilik">
   <div class="kap">
-    <h2><?= $t('Gizli takip yok. Hiçbir zaman.', 'No secret tracking. Ever.') ?></h2>
-    <p class="aciklama"><?= $t('Ailem Nerede? bir takip aracı değil, ailece paylaşma aracı. Bu yüzden kurallarımız net.', 'Ailem Nerede? is not a tracking tool; it is a tool for sharing as a family. That is why our rules are clear.') ?></p>
+    <div class="seffaf-ust">
+      <div>
+        <h2><?= $t('Gizli takip yok. Hiçbir zaman.', 'No secret tracking. Ever.') ?></h2>
+        <p class="aciklama"><?= $t('Ailem Nerede? bir takip aracı değil, ailece paylaşma aracı. Bu yüzden kurallarımız net.', 'Ailem Nerede? is not a tracking tool; it is a tool for sharing as a family. That is why our rules are clear.') ?></p>
+      </div>
+      <p class="konum-sozu"><?= $t(
+        "Konumun ve konum geçmişin yalnızca senin ve çemberindekilerin içindir. Yönetim panelimizde konum görüntüleme yoktur; ekibimiz konumuna bakmaz, konum verini işlemez, satmaz, reklam için kullanmaz. Konum geçmişin $days gün sonra kendiliğinden silinir.",
+        "Your location and location history are only for you and the people in your circles. Our admin panel has no location view; our team does not look at your location, does not process your location data, does not sell it and does not use it for advertising. Your location history is deleted automatically after $days days."
+      ) ?></p>
+    </div>
     <ul class="sozler">
       <li><?= $t('<strong>Herkes kendi kurar</strong>Uygulama kimsenin telefonuna habersizce yüklenemez. Her üye kendi hesabıyla, davet koduyla katılır.', '<strong>Everyone installs it themselves</strong>The app cannot be installed on anyone\'s phone without their knowledge. Each member joins with their own account and an invite code.') ?></li>
       <li><?= $t('<strong>Paylaştığını hep görür</strong>Paylaşım durumu uygulamada her zaman yazar. Android telefonlarda paylaşım sürerken sürekli bir bildirim de durur.', '<strong>Everyone always sees that they are sharing</strong>The sharing status is always shown in the app. On Android phones a persistent notification also stays visible while sharing is on.') ?></li>
       <li><?= $t('<strong>İstediği an kapatır</strong>Paylaşımı tek dokunuşla durdurabilir. Durdurduğunda çember de bunu görür.', '<strong>Everyone can turn it off at any time</strong>Sharing can be stopped with a single tap. When it is stopped, the circle sees that too.') ?></li>
     </ul>
-    <p class="konum-sozu"><?= $t(
-      "Konumun ve konum geçmişin yalnızca senin ve çemberindekilerin içindir. Yönetim panelimizde konum görüntüleme yoktur; ekibimiz konumuna bakmaz, konum verini işlemez, satmaz, reklam için kullanmaz. Konum geçmişin $days gün sonra kendiliğinden silinir.",
-      "Your location and location history are only for you and the people in your circles. Our admin panel has no location view; our team does not look at your location, does not process your location data, does not sell it and does not use it for advertising. Your location history is deleted automatically after $days days."
-    ) ?></p>
-    <p class="veri">
-      <?= $t('<span><b>Türkiye\'de</b> kendi sunucumuzda saklanır</span>', '<span>Stored on our own server <b>in Türkiye</b></span>') ?>
-      <span><?= $t("Konum geçmişi <b>$days gün</b> sonra silinir", "Location history is deleted after <b>$days days</b>") ?></span>
-      <?= $t('<span>Reklam yok, veri satışı yok</span>', '<span>No ads, no selling of data</span>') ?>
-      <span><a href="<?= Layout::u('/kvkk', '/en/privacy-notice') ?>"><?= $t('KVKK aydınlatma metni', 'Privacy notice (KVKK)') ?></a></span>
+    <p class="seffaf-bag">
+      <a href="<?= Layout::u('/kvkk', '/en/privacy-notice') ?>"><?= $t('KVKK aydınlatma metni', 'Privacy notice (KVKK)') ?></a>
+      <a href="<?= Layout::u('/gizlilik', '/en/privacy') ?>"><?= $t('Gizlilik politikası', 'Privacy policy') ?></a>
     </p>
   </div>
 </section>
 
-<section class="bolum">
+<section class="bolum" id="paketler">
+  <div class="kap">
+    <h2><?= $t('Ücretsiz başla, gerektiğinde büyüt', 'Start free, upgrade when you need to') ?></h2>
+    <p class="aciklama"><?= $t('Bugün kullandığın her şey ücretsiz kalır. Paketler ek özellik getirir ve tek abonelik bütün çemberi kapsar.', 'Everything you use today stays free. Plans add extra features, and one subscription covers your whole circle.') ?></p>
+    <div class="paketler">
+      <article class="paket">
+        <h3><?= $t('Ücretsiz', 'Free') ?></h3>
+        <p class="paket-ozet"><?= $t('Ailenin güvenliği için gereken her şey.', 'Everything your family needs to stay safe.') ?></p>
+        <ul>
+          <li><?= $t('Canlı harita ve pil durumu', 'Live map and battery status') ?></li>
+          <li><?= $t("Yer bildirimleri, çember başına $freePlaces yer", "Place alerts, $freePlaces places per circle") ?></li>
+          <li><?= $t("$days günlük konum geçmişi", "$days days of location history") ?></li>
+          <li><?= $t('SOS düğmesi', 'SOS button') ?></li>
+          <li><?= $t('İstediğin kadar çember', 'As many circles as you like') ?></li>
+        </ul>
+        <p class="paket-alt"><?= $t('Hesap açınca hemen başlar.', 'Starts as soon as you sign up.') ?></p>
+      </article>
+      <article class="paket pro">
+        <h3>Pro<?php if (!$proSatista): ?> <span class="rozet"><?= $t('Yakında', 'Soon') ?></span><?php endif; ?></h3>
+        <p class="paket-ozet"><?= $t('Daha uzun geçmiş, daha çok yer ve sürüş raporu.', 'Longer history, more places and a driving report.') ?></p>
+        <ul>
+          <li><?= $t('Ücretsiz paketteki her şey', 'Everything in Free') ?></li>
+          <li><?= $t("$proDays günlük konum geçmişi", "$proDays days of location history") ?></li>
+          <li><?= $t("Çember başına $proPlaces yer", "$proPlaces places per circle") ?></li>
+          <li><?= $t('Sürüş raporu: yolculuklar, toplam km ve en yüksek hız', 'Driving report: trips, total distance and top speed') ?></li>
+          <li><?= $t('Tek abonelik bütün çemberi kapsar', 'One subscription covers the whole circle') ?></li>
+        </ul>
+        <p class="paket-alt"><?= $proSatista
+            ? $t('Uygulamadaki Paketler ekranından, aylık ya da yıllık alınır.', 'Buy it monthly or yearly from the Plans screen in the app.')
+            : $t('Uygulamanın Paketler ekranına çok yakında geliyor.', 'Coming to the Plans screen in the app very soon.') ?></p>
+      </article>
+      <article class="paket">
+        <h3>Gold <span class="rozet"><?= $t('Yakında', 'Soon') ?></span></h3>
+        <p class="paket-ozet"><?= $t('Pro\'daki her şey, artı ailene özel sigorta ve güvenlik hizmetleri.', 'Everything in Pro, plus insurance and safety services for your family.') ?></p>
+        <ul>
+          <li><?= $t('Pro paketteki her şey', 'Everything in Pro') ?></li>
+          <li><?= $t('Sana özel sigorta önerileri', 'Insurance suggestions for you') ?></li>
+          <li><?= $t('Tek dokunuşla sigorta teklifi iste', 'Request an insurance quote in one tap') ?></li>
+          <li><?= $t('Güvenli sürüşe sigorta indirimi', 'Insurance discount for safe driving') ?></li>
+        </ul>
+        <p class="paket-alt"><?= $t('Sigortacıyla yalnızca senin açık rızanla, senin seçtiğin bilgi paylaşılır.', 'Only the information you choose is shared with the insurer, and only with your explicit consent.') ?></p>
+      </article>
+    </div>
+    <p class="paket-dipnot"><?= $t('Fiyatlar uygulamada, mağazanın para biriminde gösterilir. Abonelik App Store ya da Google Play hesabından yönetilir ve istenildiği an iptal edilir.', 'Prices are shown in the app, in your store\'s currency. Subscriptions are managed in your App Store or Google Play account and can be cancelled at any time.') ?></p>
+  </div>
+</section>
+
+<section class="bolum basla">
   <div class="kap">
     <h2><?= $t('Üç adımda başla', 'Get started in three steps') ?></h2>
     <p class="aciklama"><?= $t('Kurulum birkaç dakika sürer.', 'Setup takes a few minutes.') ?></p>
@@ -157,6 +267,14 @@ Layout::head('Ailem Nerede?', $t(
       <li><h3><?= $t('Çemberini kur', 'Create your circle') ?></h3><p><?= $t('"Ailem" gibi bir ad ver. Evini ve çocuğunun okulunu yer olarak ekle.', 'Give it a name such as "My Family". Add your home and your child\'s school as places.') ?></p></li>
       <li><h3><?= $t('Kodu paylaş', 'Share the code') ?></h3><p><?= $t('Aile üyeleri kendi telefonlarında <span class="kod-ornegi">K7M2QP</span> gibi kodu girerek katılır.', 'Family members join on their own phones by entering a code like <span class="kod-ornegi">K7M2QP</span>.') ?></p></li>
     </ol>
+
+    <div class="kapanis">
+      <div>
+        <h2><?= $t('Aileni bugün tek haritada topla.', 'Bring your family onto one map today.') ?></h2>
+        <p><?= $t('Ücretsiz indir, çemberini kur, kodu paylaş.', 'Download for free, create your circle, share the code.') ?></p>
+      </div>
+      <?php $indir('acik'); ?>
+    </div>
   </div>
 </section>
 

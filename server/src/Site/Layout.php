@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace AilemNerede\Site;
 
+use AilemNerede\Controllers\AppController;
 use AilemNerede\Core\Config;
 
 /** Tanıtım sitesi ve yasal sayfalar için ortak üst/alt bölüm. */
@@ -10,6 +11,38 @@ final class Layout
 {
     /** Bu sayfa görüntülemesinin sayım kimliği (Visits::record); null ise sayım betiği eklenmez */
     public static ?string $viewId = null;
+
+    /** Doluysa sayfaya iOS Safari akıllı uygulama şeridi eklenir (App Store uygulama no) */
+    public static string $appStoreId = '';
+
+    /**
+     * Mağaza sayfaları. iOS: ayardaki adres, yoksa App Store'daki sayfa (iTunes Lookup, önbellekli).
+     * Android: yalnızca ayardaki adres (uygulama Play'de yayımlanınca girilir).
+     * @return array{ios:string, android:string}
+     */
+    public static function magaza(): array
+    {
+        $ios = trim((string) Config::get('mobile.app_store_url', ''));
+        if ($ios === '') {
+            $ios = AppController::appStore()['url'] ?? '';
+        }
+        return ['ios' => $ios, 'android' => trim((string) Config::get('mobile.play_store_url', ''))];
+    }
+
+    /** Tarayıcı kimliğinden cihaz: 'ios', 'android' ya da 'diger' (masaüstü iPad'i istemci tarafı ayırır) */
+    public static function cihaz(string $userAgent): string
+    {
+        if (preg_match('/iPhone|iPad|iPod/i', $userAgent) === 1) {
+            return 'ios';
+        }
+        return stripos($userAgent, 'Android') !== false ? 'android' : 'diger';
+    }
+
+    /** App Store adresindeki uygulama numarası: .../id6843667859 → 6843667859 */
+    public static function appStoreNo(string $url): string
+    {
+        return preg_match('#^https://apps\.apple\.com/.*/id(\d+)#', $url, $m) === 1 ? $m[1] : '';
+    }
 
     public static function e(?string $s): string
     {
@@ -77,9 +110,12 @@ final class Layout
 <link rel="alternate" hreflang="en" href="<?= self::e($base . self::$alt['en']) ?>">
 <link rel="alternate" hreflang="x-default" href="<?= self::e($base . self::$alt['en']) ?>">
 <?php endif; ?>
+<?php if (self::$appStoreId !== ''): ?>
+<meta name="apple-itunes-app" content="app-id=<?= self::e(self::$appStoreId) ?>">
+<?php endif; ?>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/bricolage-grotesque-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/site.css?v=3">
+<link rel="stylesheet" href="/assets/site.css?v=4">
 </head>
 <body class="<?= self::e($bodyClass) ?>">
 <header class="kap ust">
@@ -89,6 +125,7 @@ final class Layout
   </a>
   <nav aria-label="<?= self::t('Üst menü', 'Main menu') ?>">
     <a class="gizle-mobil" href="<?= $home ?>#ozellikler"><?= self::t('Özellikler', 'Features') ?></a>
+    <a class="gizle-mobil" href="<?= $home ?>#paketler"><?= self::t('Paketler', 'Plans') ?></a>
     <a class="gizle-mobil" href="<?= $home ?>#gizlilik"><?= self::t('Gizlilik', 'Privacy') ?></a>
     <a class="gizle-mobil" href="<?= self::u('/destek', '/en/support') ?>"><?= self::t('Destek', 'Support') ?></a>
 <?php if (self::$alt !== null): ?>
@@ -124,19 +161,38 @@ final class Layout
         ?>
 </main>
 <footer class="alt">
-  <div class="kap">
-    <div>© <?= date('Y') ?> Ailem Nerede?</div>
-    <nav aria-label="<?= self::t('Alt menü', 'Footer menu') ?>">
+  <div class="kap alt-izgara">
+    <div class="alt-marka">
+      <a class="marka" href="<?= self::u('/', '/en') ?>">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#0B4F4A" d="M24 3C13.5 3 6 10.8 6 20.6 6 33.4 24 46 24 46s18-12.6 18-25.4C42 10.8 34.5 3 24 3z"/><path fill="#fff" d="M24 12.5 14.5 21h2.7v9.5h13.6V21h2.7z"/><circle cx="24" cy="24.6" r="2.6" fill="#F6C445"/></svg>
+        <span>Ailem Nerede?</span>
+      </a>
+      <p><?= self::t('Ailenin birbirini tek haritada gördüğü, gizli takibe yer vermeyen konum paylaşma uygulaması. Veriler Türkiye\'de saklanır.', 'A location sharing app where your family sees each other on one map, with no room for secret tracking. Data is stored in Türkiye.') ?></p>
+    </div>
+    <nav aria-label="<?= self::t('Ürün', 'Product') ?>">
+      <h2><?= self::t('Ürün', 'Product') ?></h2>
+      <a href="<?= self::u('/', '/en') ?>#ozellikler"><?= self::t('Özellikler', 'Features') ?></a>
+      <a href="<?= self::u('/', '/en') ?>#paketler"><?= self::t('Paketler', 'Plans') ?></a>
+      <a href="/app/"><?= self::t("Web'de aç", 'Web app') ?></a>
+    </nav>
+    <nav aria-label="<?= self::t('Yardım', 'Help') ?>">
+      <h2><?= self::t('Yardım', 'Help') ?></h2>
       <a href="<?= self::u('/destek', '/en/support') ?>"><?= self::t('Destek', 'Support') ?></a>
+      <a href="<?= self::u('/hesap-silme', '/en/delete-account') ?>"><?= self::t('Hesap silme', 'Delete account') ?></a>
+      <a href="mailto:<?= self::legal('contact_email') ?>"><?= self::t('İletişim', 'Contact') ?></a>
+    </nav>
+    <nav aria-label="<?= self::t('Yasal', 'Legal') ?>">
+      <h2><?= self::t('Yasal', 'Legal') ?></h2>
       <a href="<?= self::u('/gizlilik', '/en/privacy') ?>"><?= self::t('Gizlilik politikası', 'Privacy policy') ?></a>
       <a href="<?= self::u('/kvkk', '/en/privacy-notice') ?>"><?= self::t('KVKK aydınlatma metni', 'Privacy notice (KVKK)') ?></a>
       <a href="<?= self::u('/kosullar', '/en/terms') ?>"><?= self::t('Kullanım koşulları', 'Terms of use') ?></a>
-      <a href="<?= self::u('/hesap-silme', '/en/delete-account') ?>"><?= self::t('Hesap silme', 'Delete account') ?></a>
-      <a href="mailto:<?= self::legal('contact_email') ?>"><?= self::t('İletişim', 'Contact') ?></a>
-<?php if (self::$alt !== null): ?>
-      <a href="<?= self::e(self::switchUrl()) ?>" lang="<?= $other ?>" hreflang="<?= $other ?>"><?= self::t('English', 'Türkçe') ?></a>
-<?php endif; ?>
     </nav>
+  </div>
+  <div class="kap alt-son">
+    <span>© <?= date('Y') ?> Ailem Nerede?</span>
+<?php if (self::$alt !== null): ?>
+    <a href="<?= self::e(self::switchUrl()) ?>" lang="<?= $other ?>" hreflang="<?= $other ?>"><?= self::t('English', 'Türkçe') ?></a>
+<?php endif; ?>
   </div>
 </footer>
 <?php if (self::$viewId !== null): ?>
