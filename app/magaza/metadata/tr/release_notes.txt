@@ -1,8 +1,7 @@
 Bu sürümde:
 
-• Hareket durumu: Araçta, yürüyor, koşuyor, bisiklette ya da duruyor durumu haritada ve üye listesinde görünür. Hareket halindeyken konum daha sık, dururken daha seyrek güncellenir; pil korunur.
-• Daha güçlü harita: Uydu ve hibrit görünüm, doğruluk halkası, araçta gidiş yönü, Google, Apple ve Yandex ile yol tarifi.
-• Günlük geçmiş: Kaydırma çubuğu, duraklar ve hareket türüne göre renkli rota.
-• Hesap ayarları: Adını, rengini ve profil fotoğrafını değiştir; e-posta ve şifreni güncelle; düşük pil ve yolculuk bildirimlerini ayrı ayrı aç ya da kapat.
-• Gizlilik: Anlık hızın, yalnızca yolculuk paylaşımına izin verdiysen çemberinde görünür. Konum verin hiçbir zaman satılmaz.
+• Özgün bildirim sesleri: Varış, ayrılış, yolculuk, uyarı ve SOS bildirimlerinin her biri kendine özgü bir melodiyle gelir; hangisi olduğunu telefona bakmadan anlarsın.
+• Sesleri dinle: Ben > Bildirim sesleri ekranından her sesi önceden dinleyebilirsin.
+• SOS uyarıları zaman duyarlı: Odak ya da Uyku modu açıkken de görünür.
+• Yeni adres: Bağlantılar ve davetler artık ailemnerede.com.tr üzerinden. Destek için destek@ailemnerede.com.tr
 • Hata düzeltmeleri ve iyileştirmeler.
