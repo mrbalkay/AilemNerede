@@ -41,7 +41,7 @@ final class Events
         if ($push) {
             [$title, $body, $channel] = self::text($type, $data);
             if ($title !== null) {
-                $to = $recipients ?? Circles::memberIds($circleId, $actorId);
+                $to = self::bildirimAlicilari($type, $recipients ?? Circles::memberIds($circleId, $actorId));
                 Push::toUsers($to, $title, $body, [
                     'type' => $type,
                     'event_id' => $id,
@@ -52,6 +52,26 @@ final class Events
             }
         }
         return $id;
+    }
+
+    /**
+     * Kişinin kapatabildiği bildirimler (düşük pil, yolculuk özeti) için alıcıları tercihe göre süzer.
+     * @param list<int> $ids @return list<int>
+     */
+    public static function bildirimAlicilari(string $type, array $ids): array
+    {
+        $sutun = match ($type) {
+            'battery_low' => 'notify_battery_low',
+            'trip_completed' => 'notify_trips',
+            default => null,
+        };
+        if ($sutun === null || $ids === []) {
+            return array_values($ids);
+        }
+        $ids = array_values(array_map('intval', $ids));
+        $yer = implode(',', array_fill(0, count($ids), '?'));
+        $acik = array_map('intval', array_column(Db::all("SELECT id FROM users WHERE id IN ($yer) AND $sutun = 1", $ids), 'id'));
+        return array_values(array_filter($ids, static fn ($id) => in_array($id, $acik, true)));
     }
 
     /** @param array<string,mixed> $d @return array{0:?string,1:string,2:string} */

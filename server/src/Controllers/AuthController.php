@@ -206,6 +206,11 @@ final class AuthController
         if (array_key_exists('avatar_color', $b)) {
             $fields['avatar_color'] = V::color($b['avatar_color']);
         }
+        foreach (['notify_battery_low', 'notify_trips'] as $k) {
+            if (array_key_exists($k, $b)) {
+                $fields[$k] = V::bool($b, $k) ? 1 : 0;
+            }
+        }
         if (array_key_exists('password', $b)) {
             $current = (string) V::str($b, 'current_password', 1, 128);
             $hash = (string) Db::value('SELECT password_hash FROM users WHERE id = ?', [Auth::id()]);
@@ -215,8 +220,23 @@ final class AuthController
             $fields['password_hash'] = password_hash((string) V::str($b, 'password', 8, 128), PASSWORD_DEFAULT);
         }
         if ($fields !== []) {
-            $set = implode(', ', array_map(static fn ($k) => "$k = ?", array_keys($fields)));
-            Db::run("UPDATE users SET $set WHERE id = ?", [...array_values($fields), Auth::id()]);
+            $uid = Auth::id();
+            Db::transaction(static function () use ($fields, $uid) {
+                $set = implode(', ', array_map(static fn ($k) => "$k = ?", array_keys($fields)));
+                Db::run("UPDATE users SET $set WHERE id = ?", [...array_values($fields), $uid]);
+                if (isset($fields['password_hash'])) {
+                    // Şifre değişti: bu cihaz dışındaki oturumlar kapanır, o cihazlar bildirim almaz
+                    $sid = (int) Auth::sessionId();
+                    Db::run(
+                        'UPDATE devices d JOIN sessions s ON s.device_id = d.id
+                            SET d.push_token = NULL
+                          WHERE s.user_id = ? AND s.id <> ?
+                            AND d.id NOT IN (SELECT device_id FROM (SELECT device_id FROM sessions WHERE id = ? AND device_id IS NOT NULL) bu)',
+                        [$uid, $sid, $sid]
+                    );
+                    Db::run('DELETE FROM sessions WHERE user_id = ? AND id <> ?', [$uid, $sid]);
+                }
+            });
         }
         return new Response(['user' => self::userOut(self::loadUser(Auth::id()))]);
     }
@@ -391,7 +411,7 @@ final class AuthController
     /** @return array<string,mixed> */
     private static function loadUser(int $id): array
     {
-        $u = Db::one('SELECT * FROM users WHERE id = ?', [$id]);
+        $u = Db::one('SELECT u.*, up.version AS photo_version FROM users u LEFT JOIN user_photos up ON up.user_id = u.id WHERE u.id = ?', [$id]);
         if ($u === null) {
             throw HttpException::unauthorized();
         }
@@ -407,6 +427,9 @@ final class AuthController
             'email' => $u['email'],
             'avatar_color' => $u['avatar_color'],
             'age_group' => $u['age_group'],
+            'photo_version' => isset($u['photo_version']) ? (int) $u['photo_version'] : null,
+            'notify_battery_low' => (bool) ($u['notify_battery_low'] ?? true),
+            'notify_trips' => (bool) ($u['notify_trips'] ?? true),
             'created_at' => Circles::iso((string) $u['created_at']),
         ];
     }

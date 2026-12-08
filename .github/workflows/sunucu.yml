@@ -39,7 +39,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: pdo_mysql, curl, openssl, mbstring
+          extensions: pdo_mysql, curl, openssl, mbstring, gd
           coverage: none
       - name: Sözdizimi denetimi
         run: find . -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
@@ -54,6 +54,7 @@ jobs:
           php -S 127.0.0.1:8080 -t public tests/dev-router.php > /tmp/php-server.log 2>&1 &
           for i in $(seq 1 20); do curl -sf http://127.0.0.1:8080/api/v1/health > /dev/null && break; sleep 0.5; done
           php tests/api_test.php http://127.0.0.1:8080
+          php tests/hesap_test.php http://127.0.0.1:8080
       - name: Saklama süresi temizliği
         run: php cron/temizlik.php
       - name: Kurulum sihirbazı ve yönetim paneli testi
