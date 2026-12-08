@@ -47,4 +47,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Paylaşma'), findsOneWidget);
   });
+
+  test('rıza isteği gösterilen metnin sürümünü taşır (sunucu yalnızca bununla hızı açar)', () {
+    expect(yolculukRizasi(true), {'trip_summary': true, 'trip_summary_version': '2026-12-v3'});
+    expect(yolculukRizasi(false), {'trip_summary': false, 'trip_summary_version': '2026-12-v3'});
+  });
 }

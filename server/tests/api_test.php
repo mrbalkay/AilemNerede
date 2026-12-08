@@ -171,7 +171,7 @@ call('PUT', "/circles/$cid/sharing", ['enabled' => true], $B);
 check('Konum isteği (ping) 200', $s === 200, $r);
 
 echo "Sürüş özeti\n";
-[$s, $r] = call('POST', '/auth/register', ['name' => 'Murat', 'email' => "surucu+$run@example.com", 'password' => 'surucu-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true], 'device' => device()]);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Murat', 'email' => "surucu+$run@example.com", 'password' => 'surucu-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true, 'trip_summary_version' => '2026-12-v3'], 'device' => device()]);
 $C = $r['token'] ?? '';
 $cId = $r['user']['id'] ?? 0;
 [$s, $r] = call('GET', '/me', null, $C);
@@ -199,7 +199,7 @@ check('Özet bir kez gönderilir', count(array_keys(array_column($r['events'] ??
 check('Günlük geçmişte sürüş özeti', in_array('trip_completed', array_column($r['events'] ?? [], 'type')), $r['events'] ?? $r);
 [$s, $r] = call('GET', '/me/export', null, $C);
 check('Verilerimi indir: yolculuklar dahil', count($r['trips'] ?? []) === 1 && abs(($r['trips'][0]['distance_m'] ?? 0) - 9000) <= 5, $r['trips'] ?? $r);
-[$s, $r] = call('POST', '/auth/register', ['name' => 'Deniz', 'email' => "gizli+$run@example.com", 'password' => 'gizli-sifre-9', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true], 'device' => device()]);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Deniz', 'email' => "gizli+$run@example.com", 'password' => 'gizli-sifre-9', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true, 'trip_summary_version' => '2026-12-v3'], 'device' => device()]);
 $D = $r['token'] ?? '';
 call('POST', '/circles/join', ['code' => $code], $D);
 [$s, $r] = call('PUT', "/circles/$cid/sharing", ['enabled' => false], $D);
@@ -236,7 +236,7 @@ call('DELETE', '/me', ['password' => 'rizasiz-sifre-3'], $E);
 [$s, $r] = call('POST', '/auth/register', ['name' => 'Fikret', 'email' => "sonradan+$run@example.com", 'password' => 'sonradan-sifre-4', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true], 'device' => device()]);
 $F = $r['token'] ?? '';
 call('POST', '/circles/join', ['code' => $code], $F);
-[$s, $r] = call('PUT', '/me/consents', ['trip_summary' => true], $F);
+[$s, $r] = call('PUT', '/me/consents', ['trip_summary' => true, 'trip_summary_version' => '2026-12-v3'], $F);
 check('Yolculuk rızası sonradan verilir', $s === 200 && ($r['consents']['trip_summary'] ?? null) === true, $r);
 [$s, $r] = call('GET', '/me', null, $F);
 check('Rıza /me\'de görünür, bildirim rızası değişmez', ($r['consents']['trip_summary'] ?? null) === true && ($r['consents']['push_abroad'] ?? null) === false, $r['consents'] ?? $r);
@@ -289,7 +289,7 @@ $kendim = array_values(array_filter($r['members'] ?? [], fn ($m) => $m['is_me'])
 check('Kişi kendi hızını görür', ($kendim['location']['speed'] ?? null) === 20.0, $kendim);
 [$s, $r] = call('GET', "/circles/$hcid/members/$gId/history", null, $E);
 check('Geçmişte rızasız hız gizli', $s === 200 && count($r['points'] ?? []) > 0 && array_filter($r['points'], fn ($p) => $p['speed'] !== null) === [], $r['points'] ?? $r);
-[$s, $r] = call('POST', '/auth/register', ['name' => 'Hakan', 'email' => "rizali+$run@example.com", 'password' => 'rizali-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true], 'device' => device()]);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Hakan', 'email' => "rizali+$run@example.com", 'password' => 'rizali-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true, 'trip_summary_version' => '2026-12-v3'], 'device' => device()]);
 $H = $r['token'] ?? '';
 $hId = $r['user']['id'] ?? 0;
 [, $r] = call('GET', "/circles/$hcid", null, $E);
@@ -307,7 +307,15 @@ db()->prepare("UPDATE consents SET version = '2026-12-v2' WHERE user_id = ? AND 
 check('Eski sürüm rıza yeniden sorulur', array_key_exists('trip_summary', $r['consents'] ?? []) && $r['consents']['trip_summary'] === null, $r['consents'] ?? $r);
 $l = $uyeH()['location'] ?? [];
 check('Eski sürüm rızayla hız gizli', array_key_exists('speed', $l) && $l['speed'] === null, $l);
+// Eski uygulama sürümü eski metni gösterip "evet" der: yeni sürüm rızası sayılmaz
 [$s, $r] = call('PUT', '/me/consents', ['trip_summary' => true], $H);
+check('Eski uygulamanın rızası yeni sürüm sayılmaz', $s === 200 && array_key_exists('trip_summary', $r['consents'] ?? []) && $r['consents']['trip_summary'] === null, $r);
+$l = $uyeH()['location'] ?? [];
+check('Eski uygulamanın rızasıyla hız gizli', array_key_exists('speed', $l) && $l['speed'] === null && $l['heading'] === null, $l);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Eski', 'email' => "eskiapp+$run@example.com", 'password' => 'eskiapp-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true], 'device' => device()]);
+$eskiRiza = call('GET', '/me', null, $r['token'] ?? '')[1]['consents'] ?? [];
+check('Eski uygulamayla kayıtta yolculuk rızası yeniden sorulur', $s === 201 && array_key_exists('trip_summary', $eskiRiza) && $eskiRiza['trip_summary'] === null, $eskiRiza);
+[$s, $r] = call('PUT', '/me/consents', ['trip_summary' => true, 'trip_summary_version' => '2026-12-v3'], $H);
 check('Yeniden verilen rızayla hız görünür', $s === 200 && ($r['consents']['trip_summary'] ?? null) === true && ($uyeH()['location']['speed'] ?? null) === 15.0, $uyeH());
 [$s, $r] = call('POST', "/circles/$hcid/places", ['name' => 'Ofis', 'icon' => 'work', 'lat' => 40.6, 'lng' => 29.6, 'radius_m' => 150], $E);
 call('POST', '/locations', ['points' => [['lat' => 40.6001, 'lng' => 29.6, 'accuracy' => 10, 'activity' => 'still', 'recorded_at' => iso(-5)]]], $H);

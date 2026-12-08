@@ -27,7 +27,7 @@ Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (
 | PATCH | `/me` | `name?`, `avatar_color?` (`#RRGGBB`), `password?` + `current_password` | |
 | DELETE | `/me` | `password` | Hesap ve tüm veriler kalıcı silinir. Yöneticisi kalmayan çemberde en eski üye yönetici olur |
 | GET | `/me/export` | | KVKK veri taşınabilirliği: hesap, rızalar, çemberler, 30 günlük konumlar (JSON) |
-| PUT | `/me/consents` | `push_abroad` ve/veya `trip_summary` (bool) | `push_abroad`: yurt dışı aktarım rızası, `false` ise push jetonları silinir. `trip_summary`: anlık hız/yön ve yolculuk özeti rızası (metin sürümü `2026-12-v3`); `/me` eski sürümde verilmiş "evet" için `null` döner, uygulama yeniden sorar |
+| PUT | `/me/consents` | `push_abroad` ve/veya `trip_summary` (bool), `trip_summary_version` | `push_abroad`: yurt dışı aktarım rızası, `false` ise push jetonları silinir. `trip_summary`: anlık hız/yön ve yolculuk özeti rızası. Uygulama gösterdiği metnin sürümünü `trip_summary_version` ile bildirir; yalnızca güncel sürüm (`2026-12-v3`) bildirilirse rıza o sürümle kaydedilir, yoksa eski sürümle (eski uygulama eski metni göstermiştir). Kayıtta aynı alan `consents.trip_summary_version` olarak gider. `/me` ve bu uç eski sürümde verilmiş "evet" için `null` döner, uygulama yeniden sorar |
 | POST | `/devices` | `install_id`, `platform` (`android`/`ios`/`web`), `push_token?`, `app_version?`, `model?` | Push jetonu yalnızca `push_abroad` rızası varsa saklanır |
 
 `device` nesnesi `/devices` gövdesiyle aynıdır.
@@ -102,7 +102,7 @@ Olay türleri: `arrive`, `leave`, `sos`, `sos_resolved`, `battery_low`, `member_
 | Giriş | IP başına 15 dakikada 30, e-posta başına 15 dakikada 10 |
 | Şifre sıfırlama kodu | e-posta başına saatte 3 |
 | Çembere katılma | kullanıcı başına saatte 10 |
-| Konum gönderimi | kullanıcı başına saatte 240 istek |
+| Konum gönderimi | kullanıcı başına saatte 720 istek |
 | Veri indirme | saatte 5 |
 | Sohbet | dakikada 60 mesaj |
 

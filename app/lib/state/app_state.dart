@@ -10,6 +10,7 @@ import '../services/location_service.dart';
 import '../services/notifications.dart';
 import '../services/push.dart';
 import '../widgets/common.dart';
+import '../screens/yolculuk_rizasi.dart';
 import 'session_store.dart';
 
 enum AppStatus { loading, signedOut, needsCircle, ready }
@@ -125,7 +126,7 @@ class AppState extends ChangeNotifier {
         'location': true,
         if (minor) 'guardian': guardian,
         'push_abroad': pushAbroad,
-        'trip_summary': tripSummary,
+        ...yolculukRizasi(tripSummary),
       },
       'device': await _device(),
     });
@@ -299,7 +300,7 @@ class AppState extends ChangeNotifier {
 
   /// Geri alınırsa sunucu saklanan yolculuk özetlerini siler.
   Future<void> setTripSummaryConsent(bool granted) async {
-    await api.put('/me/consents', {'trip_summary': granted});
+    await api.put('/me/consents', yolculukRizasi(granted));
     tripSummaryConsent = granted;
     // Geri alınınca sunucu akıştaki özetleri siler: akış yeniden yüklensin
     if (!granted) feedVersion++;

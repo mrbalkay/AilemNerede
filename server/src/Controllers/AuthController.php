@@ -26,6 +26,16 @@ final class AuthController
      */
     public const TRIP_CONSENT_VERSION = '2026-12-v3';
 
+    /**
+     * Yolculuk rızasının kaydedilecek sürümü: yalnızca istemci güncel metni gösterdiğini
+     * (trip_summary_version) bildirirse güncel sürüm. Eski uygulama eski metni gösterip "evet"
+     * derse eski sürüm yazılır; hız gizli kalır ve yeni sürüm metni yine sorulur.
+     */
+    private static function tripVersion(array $kaynak): string
+    {
+        return ($kaynak['trip_summary_version'] ?? null) === self::TRIP_CONSENT_VERSION ? self::TRIP_CONSENT_VERSION : self::CONSENT_VERSION;
+    }
+
     private const COLORS = ['#0E7C7B', '#F2724B', '#6C5CE7', '#E84393', '#00A8E8', '#F5A623', '#27AE60', '#8E44AD'];
 
     public static function register(Request $req): Response
@@ -65,7 +75,7 @@ final class AuthController
                     Db::insert('consents', [
                         'user_id' => $userId,
                         'type' => $type,
-                        'version' => $type === 'trip_summary' ? self::TRIP_CONSENT_VERSION : self::CONSENT_VERSION,
+                        'version' => $type === 'trip_summary' ? self::tripVersion($consents) : self::CONSENT_VERSION,
                         'granted' => $consents[$type] === true ? 1 : 0,
                         'ip' => $req->ip,
                     ]);
@@ -271,14 +281,15 @@ final class AuthController
         foreach ($types as $type) {
             $out[$type] = V::bool($b, $type);
         }
-        Db::transaction(static function () use ($uid, $out, $req): void {
+        $tripVersion = self::tripVersion($b);
+        Db::transaction(static function () use ($uid, $out, $req, $tripVersion): void {
             // Konum yüklemesiyle aynı kilit (LocationController::upload): yarışta yolculuk yeniden oluşmasın
             Db::one('SELECT id FROM users WHERE id = ? FOR UPDATE', [$uid]);
             foreach ($out as $type => $granted) {
                 Db::insert('consents', [
                     'user_id' => $uid,
                     'type' => $type,
-                    'version' => $type === 'trip_summary' ? self::TRIP_CONSENT_VERSION : self::CONSENT_VERSION,
+                    'version' => $type === 'trip_summary' ? $tripVersion : self::CONSENT_VERSION,
                     'granted' => $granted ? 1 : 0,
                     'ip' => $req->ip,
                 ]);
@@ -297,7 +308,8 @@ final class AuthController
         });
         return new Response(['consents' => [
             'push_abroad' => array_key_exists('push_abroad', $out) ? $out['push_abroad'] : self::hasConsent($uid, 'push_abroad'),
-            'trip_summary' => array_key_exists('trip_summary', $out) ? $out['trip_summary'] : self::consentState($uid, 'trip_summary'),
+            // Eski metne verilmiş "evet" null döner (yeni metin sorulacak)
+            'trip_summary' => self::consentState($uid, 'trip_summary'),
         ]]);
     }
 
