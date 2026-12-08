@@ -186,7 +186,7 @@ final class CircleController
         }
         $rows = Db::all(
             "SELECT u.id, u.name, u.avatar_color, cm.role, cm.sharing_enabled, cm.joined_at,
-                    ll.lat, ll.lng, ll.accuracy, ll.speed, ll.heading, ll.battery, ll.charging, ll.recorded_at,
+                    ll.lat, ll.lng, ll.accuracy, ll.speed, ll.heading, ll.activity, ll.battery, ll.charging, ll.recorded_at,
                     (SELECT p.id FROM place_presence pp JOIN places p ON p.id = pp.place_id
                       WHERE pp.user_id = u.id AND pp.inside = 1 AND p.circle_id = cm.circle_id
                       ORDER BY pp.changed_at DESC LIMIT 1) AS place_id,
@@ -223,6 +223,7 @@ final class CircleController
                     'accuracy' => $r['accuracy'] !== null ? (float) $r['accuracy'] : null,
                     'speed' => $r['speed'] !== null ? (float) $r['speed'] : null,
                     'heading' => $r['heading'] !== null ? (float) $r['heading'] : null,
+                    'activity' => $r['activity'],
                     'recorded_at' => Circles::iso((string) $r['recorded_at']),
                 ] : null,
                 'battery' => $hasLoc && $r['battery'] !== null ? [

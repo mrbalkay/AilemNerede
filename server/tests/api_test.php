@@ -242,6 +242,32 @@ call('DELETE', '/me', ['password' => 'sonradan-sifre-4'], $F);
 [$s, $r] = call('DELETE', '/me', ['password' => 'surucu-sifre-1'], $C);
 check('Sürücü hesabı silinir (yolculuklarıyla)', $s === 204, $r);
 
+echo "Hareket durumu ve son konum\n";
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Elif', 'email' => "izleyen+$run@example.com", 'password' => 'izleyen-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true], 'device' => device()]);
+$E = $r['token'] ?? '';
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Gizem', 'email' => "yuruyen+$run@example.com", 'password' => 'yuruyen-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true], 'device' => device()]);
+$G = $r['token'] ?? '';
+$gId = $r['user']['id'] ?? 0;
+[$s, $r] = call('POST', '/circles', ['name' => 'Hareket'], $E);
+$hcid = $r['circle']['id'] ?? 0;
+call('POST', '/circles/join', ['code' => $r['circle']['invite']['code'] ?? ''], $G);
+$uyeG = function () use ($hcid, $gId, $E): ?array {
+    [, $r] = call('GET', "/circles/$hcid", null, $E);
+    return array_values(array_filter($r['members'] ?? [], fn ($m) => $m['id'] === $gId))[0] ?? null;
+};
+[$s, $r] = call('POST', '/locations', ['points' => [['lat' => 40.5, 'lng' => 29.5, 'accuracy' => 15, 'speed' => 1.3, 'activity' => 'walking', 'recorded_at' => iso(-200)]]], $G);
+check('Hareket durumlu nokta yüklenir', $s === 200 && ($r['accepted'] ?? 0) === 1, $r);
+check('Çemberde hareket durumu görünür', ($uyeG()['location']['activity'] ?? null) === 'walking', $uyeG());
+[$s, $r] = call('POST', '/locations', ['points' => [['lat' => 40.5001, 'lng' => 29.5, 'accuracy' => 15, 'activity' => 'ucuyor', 'recorded_at' => iso(-150)]]], $G);
+check('Geçersiz hareket durumu yok sayılır', $s === 200 && array_key_exists('activity', $uyeG()['location'] ?? []) && $uyeG()['location']['activity'] === null, $uyeG());
+[$s, $r] = call('POST', '/locations', ['points' => [['lat' => 40.52, 'lng' => 29.5, 'accuracy' => 1200, 'activity' => 'still', 'recorded_at' => iso(-90)]]], $G);
+check('Baz istasyonu noktası iyi son konumu bozmaz', $s === 200 && abs(($uyeG()['location']['lat'] ?? 0) - 40.5001) < 0.00001, $uyeG());
+[$s, $r] = call('POST', '/locations', ['points' => [
+    ['lat' => 40.5002, 'lng' => 29.5, 'accuracy' => 12, 'recorded_at' => iso(-60)],
+    ['lat' => 40.53, 'lng' => 29.5, 'accuracy' => 1500, 'recorded_at' => iso(-30)],
+]], $G);
+check('Toplu yüklemede son iyi nokta seçilir', abs(($uyeG()['location']['lat'] ?? 0) - 40.5002) < 0.00001, $uyeG());
+
 echo "SOS\n";
 [$s, $r] = call('POST', '/sos', ['lat' => 41.03, 'lng' => 29.01, 'accuracy' => 8], $B);
 check('SOS gönderme 201', $s === 201 && ($r['sos']['status'] ?? '') === 'active', $r);
