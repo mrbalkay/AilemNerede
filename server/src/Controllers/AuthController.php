@@ -242,6 +242,99 @@ final class AuthController
     }
 
     /**
+     * E-posta değiştirme 1. adım: yeni adrese 6 haneli kod (15 dk). Adres başka hesaptaysa yanıt
+     * aynıdır (hesap varlığı sızmaz); o adrese kod değil bilgi gider, doğrulama genel hatayla biter.
+     */
+    public static function requestEmailChange(Request $req): Response
+    {
+        $uid = Auth::id();
+        RateLimiter::hit('email-change:' . $uid, 5, 3600);
+        RateLimiter::hit('email-change-ip:' . $req->ip, 20, 3600);
+        $email = V::email($req->body);
+        $current = (string) V::str($req->body, 'current_password', 1, 128);
+        $u = self::loadUser($uid);
+        if (!password_verify($current, (string) $u['password_hash'])) {
+            throw new HttpException(400, 'invalid_credentials', 'Mevcut şifre hatalı.');
+        }
+        if (strcasecmp($email, (string) $u['email']) === 0) {
+            throw HttpException::badRequest('Bu zaten e-posta adresin.', ['field' => 'email']);
+        }
+        Db::run('UPDATE email_changes SET used_at = UTC_TIMESTAMP() WHERE user_id = ? AND used_at IS NULL', [$uid]);
+        $taken = Db::value('SELECT 1 FROM users WHERE email = ?', [$email]) !== null;
+        if ($taken) {
+            Mailer::send(
+                $email,
+                'Ailem Nerede? e-posta değişikliği',
+                "Merhaba,\n\nBir Ailem Nerede? hesabının e-posta adresini bu adresle değiştirme isteği aldık. Bu adres zaten bir Ailem Nerede? hesabına kayıtlı olduğu için değişiklik yapılmadı.\n\nBu isteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz.\n\nAilem Nerede?"
+            );
+        } else {
+            $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+            Db::insert('email_changes', [
+                'user_id' => $uid,
+                'new_email' => $email,
+                'code_hash' => hash('sha256', $code),
+                'expires_at' => gmdate('Y-m-d H:i:s', time() + 900),
+            ]);
+            Mailer::send(
+                $email,
+                'Ailem Nerede? e-posta doğrulama kodunuz',
+                "Merhaba {$u['name']},\n\nE-posta adresinizi değiştirmek için doğrulama kodunuz: $code\n\nKod 15 dakika geçerlidir. Bu isteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz.\n\nAilem Nerede?"
+            );
+        }
+        return new Response(['ok' => true]);
+    }
+
+    /** E-posta değiştirme 2. adım: kodla tamamlanır, eski adrese bilgi gider. */
+    public static function verifyEmailChange(Request $req): Response
+    {
+        $uid = Auth::id();
+        RateLimiter::hit('email-verify:' . $req->ip, 20, 3600);
+        $code = (string) V::str($req->body, 'code', 6, 6);
+        $genel = static fn () => HttpException::badRequest('Kod geçersiz veya süresi dolmuş.');
+        $row = Db::one(
+            'SELECT * FROM email_changes WHERE user_id = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()
+              ORDER BY id DESC LIMIT 1',
+            [$uid]
+        );
+        if ($row === null || (int) $row['attempts'] >= 5) {
+            throw $genel();
+        }
+        if (!hash_equals((string) $row['code_hash'], hash('sha256', $code))) {
+            Db::run('UPDATE email_changes SET attempts = attempts + 1 WHERE id = ?', [$row['id']]);
+            throw $genel();
+        }
+        $old = (string) self::loadUser($uid)['email'];
+        $new = (string) $row['new_email'];
+        try {
+            Db::transaction(static function () use ($row, $uid, $new, $genel) {
+                Db::run('UPDATE email_changes SET used_at = UTC_TIMESTAMP() WHERE id = ?', [$row['id']]);
+                if (Db::value('SELECT 1 FROM users WHERE email = ? AND id <> ?', [$new, $uid]) !== null) {
+                    throw $genel(); // bu arada başka hesap almış
+                }
+                Db::run('UPDATE users SET email = ? WHERE id = ?', [$new, $uid]);
+            });
+        } catch (\PDOException $e) {
+            if ($e->getCode() === '23000') {
+                throw $genel(); // eşzamanlı kayıt: benzersiz anahtar
+            }
+            throw $e;
+        }
+        Mailer::send(
+            $old,
+            'Ailem Nerede? e-posta adresiniz değiştirildi',
+            "Merhaba,\n\nAilem Nerede? hesabınızın e-posta adresi " . self::maskEmail($new) . " olarak değiştirildi. Bundan sonra giriş için yeni adresinizi kullanın.\n\nBu değişikliği siz yapmadıysanız bu e-postayı yanıtlayarak hemen bize bildirin.\n\nAilem Nerede?"
+        );
+        return new Response(['user' => self::userOut(self::loadUser($uid))]);
+    }
+
+    /** "mehmet@alan.com" → "m***@alan.com" */
+    private static function maskEmail(string $email): string
+    {
+        $at = strrpos($email, '@');
+        return $at === false ? '***' : mb_substr($email, 0, 1) . '***' . substr($email, $at);
+    }
+
+    /**
      * Hesabı ve tüm kişisel verileri kalıcı olarak siler (KVKK m.7, App Store 5.1.1(v), Google Play).
      * Şifre doğrulaması istenir.
      */

@@ -27,6 +27,8 @@ return static function (Router $r): void {
     $r->add('DELETE', '/me', [A::class, 'deleteMe']);
     $r->add('GET', '/me/export', [A::class, 'export']);
     $r->add('PUT', '/me/consents', [A::class, 'updateConsents']);
+    $r->add('POST', '/me/email', [A::class, 'requestEmailChange']);
+    $r->add('POST', '/me/email/verify', [A::class, 'verifyEmailChange']);
     $r->add('POST', '/me/photo', [F::class, 'upload']);
     $r->add('DELETE', '/me/photo', [F::class, 'delete']);
     $r->add('GET', '/users/{id}/photo', [F::class, 'show']);

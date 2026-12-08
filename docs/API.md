@@ -11,7 +11,7 @@ Temel adres: `https://ailemnerede.balkay.net/api/v1`
 { "error": { "code": "invalid_request", "message": "Türkçe açıklama", "details": { "field": "name" } } }
 ```
 
-Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (403), `account_suspended` (403, hesap yönetim panelinden askıya alındı; askı kalkana kadar açık oturumla yapılan her istek bu hatayı alır, uygulama oturumu kapatıp mesajı gösterir. Askı kalkınca eski oturumlar geçersizdir, yeniden giriş gerekir), `feature_disabled` (403), `premium_required` (402), `not_found` (404), `conflict`/`email_taken` (409), `rate_limited` (429).
+Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (403), `account_suspended` (403, hesap yönetim panelinden askıya alındı; askı kalkana kadar açık oturumla yapılan her istek bu hatayı alır, uygulama oturumu kapatıp mesajı gösterir. Askı kalkınca eski oturumlar geçersizdir, yeniden giriş gerekir), `feature_disabled` (403), `premium_required` (402), `not_found` (404), `conflict`/`email_taken` (409), `rate_limited` (429), `invalid_image` (400, profil fotoğrafı okunamadı, 64 px'ten küçük ya da 700 KB'tan büyük).
 
 ## Hesap
 
@@ -23,10 +23,15 @@ Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (
 | POST | `/auth/password/forgot` | `email` | 6 haneli kod e-postayla gider. Hesap olmasa da `{ok:true}` |
 | POST | `/auth/password/reset` | `email`, `code`, `password` | Tüm oturumlar kapanır |
 | POST | `/auth/logout` | | Bu cihazın push jetonu da silinir |
-| GET | `/me` | | Kullanıcı, rızalar |
-| PATCH | `/me` | `name?`, `avatar_color?` (`#RRGGBB`), `password?` + `current_password` | |
+| GET | `/me` | | Kullanıcı, rızalar. `user` içinde `photo_version` (fotoğraf yoksa `null`), `notify_battery_low`, `notify_trips` |
+| PATCH | `/me` | `name?`, `avatar_color?` (`#RRGGBB`), `notify_battery_low?`, `notify_trips?` (bool), `password?` + `current_password` | Şifre değişince bu oturum dışındaki tüm oturumlar kapanır ve o cihazların push jetonu silinir. Bildirim tercihleri yalnızca kişinin alacağı anlık bildirimi süzer (düşük pil, yolculuk özeti); akış aynen kalır |
+| POST | `/me/email` | `email`, `current_password` | Yeni adrese 6 haneli kod gider (15 dk). Adres başka hesaptaysa yanıt yine `{ok:true}`, o adrese kod değil bilgi gider. Yeni istek önceki kodu geçersiz kılar |
+| POST | `/me/email/verify` | `code` | `{user}`. 5 yanlış denemede kod geçersiz olur; hata her durumda "Kod geçersiz veya süresi dolmuş.". Eski adrese maskeli yeni adresle bilgi gider |
+| POST | `/me/photo` | `photo` (base64 JPEG/PNG/WebP, en fazla 700 KB) | Sunucu ortadan kare kırpar, en fazla 512 px JPEG'e çevirir (EXIF atılır). `/me` yanıtı döner |
+| DELETE | `/me/photo` | | `/me` yanıtı döner |
+| GET | `/users/{id}/photo` | | `image/jpeg`. Yalnızca kişinin kendisi ve onunla ortak çemberi olanlar; diğerleri ve fotoğrafsız kişi aynı 404'ü alır. Uygulama `?v=<photo_version>` ekler (önbellek) |
 | DELETE | `/me` | `password` | Hesap ve tüm veriler kalıcı silinir. Yöneticisi kalmayan çemberde en eski üye yönetici olur |
-| GET | `/me/export` | | KVKK veri taşınabilirliği: hesap, rızalar, çemberler, 30 günlük konumlar (JSON) |
+| GET | `/me/export` | | KVKK veri taşınabilirliği: hesap, rızalar, çemberler, 30 günlük konumlar, profil fotoğrafı (`photo: {format, base64}`) (JSON) |
 | PUT | `/me/consents` | `push_abroad` ve/veya `trip_summary` (bool), `trip_summary_version` | `push_abroad`: yurt dışı aktarım rızası, `false` ise push jetonları silinir. `trip_summary`: anlık hız/yön ve yolculuk özeti rızası. Uygulama gösterdiği metnin sürümünü `trip_summary_version` ile bildirir; yalnızca güncel sürüm (`2026-12-v3`) bildirilirse rıza o sürümle kaydedilir, yoksa eski sürümle (eski uygulama eski metni göstermiştir). Kayıtta aynı alan `consents.trip_summary_version` olarak gider. `/me` ve bu uç eski sürümde verilmiş "evet" için `null` döner, uygulama yeniden sorar |
 | POST | `/devices` | `install_id`, `platform` (`android`/`ios`/`web`), `push_token?`, `app_version?`, `model?` | Push jetonu yalnızca `push_abroad` rızası varsa saklanır |
 
@@ -39,7 +44,7 @@ Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (
 | GET | `/circles` | | Üye olunan çemberler |
 | POST | `/circles` | `name` (1-60) | Kuran kişi yönetici olur, davet kodu üretilir |
 | POST | `/circles/join` | `code` | 6 karakter, büyük/küçük harf ve tire önemsiz. Kod 7 gün geçerli |
-| GET | `/circles/{id}` | | Üyeler, son konumlar, pil, bulunduğu yer, davet kodu |
+| GET | `/circles/{id}` | | Üyeler (`photo_version`: profil fotoğrafı sürümü ya da `null`), son konumlar, pil, bulunduğu yer, davet kodu |
 | PATCH | `/circles/{id}` | `name` | Yönetici |
 | POST | `/circles/{id}/invite` | | Yeni kod, eskisi geçersiz. Yönetici |
 | PUT | `/circles/{id}/sharing` | `enabled` (bool) | Konum paylaşımını bu çember için aç/kapat. Kapalıyken üyeler konumu göremez, akışa "paylaşımı durdurdu" düşer |

@@ -234,5 +234,67 @@ check('fotoğraf silinir', $s === 200 && array_key_exists('photo_version', $r['u
 $kalan = (int) db()->query("SELECT COUNT(*) FROM user_photos WHERE user_id = $cId")->fetchColumn();
 check('hesap silinince fotoğraf silinir', $s === 204 && $kalan === 0, [$s, $kalan]);
 
+echo "E-posta değiştirme\n";
+$kodu = function (string $to): string {
+    $son = array_values(array_filter(postalar($to), fn ($m) => preg_match('/\b\d{6}\b/', $m['text'])));
+    preg_match('/\b(\d{6})\b/', end($son)['text'] ?? '', $m);
+    return $m[1] ?? '';
+};
+$yeni = "hesap-yeni+$run@example.com";
+[$s, $r] = call('POST', '/me/email', ['email' => $yeni, 'current_password' => 'yanlis'], $B);
+check('yanlış şifreyle kod gitmez', $s === 400 && ($r['error']['code'] ?? '') === 'invalid_credentials' && postalar($yeni) === [], $r);
+[$s, $r] = call('POST', '/me/email', ['email' => $bEmail, 'current_password' => 'gizli-sifre-1'], $B);
+check('aynı adres reddedilir', $s === 400, $r);
+[$s, $r] = call('POST', '/me/email', ['email' => 'adres-degil', 'current_password' => 'gizli-sifre-1'], $B);
+check('geçersiz adres reddedilir', $s === 400, $r);
+
+[$s, $r] = call('POST', '/me/email', ['email' => $yeni, 'current_password' => 'gizli-sifre-1'], $B);
+$k1 = $kodu($yeni);
+check('kod yeni adrese gider', $s === 200 && ($r['ok'] ?? false) === true && $k1 !== '' && str_contains(postalar($yeni)[0]['text'] ?? '', '15 dakika'), $r);
+[$s, $r] = call('POST', '/me/email', ['email' => $yeni, 'current_password' => 'gizli-sifre-1'], $B);
+$k2 = $kodu($yeni);
+[$s, $r] = call('POST', '/me/email/verify', ['code' => $k1], $B);
+check('yeni istek eski kodu geçersiz kılar', $k1 === $k2 || $s === 400, [$s, $r]);
+$yanlis = $k2 === '000000' ? '111111' : '000000';
+[$s, $r] = call('POST', '/me/email/verify', ['code' => $yanlis], $B);
+check('yanlış kod reddedilir', $s === 400 && ($r['error']['message'] ?? '') === 'Kod geçersiz veya süresi dolmuş.', $r);
+[$s, $r] = call('POST', '/me/email/verify', ['code' => 'abc'], $B);
+check('altı haneli olmayan kod reddedilir', $s === 400, $r);
+
+db()->prepare('UPDATE email_changes SET expires_at = UTC_TIMESTAMP() - INTERVAL 1 MINUTE WHERE user_id = ? AND used_at IS NULL')->execute([$bId]);
+[$s, $r] = call('POST', '/me/email/verify', ['code' => $k2], $B);
+check('süresi dolan kod geçmez', $s === 400, $r);
+
+[$s, $r] = call('POST', '/me/email', ['email' => $yeni, 'current_password' => 'gizli-sifre-1'], $B);
+$k3 = $kodu($yeni);
+$yanlis = $k3 === '000000' ? '111111' : '000000';
+for ($i = 0; $i < 5; $i++) {
+    call('POST', '/me/email/verify', ['code' => $yanlis], $B);
+}
+[$s, $r] = call('POST', '/me/email/verify', ['code' => $k3], $B);
+check('beş yanlıştan sonra doğru kod da geçmez', $s === 400, $r);
+
+[$s, $r] = call('POST', '/me/email', ['email' => $yeni, 'current_password' => 'gizli-sifre-1'], $B);
+$k4 = $kodu($yeni);
+[$s, $r] = call('POST', '/me/email/verify', ['code' => $k4], $B);
+check('doğru kodla e-posta değişir', $s === 200 && ($r['user']['email'] ?? '') === $yeni, $r);
+check('yeni adresle giriş', giris($yeni) !== '');
+check('eski adresle giriş yapılamaz', giris($bEmail) === '');
+$eski = array_values(array_filter(postalar($bEmail), fn ($m) => str_contains($m['subject'], 'değiştirildi')));
+$maskeli = substr($yeni, 0, 1) . '***@example.com';
+check('eski adrese bilgi gider', count($eski) === 1 && str_contains($eski[0]['text'], $maskeli) && !str_contains($eski[0]['text'], $yeni), $eski);
+[$s, $r] = call('POST', '/me/email/verify', ['code' => $k4], $B);
+check('kod ikinci kez kullanılamaz', $s === 400, $r);
+
+// Kullanılan adres: yanıt aynı, o adrese kod gitmez, diğer hesap değişmez
+$once = count(postalar($aEmail));
+[$s, $r] = call('POST', '/me/email', ['email' => strtoupper($aEmail), 'current_password' => 'gizli-sifre-1'], $B);
+$gelen = array_slice(postalar($aEmail), $once);
+[$s2, $r2] = call('POST', '/me/email/verify', ['code' => '123456'], $B);
+[, $ra] = call('GET', '/me', null, $A);
+check('kullanılan adres sızdırılmaz', $s === 200 && ($r['ok'] ?? false) === true && count($gelen) === 1
+    && !preg_match('/\b\d{6}\b/', $gelen[0]['text']) && str_contains($gelen[0]['text'], 'zaten')
+    && $s2 === 400 && ($ra['user']['email'] ?? '') === $aEmail, [$r, $gelen, $s2]);
+
 echo "\n$passed başarılı, $failures başarısız\n";
 exit($failures === 0 ? 0 : 1);

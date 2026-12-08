@@ -30,6 +30,7 @@ $steps = [
     'süresi dolmuş yönetici oturumları' => ['DELETE FROM admin_sessions WHERE expires_at < UTC_TIMESTAMP()', []],
     'yönetim işlem günlüğü (730 gün)' => ['DELETE FROM admin_audit WHERE created_at < UTC_TIMESTAMP() - INTERVAL 730 DAY LIMIT 50000', []],
     'şifre sıfırlama kodları' => ['DELETE FROM password_resets WHERE expires_at < UTC_TIMESTAMP() - INTERVAL 1 DAY', []],
+    'e-posta değiştirme kodları' => ['DELETE FROM email_changes WHERE expires_at < UTC_TIMESTAMP() - INTERVAL 1 DAY', []],
     'hız sınırı kayıtları' => ['DELETE FROM rate_limits WHERE window_start < UNIX_TIMESTAMP() - 172800', []],
     'ziyaret tuzları (bugünden eski)' => ['DELETE FROM visit_salts WHERE day < ?', [Visits::today()]],
     'site ziyaretleri (400 gün)' => ['DELETE FROM visits WHERE day < UTC_DATE() - INTERVAL 400 DAY LIMIT 50000', []],
