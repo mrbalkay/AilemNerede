@@ -56,6 +56,18 @@ function iso(int $offsetSeconds = 0): string
     return gmdate('Y-m-d\TH:i:s', time() + $offsetSeconds) . '.000Z';
 }
 
+/** Test veritabanı (yalnızca sunucunun bize vermediği durumları kurmak için) */
+function db(): PDO
+{
+    static $pdo = null;
+    return $pdo ??= new PDO(
+        sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', getenv('AN_DB_HOST') ?: '127.0.0.1', getenv('AN_DB_PORT') ?: '3306', getenv('AN_DB_NAME') ?: 'ailemnerede_test'),
+        getenv('AN_DB_USER') ?: 'an',
+        getenv('AN_DB_PASS') ?: 'an',
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+    );
+}
+
 function device(): array
 {
     return ['install_id' => sprintf('%08x-%04x-4%03x-a%03x-%012x', random_int(0, 0xffffffff), random_int(0, 0xffff), random_int(0, 0xfff), random_int(0, 0xfff), random_int(0, 0xffffffffffff)), 'platform' => 'android', 'app_version' => '1.0.0'];
@@ -237,7 +249,7 @@ check('Rıza geri alınınca özetler akıştan silinir', $tripsOf('Fikret') ===
 [$s, $r] = call('GET', '/me/export', null, $F);
 check('Rıza geri alınınca yolculuklar silinir', ($r['trips'] ?? null) === [], $r['trips'] ?? $r);
 $rizalar = array_values(array_filter($r['consents'] ?? [], fn ($c) => $c['type'] === 'trip_summary'));
-check('Rıza kayıtları güncel metin sürümüyle', count($rizalar) === 2 && $rizalar[0]['version'] === '2026-12-v2', $rizalar);
+check('Yolculuk rızası kayıtları güncel rıza metni sürümüyle', count($rizalar) === 2 && $rizalar[0]['version'] === '2026-12-v3', $rizalar);
 call('DELETE', '/me', ['password' => 'sonradan-sifre-4'], $F);
 [$s, $r] = call('DELETE', '/me', ['password' => 'surucu-sifre-1'], $C);
 check('Sürücü hesabı silinir (yolculuklarıyla)', $s === 204, $r);
@@ -267,6 +279,39 @@ check('Baz istasyonu noktası iyi son konumu bozmaz', $s === 200 && abs(($uyeG()
     ['lat' => 40.53, 'lng' => 29.5, 'accuracy' => 1500, 'recorded_at' => iso(-30)],
 ]], $G);
 check('Toplu yüklemede son iyi nokta seçilir', abs(($uyeG()['location']['lat'] ?? 0) - 40.5002) < 0.00001, $uyeG());
+
+echo "Hız gizliliği (yolculuk rızası)\n";
+[$s, $r] = call('POST', '/locations', ['points' => [['lat' => 40.51, 'lng' => 29.5, 'accuracy' => 10, 'speed' => 20.0, 'heading' => 90.0, 'activity' => 'driving', 'recorded_at' => iso(-20)]]], $G);
+$l = $uyeG()['location'] ?? [];
+check('Rızasız üyenin hızı ve yönü gizli', array_key_exists('speed', $l) && $l['speed'] === null && $l['heading'] === null && ($l['activity'] ?? '') === 'driving', $l);
+[, $r] = call('GET', "/circles/$hcid", null, $G);
+$kendim = array_values(array_filter($r['members'] ?? [], fn ($m) => $m['is_me']))[0] ?? [];
+check('Kişi kendi hızını görür', ($kendim['location']['speed'] ?? null) === 20.0, $kendim);
+[$s, $r] = call('GET', "/circles/$hcid/members/$gId/history", null, $E);
+check('Geçmişte rızasız hız gizli', $s === 200 && count($r['points'] ?? []) > 0 && array_filter($r['points'], fn ($p) => $p['speed'] !== null) === [], $r['points'] ?? $r);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Hakan', 'email' => "rizali+$run@example.com", 'password' => 'rizali-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'trip_summary' => true], 'device' => device()]);
+$H = $r['token'] ?? '';
+$hId = $r['user']['id'] ?? 0;
+[, $r] = call('GET', "/circles/$hcid", null, $E);
+call('POST', "/circles/$hcid/invite", null, $E);
+[, $r] = call('GET', "/circles/$hcid", null, $E);
+call('POST', '/circles/join', ['code' => $r['circle']['invite']['code'] ?? ''], $H);
+call('POST', '/locations', ['points' => [['lat' => 40.6, 'lng' => 29.6, 'accuracy' => 10, 'speed' => 15.0, 'heading' => 45.0, 'activity' => 'driving', 'recorded_at' => iso(-10)]]], $H);
+$uyeH = function () use ($hcid, $hId, $E): ?array {
+    [, $r] = call('GET', "/circles/$hcid", null, $E);
+    return array_values(array_filter($r['members'] ?? [], fn ($m) => $m['id'] === $hId))[0] ?? null;
+};
+check('Yeni sürüm rızayla hız görünür', ($uyeH()['location']['speed'] ?? null) === 15.0 && ($uyeH()['location']['heading'] ?? null) === 45.0, $uyeH());
+db()->prepare("UPDATE consents SET version = '2026-12-v2' WHERE user_id = ? AND type = 'trip_summary'")->execute([$hId]);
+[, $r] = call('GET', '/me', null, $H);
+check('Eski sürüm rıza yeniden sorulur', array_key_exists('trip_summary', $r['consents'] ?? []) && $r['consents']['trip_summary'] === null, $r['consents'] ?? $r);
+$l = $uyeH()['location'] ?? [];
+check('Eski sürüm rızayla hız gizli', array_key_exists('speed', $l) && $l['speed'] === null, $l);
+[$s, $r] = call('PUT', '/me/consents', ['trip_summary' => true], $H);
+check('Yeniden verilen rızayla hız görünür', $s === 200 && ($r['consents']['trip_summary'] ?? null) === true && ($uyeH()['location']['speed'] ?? null) === 15.0, $uyeH());
+[$s, $r] = call('POST', "/circles/$hcid/places", ['name' => 'Ofis', 'icon' => 'work', 'lat' => 40.6, 'lng' => 29.6, 'radius_m' => 150], $E);
+call('POST', '/locations', ['points' => [['lat' => 40.6001, 'lng' => 29.6, 'accuracy' => 10, 'activity' => 'still', 'recorded_at' => iso(-5)]]], $H);
+check('Yerdeki üyenin varış zamanı görünür', ($uyeH()['place']['name'] ?? '') === 'Ofis' && is_string($uyeH()['place']['since'] ?? null), $uyeH());
 
 echo "SOS\n";
 [$s, $r] = call('POST', '/sos', ['lat' => 41.03, 'lng' => 29.01, 'accuracy' => 8], $B);

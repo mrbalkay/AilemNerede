@@ -19,6 +19,13 @@ final class AuthController
     /** Aydınlatma metni / rıza metni sürümü. Metin değişince artırın. */
     public const CONSENT_VERSION = '2026-12-v2';
 
+    /**
+     * Yolculuk rızası metninin sürümü. v3: anlık hız ve gidiş yönü de kapsanır. Eski sürümde "evet"
+     * diyenlere uygulama yeni metni bir kez sorar (/me'de trip_summary null döner); yanıtlayana kadar
+     * hızları gizlidir, yolculuk özetleri eski rızayla sürer.
+     */
+    public const TRIP_CONSENT_VERSION = '2026-12-v3';
+
     private const COLORS = ['#0E7C7B', '#F2724B', '#6C5CE7', '#E84393', '#00A8E8', '#F5A623', '#27AE60', '#8E44AD'];
 
     public static function register(Request $req): Response
@@ -58,7 +65,7 @@ final class AuthController
                     Db::insert('consents', [
                         'user_id' => $userId,
                         'type' => $type,
-                        'version' => self::CONSENT_VERSION,
+                        'version' => $type === 'trip_summary' ? self::TRIP_CONSENT_VERSION : self::CONSENT_VERSION,
                         'granted' => $consents[$type] === true ? 1 : 0,
                         'ip' => $req->ip,
                     ]);
@@ -271,7 +278,7 @@ final class AuthController
                 Db::insert('consents', [
                     'user_id' => $uid,
                     'type' => $type,
-                    'version' => self::CONSENT_VERSION,
+                    'version' => $type === 'trip_summary' ? self::TRIP_CONSENT_VERSION : self::CONSENT_VERSION,
                     'granted' => $granted ? 1 : 0,
                     'ip' => $req->ip,
                 ]);
@@ -294,14 +301,23 @@ final class AuthController
         ]]);
     }
 
-    /** Son kararı: true/false, hiç sorulmamışsa null */
+    /**
+     * Son kararı: true/false, hiç sorulmamışsa null. Yolculuk rızasında eski metin sürümüne verilmiş
+     * "evet" de null sayılır: uygulama güncel metni bir kez sorar.
+     */
     public static function consentState(int $userId, string $type): ?bool
     {
-        $v = Db::value(
-            'SELECT granted FROM consents WHERE user_id = ? AND type = ? ORDER BY id DESC LIMIT 1',
+        $r = Db::one(
+            'SELECT granted, version FROM consents WHERE user_id = ? AND type = ? ORDER BY id DESC LIMIT 1',
             [$userId, $type]
         );
-        return $v === null ? null : (bool) $v;
+        if ($r === null) {
+            return null;
+        }
+        if ($type === 'trip_summary' && (int) $r['granted'] === 1 && $r['version'] !== self::TRIP_CONSENT_VERSION) {
+            return null;
+        }
+        return (bool) $r['granted'];
     }
 
     public static function hasConsent(int $userId, string $type): bool

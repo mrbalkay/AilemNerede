@@ -327,7 +327,7 @@ final class LocationController
         $to = $day->modify('+1 day')->setTimezone($utc)->format('Y-m-d H:i:s');
 
         $rows = Db::all(
-            'SELECT lat, lng, accuracy, speed, battery, recorded_at FROM locations
+            'SELECT lat, lng, accuracy, speed, activity, battery, recorded_at FROM locations
               WHERE user_id = ? AND recorded_at >= ? AND recorded_at < ?
               ORDER BY recorded_at',
             [$target, $from, $to]
@@ -341,6 +341,9 @@ final class LocationController
             [$cid, $target, $from, $to]
         );
 
+        // Hız yalnızca güncel yolculuk rızasıyla (kişi kendininkini her zaman görür)
+        $hiz = $target === $me || Circles::hizGorunur($target);
+
         return new Response([
             'date' => $dateStr,
             'retention_days' => $days,
@@ -348,7 +351,8 @@ final class LocationController
                 'lat' => (float) $r['lat'],
                 'lng' => (float) $r['lng'],
                 'accuracy' => $r['accuracy'] !== null ? (float) $r['accuracy'] : null,
-                'speed' => $r['speed'] !== null ? (float) $r['speed'] : null,
+                'speed' => $hiz && $r['speed'] !== null ? (float) $r['speed'] : null,
+                'activity' => $r['activity'],
                 'battery' => $r['battery'] !== null ? (int) $r['battery'] : null,
                 'recorded_at' => Circles::iso((string) $r['recorded_at']),
             ], $rows),

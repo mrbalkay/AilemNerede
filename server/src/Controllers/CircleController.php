@@ -12,6 +12,7 @@ use AilemNerede\Core\Response;
 use AilemNerede\Core\V;
 use AilemNerede\Services\Circles;
 use AilemNerede\Services\Events;
+use AilemNerede\Services\Features;
 use AilemNerede\Services\Push;
 
 final class CircleController
@@ -190,6 +191,9 @@ final class CircleController
                     (SELECT p.id FROM place_presence pp JOIN places p ON p.id = pp.place_id
                       WHERE pp.user_id = u.id AND pp.inside = 1 AND p.circle_id = cm.circle_id
                       ORDER BY pp.changed_at DESC LIMIT 1) AS place_id,
+                    (SELECT pp.changed_at FROM place_presence pp JOIN places p ON p.id = pp.place_id
+                      WHERE pp.user_id = u.id AND pp.inside = 1 AND p.circle_id = cm.circle_id
+                      ORDER BY pp.changed_at DESC LIMIT 1) AS place_since,
                     (SELECT s.id FROM sos_alerts s WHERE s.user_id = u.id AND s.status = 'active'
                       ORDER BY s.id DESC LIMIT 1) AS sos_id
                FROM circle_members cm
@@ -204,11 +208,14 @@ final class CircleController
             $placeNames[(int) $p['id']] = ['id' => (int) $p['id'], 'name' => $p['name'], 'icon' => $p['icon']];
         }
 
+        $hareketAcik = Features::all()['activity_status']['enabled'] ?? false;
         $members = [];
         foreach ($rows as $r) {
             $uid = (int) $r['id'];
             $visible = $uid === $viewerId || (int) $r['sharing_enabled'] === 1;
             $hasLoc = $visible && $r['lat'] !== null;
+            // Anlık hız ve yön yalnızca güncel yolculuk rızasıyla (kişi kendininkini her zaman görür)
+            $hiz = $hasLoc && ($uid === $viewerId || Circles::hizGorunur($uid));
             $members[] = [
                 'id' => $uid,
                 'name' => $r['name'],
@@ -221,16 +228,18 @@ final class CircleController
                     'lat' => (float) $r['lat'],
                     'lng' => (float) $r['lng'],
                     'accuracy' => $r['accuracy'] !== null ? (float) $r['accuracy'] : null,
-                    'speed' => $r['speed'] !== null ? (float) $r['speed'] : null,
-                    'heading' => $r['heading'] !== null ? (float) $r['heading'] : null,
-                    'activity' => $r['activity'],
+                    'speed' => $hiz && $r['speed'] !== null ? (float) $r['speed'] : null,
+                    'heading' => $hiz && $r['heading'] !== null ? (float) $r['heading'] : null,
+                    ...($hareketAcik ? ['activity' => $r['activity']] : []),
                     'recorded_at' => Circles::iso((string) $r['recorded_at']),
                 ] : null,
                 'battery' => $hasLoc && $r['battery'] !== null ? [
                     'level' => (int) $r['battery'],
                     'charging' => (bool) $r['charging'],
                 ] : null,
-                'place' => $visible && $r['place_id'] !== null ? ($placeNames[(int) $r['place_id']] ?? null) : null,
+                'place' => $visible && $r['place_id'] !== null && isset($placeNames[(int) $r['place_id']])
+                    ? $placeNames[(int) $r['place_id']] + ['since' => Circles::iso((string) $r['place_since'])]
+                    : null,
                 // SOS, paylaşım kapalı olsa bile görünür: kişi bilerek yardım istemiştir
                 'sos_id' => $r['sos_id'] !== null ? (int) $r['sos_id'] : null,
             ];

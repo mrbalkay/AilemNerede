@@ -27,7 +27,7 @@ Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (
 | PATCH | `/me` | `name?`, `avatar_color?` (`#RRGGBB`), `password?` + `current_password` | |
 | DELETE | `/me` | `password` | Hesap ve tüm veriler kalıcı silinir. Yöneticisi kalmayan çemberde en eski üye yönetici olur |
 | GET | `/me/export` | | KVKK veri taşınabilirliği: hesap, rızalar, çemberler, 30 günlük konumlar (JSON) |
-| PUT | `/me/consents` | `push_abroad` (bool) | Yurt dışı aktarım rızası. `false` ise push jetonları silinir |
+| PUT | `/me/consents` | `push_abroad` ve/veya `trip_summary` (bool) | `push_abroad`: yurt dışı aktarım rızası, `false` ise push jetonları silinir. `trip_summary`: anlık hız/yön ve yolculuk özeti rızası (metin sürümü `2026-12-v3`); `/me` eski sürümde verilmiş "evet" için `null` döner, uygulama yeniden sorar |
 | POST | `/devices` | `install_id`, `platform` (`android`/`ios`/`web`), `push_token?`, `app_version?`, `model?` | Push jetonu yalnızca `push_abroad` rızası varsa saklanır |
 
 `device` nesnesi `/devices` gövdesiyle aynıdır.
@@ -51,8 +51,8 @@ Sık hata kodları: `invalid_request` (400), `unauthorized` (401), `forbidden` (
 
 | Yöntem | Yol | Gövde / sorgu | Not |
 |---|---|---|---|
-| POST | `/locations` | `points: [{lat, lng, accuracy, speed?, heading?, altitude?, recorded_at}]` (1-200), `battery?: {level, charging}` | 7 günden eski veya geleceğe ait noktalar yok sayılır. Yer giriş/çıkışı ve düşük pil sunucuda hesaplanır |
-| GET | `/circles/{id}/members/{uid}/history` | `?date=YYYY-MM-DD` | O günün noktaları (Europe/Istanbul günü). Paylaşımı kapalı üyenin geçmişi görünmez |
+| POST | `/locations` | `points: [{lat, lng, accuracy, speed?, heading?, altitude?, activity?, recorded_at}]` (1-200), `battery?: {level, charging}` | `activity`: `still`, `walking`, `running`, `cycling`, `driving`, `unknown` (geçersizse yok sayılır). 7 günden eski veya geleceğe ait noktalar yok sayılır. Son konum, haritadaki iyi konumu bozmayan en yeni noktadır: doğruluğu 100 m'den kötü ve öncekinin 3 katından kötü nokta, önceki son konum 5 dk'dan tazeyse son konum olmaz (geçmişe yine yazılır). Yer giriş/çıkışı ve düşük pil sunucuda hesaplanır. Sınır: 720 istek/saat |
+| GET | `/circles/{id}/members/{uid}/history` | `?date=YYYY-MM-DD` | O günün noktaları (Europe/Istanbul günü), her noktada `activity`. Paylaşımı kapalı üyenin geçmişi görünmez. `speed` yalnızca hız gizliliği kuralına uyuyorsa dolu |
 
 **Yer algılama:** Nokta, yer yarıçapı içindeyse "içeride", yarıçap + max(50, min(doğruluk, 150)) m dışındaysa "dışarıda" sayılır (titreşim önleme). Doğruluğu 200 m'den kötü ve 30 dakikadan eski noktalar algılamada kullanılmaz. İlk tespit bildirim üretmez.
 
@@ -105,3 +105,8 @@ Olay türleri: `arrive`, `leave`, `sos`, `sos_resolved`, `battery_low`, `member_
 | Konum gönderimi | kullanıcı başına saatte 240 istek |
 | Veri indirme | saatte 5 |
 | Sohbet | dakikada 60 mesaj |
+
+## Hız gizliliği ve hareket durumu
+
+`GET /circles/{id}` üye çıktısında `location.activity` (bayrak `activity_status` açıksa), yerdeki üye için `place.since` (varış zamanı, ISO 8601) bulunur. `location.speed` ve `location.heading` (ve geçmişteki `speed`) yalnızca bakan kişinin kendisi için ya da üyenin son `trip_summary` rızası verilmiş ve güncel metin sürümündeyse (`2026-12-v3`) dolu döner; aksi halde `null`.
+
