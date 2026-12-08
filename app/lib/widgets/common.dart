@@ -119,6 +119,16 @@ bool konumTaze(MemberLocation? l, {DateTime? simdi}) =>
 /// Araçta hızın gösterildiği en düşük hız (km/sa)
 const _hizGosterimEsigi = 10;
 
+/// Hareket durumunun kısa adı (geçmiş kaydırma çubuğunda); bilinmiyorsa null
+String? hareketAdi(Hareket? h) => switch (h) {
+      Hareket.driving => 'Araçta',
+      Hareket.walking => 'Yürüyor',
+      Hareket.running => 'Koşuyor',
+      Hareket.cycling => 'Bisiklette',
+      Hareket.still => 'Duruyor',
+      _ => null,
+    };
+
 /// Üyenin durum satırı: "Araçta · 62 km/sa", "Yürüyor · şimdi", "Okul · 08:10'dan beri", "25 dk önce görüldü"
 String memberStatus(Member m, {DateTime? simdi}) {
   if (!m.sharingEnabled && !m.isMe) return 'Konum paylaşımı kapalı';

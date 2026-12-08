@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../api/models.dart';
 import '../map/aile_haritasi.dart';
+import '../map/gecmis.dart';
 import '../map/yol_tarifi.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -27,6 +28,10 @@ class _MemberScreenState extends State<MemberScreen> {
   DateTime _day = DateTime.now();
   List<HistoryPoint> _points = [];
   List<FeedEvent> _events = [];
+  List<Durak> _duraklar = [];
+
+  /// Kaydırma çubuğunun gösterdiği an (null: gün sonu)
+  DateTime? _an;
   bool _loading = true;
   String? _error;
 
@@ -58,11 +63,16 @@ class _MemberScreenState extends State<MemberScreen> {
       error = e.toString();
     }
     if (!mounted || no != _istek) return;
+    final app = context.read<AppState>();
+    // Duraklar yalnızca uygulamadaki kayıtlı yerlerle adlandırılır; adres için dış servis yok
+    final yerler = app.detail?.id == widget.circleId ? app.places : const <Place>[];
     setState(() {
       _points = points;
       _events = events;
       _error = error;
       _loading = false;
+      _duraklar = app.feature('history_timeline') ? duraklar(points, yerler) : const [];
+      _an = null;
     });
     // Yüklenemediyse de haritada önceki günün rotası kalmaz
     _rotayiGoster();
@@ -72,6 +82,7 @@ class _MemberScreenState extends State<MemberScreen> {
     final c = _c;
     if (c == null) return;
     await HaritaKatmani.rotaEkle(c, _points);
+    await HaritaKatmani.gecmisKatmanlariEkle(c);
     _hazir = true;
     // Stil yüklenirken gün değiştiyse son rota verilir
     await _rotayiGoster();
@@ -83,10 +94,60 @@ class _MemberScreenState extends State<MemberScreen> {
     if (c == null || !_hazir || !mounted) return;
     try {
       await HaritaKatmani.rotaGuncelle(c, _points);
+      await HaritaKatmani.duraklariGoster(c, _duraklar);
+      await HaritaKatmani.imleciGoster(c, null);
     } catch (e) {
       debugPrint('Rota gösterilemedi: $e');
     }
     _fit();
+  }
+
+  /// Kaydırma çubuğu: o andaki konum haritada koyu noktayla gösterilir
+  void _anDegisti(DateTime an) {
+    setState(() => _an = an);
+    final c = _c;
+    if (c == null || !_hazir) return;
+    HaritaKatmani.imleciGoster(c, andakiNokta(_points, an)).catchError((Object e) => debugPrint('İmleç gösterilemedi: $e'));
+  }
+
+  void _duragaGit(Durak d) => _c?.animateCamera(CameraUpdate.newLatLngZoom(LatLng(d.lat, d.lng), 16));
+
+  Widget _zamanCizelgesi() {
+    final bas = _points.first.recordedAt!, son = _points.last.recordedAt!;
+    final toplam = son.difference(bas).inMinutes.toDouble();
+    final an = _an ?? son;
+    final nokta = andakiNokta(_points, an);
+    final durum = hareketAdi(nokta?.activity);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Text(
+            '${DateFormat.Hm('tr').format(an)}${durum == null ? '' : ' · $durum'}',
+            style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.deniz),
+          ),
+        ),
+        if (toplam > 0)
+          Slider(
+            value: an.difference(bas).inMinutes.clamp(0, toplam).toDouble(),
+            max: toplam,
+            label: DateFormat.Hm('tr').format(an),
+            onChanged: (v) => _anDegisti(bas.add(Duration(minutes: v.round()))),
+          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Wrap(spacing: 14, runSpacing: 4, children: [
+            for (final (tur, ad) in const [('arac', 'Araç'), ('yaya', 'Yürüyüş'), ('bisiklet', 'Bisiklet')])
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(width: 14, height: 4, decoration: BoxDecoration(color: HaritaKatmani.rotaRenkleri[tur], borderRadius: BorderRadius.circular(2))),
+                const SizedBox(width: 6),
+                Text(ad, style: const TextStyle(fontSize: 12.5, color: Renk.gri)),
+              ]),
+          ]),
+        ),
+      ]),
+    );
   }
 
   void _fit() {
@@ -230,6 +291,20 @@ class _MemberScreenState extends State<MemberScreen> {
                 padding: const EdgeInsets.all(16),
                 child: Text(_error ?? 'Bu gün için konum kaydı yok.', style: const TextStyle(color: Renk.gri)),
               ),
+            if (_points.length > 1 && app.feature('history_timeline')) _zamanCizelgesi(),
+            if (_duraklar.isNotEmpty) ...[
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Text('Duraklar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Renk.deniz)),
+              ),
+              for (final d in _duraklar)
+                ListTile(
+                  dense: true,
+                  leading: Icon(d.yerAdi != null ? Icons.place_rounded : Icons.pause_circle_outline_rounded, color: Renk.turkuaz),
+                  title: Text(durakEtiketi(d)),
+                  onTap: () => _duragaGit(d),
+                ),
+            ],
             if (_points.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),

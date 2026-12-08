@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'harita_stili.dart';
 import 'harita_turu.dart';
+import 'gecmis.dart';
 import 'harita_verisi.dart';
 import 'resim_kaydi.dart';
 
@@ -393,13 +394,29 @@ abstract final class HaritaKatmani {
     }
   }
 
-  /// Günlük rota: koyu çizgi, başlangıç turkuaz, bitiş simit sarısı nokta
+  /// Rota renkleri: araç deniz mavisi, yürüyüş turkuaz, bisiklet simit sarısı, diğer gri
+  static final rotaRenkleri = {'arac': Renk.deniz, 'yaya': Renk.turkuaz, 'bisiklet': Renk.simit, 'diger': Renk.gri};
+
+  /// Günlük rota: etkinliğe göre renkli çizgi, başlangıç turkuaz, bitiş simit sarısı nokta;
+  /// duraklar beyaz noktalar, kaydırma çubuğunun gösterdiği an koyu nokta.
   static Future<void> rotaEkle(MapLibreMapController c, List<HistoryPoint> noktalar) async {
-    await c.addGeoJsonSource('rota', rotaVerisi(noktalar));
+    await c.addGeoJsonSource('rota', rotaParcalari(noktalar));
     await c.addLineLayer(
       'rota',
       'rota-cizgi',
-      LineLayerProperties(lineColor: _hex(Renk.deniz), lineWidth: 4, lineCap: 'round', lineJoin: 'round'),
+      LineLayerProperties(
+        lineColor: [
+          'match',
+          ['get', 'tur'],
+          'arac', _hex(rotaRenkleri['arac']!),
+          'yaya', _hex(rotaRenkleri['yaya']!),
+          'bisiklet', _hex(rotaRenkleri['bisiklet']!),
+          _hex(rotaRenkleri['diger']!),
+        ],
+        lineWidth: 4,
+        lineCap: 'round',
+        lineJoin: 'round',
+      ),
       filter: const ['==', ['geometry-type'], 'LineString'],
       enableInteraction: false,
     );
@@ -419,7 +436,48 @@ abstract final class HaritaKatmani {
   }
 
   static Future<void> rotaGuncelle(MapLibreMapController c, List<HistoryPoint> noktalar) =>
-      c.setGeoJsonSource('rota', rotaVerisi(noktalar));
+      c.setGeoJsonSource('rota', rotaParcalari(noktalar));
+
+  static const _bos = {'type': 'FeatureCollection', 'features': <Map<String, dynamic>>[]};
+
+  static Map<String, dynamic> _noktalar(Iterable<(double, double)> konumlar) => {
+        'type': 'FeatureCollection',
+        'features': [
+          for (final (lat, lng) in konumlar)
+            {
+              'type': 'Feature',
+              'properties': const <String, dynamic>{},
+              'geometry': {
+                'type': 'Point',
+                'coordinates': [lng, lat],
+              },
+            },
+        ],
+      };
+
+  /// Duraklar ve kaydırma imleci katmanları (rotanın üstünde)
+  static Future<void> gecmisKatmanlariEkle(MapLibreMapController c) async {
+    await c.addGeoJsonSource('gecmis-durak', _bos);
+    await c.addCircleLayer(
+      'gecmis-durak',
+      'gecmis-durak',
+      CircleLayerProperties(circleRadius: 6, circleColor: '#ffffff', circleStrokeColor: _hex(Renk.deniz), circleStrokeWidth: 3, circlePitchAlignment: 'viewport'),
+      enableInteraction: false,
+    );
+    await c.addGeoJsonSource('gecmis-imlec', _bos);
+    await c.addCircleLayer(
+      'gecmis-imlec',
+      'gecmis-imlec',
+      CircleLayerProperties(circleRadius: 8, circleColor: _hex(Renk.deniz), circleStrokeColor: '#ffffff', circleStrokeWidth: 3, circlePitchAlignment: 'viewport'),
+      enableInteraction: false,
+    );
+  }
+
+  static Future<void> duraklariGoster(MapLibreMapController c, List<Durak> duraklar) =>
+      c.setGeoJsonSource('gecmis-durak', _noktalar(duraklar.map((d) => (d.lat, d.lng))));
+
+  static Future<void> imleciGoster(MapLibreMapController c, HistoryPoint? p) =>
+      c.setGeoJsonSource('gecmis-imlec', p == null ? _bos : _noktalar([(p.lat, p.lng)]));
 
   static String _hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 }

@@ -302,9 +302,10 @@ class HistoryPoint {
   final double? accuracy;
   final double? speed;
   final int? battery;
+  final Hareket? activity;
   final DateTime? recordedAt;
 
-  HistoryPoint({required this.lat, required this.lng, this.accuracy, this.speed, this.battery, this.recordedAt});
+  HistoryPoint({required this.lat, required this.lng, this.accuracy, this.speed, this.battery, this.activity, this.recordedAt});
 
   factory HistoryPoint.fromJson(Map<String, dynamic> j) => HistoryPoint(
         lat: _dbl(j['lat'])!,
@@ -312,6 +313,7 @@ class HistoryPoint {
         accuracy: _dbl(j['accuracy']),
         speed: _dbl(j['speed']),
         battery: j['battery'] as int?,
+        activity: Hareket.apiden(j['activity'] as String?),
         recordedAt: _date(j['recorded_at']),
       );
 }
