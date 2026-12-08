@@ -126,7 +126,7 @@ Nabız 10 dk olarak kalır. Durum değişince akış yeni ayarla yeniden kurulur
 
 ### 3. Harita
 
-- **Atıf:** sürekli yazı yerine sol altta küçük ⓘ düğmesi; dokununca `© OpenStreetMap katkıcıları · OpenMapTiles · OpenFreeMap` ve uyduda `Esri, Maxar, Earthstar Geographics` açılır, OpenStreetMap telif sayfasına bağlantı verir. (OSM atıf kuralları mobilde bu katlanır biçimi kabul ediyor.) `AppConfig.mapAttribution` buna göre değişir.
+- **Atıf:** sürekli yazı yerine sol altta küçük ⓘ düğmesi; dokununca `© OpenStreetMap katkıcıları · OpenMapTiles · OpenFreeMap` ve uyduda `Esri, Maxar, Earthstar Geographics` açılır, OpenStreetMap telif sayfasına bağlantı verir. OSM atıf kuralları katlanmayı ancak kullanıcı atfı bir kez gördükten sonra kabul ediyor: harita açılınca ⓘ yanında `© OpenStreetMap katkıcıları` 5 sn görünür, sonra katlanır. "OpenFreeMap" ya da "ücretsiz" yazısı hiç görünmez. `AppConfig.mapAttribution` buna göre değişir.
 - **Harita türü düğmesi:** Harita / Uydu / Hibrit. Uydu: Esri World Imagery raster katmanı (`ESRI_API_KEY` derleme ayarı, `--dart-define`; boşsa düğme gizlenir). Hibrit: uydunun üstüne mevcut stilin yol ve yazı katmanları. Seçim cihazda hatırlanır. Uyduda 3B binalar kapatılır.
 - **Doğruluk halkası:** doğruluğu 30 m'den kötü üyelerin çevresinde soluk, metre ölçekli halka (`cemberHalkasi` yeniden kullanılır).
 - **Kayan işaret:** yeni konum gelince işaret eski yerden yenisine ~1 sn içinde kayar (araya ara noktalar). 2 km'den büyük sıçramalarda kaydırma yapılmaz, doğrudan geçilir.

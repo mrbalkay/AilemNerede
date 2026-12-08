@@ -102,13 +102,70 @@ void main() {
     });
   });
 
+  group('kayıtlı türün denetimi', () {
+    setUp(() {
+      SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+      HaritaTuruSecimi.sifirla();
+      UyduDenetimi.sifirla();
+      HaritaTuruSecimi.anahtar = 'K';
+    });
+    tearDown(() {
+      HaritaTuruSecimi.sifirla();
+      UyduDenetimi.sifirla();
+    });
+
+    test('kayıtlı uydu, kareler alınamıyorsa haritaya döner', () async {
+      HaritaTuruSecimi.secili.value = HaritaTuru.uydu;
+      // Kota dolu ya da anahtar geçersiz: Esri 200 ve JSON döndürür
+      UyduDenetimi.istemci = () => MockClient((_) async => http.Response('{"error":{"code":498}}', 200, headers: {'content-type': 'application/json'}));
+      expect(await HaritaTuruSecimi.dogrula(), isTrue);
+      expect(HaritaTuruSecimi.secili.value, HaritaTuru.harita);
+    });
+
+    test('kayıtlı uydu kullanılabiliyorsa kalır', () async {
+      HaritaTuruSecimi.secili.value = HaritaTuru.hibrit;
+      UyduDenetimi.istemci = () => MockClient((_) async => http.Response('', 200, headers: {'content-type': 'image/jpeg'}));
+      expect(await HaritaTuruSecimi.dogrula(), isFalse);
+      expect(HaritaTuruSecimi.secili.value, HaritaTuru.hibrit);
+    });
+
+    test('kayıtlı uydu ya da hibrit düz (3B kapalı) açılır', () {
+      expect(ucbAcilir(HaritaTuru.harita), isTrue);
+      expect(ucbAcilir(HaritaTuru.uydu), isFalse);
+      expect(ucbAcilir(HaritaTuru.hibrit), isFalse);
+    });
+
+    test('normal haritada denetim yapılmaz', () async {
+      var n = 0;
+      UyduDenetimi.istemci = () => MockClient((_) async {
+        n++;
+        return http.Response('', 403);
+      });
+      expect(await HaritaTuruSecimi.dogrula(), isFalse);
+      expect(n, 0);
+    });
+  });
+
   group('atıf', () {
     Future<void> ac(WidgetTester t, HaritaTuru tur) async {
       await t.pumpWidget(MaterialApp(home: Scaffold(body: Align(alignment: Alignment.bottomLeft, child: HaritaAtfi(tur: tur)))));
     }
 
+    testWidgets('açılışta OSM atfı 5 sn görünür, sonra ⓘ içine katlanır', (t) async {
+      await ac(t, HaritaTuru.harita);
+      expect(find.text('© OpenStreetMap katkıcıları'), findsOneWidget);
+      expect(find.textContaining('OpenFreeMap'), findsNothing);
+      await t.pump(const Duration(seconds: 4));
+      expect(find.text('© OpenStreetMap katkıcıları'), findsOneWidget);
+      await t.pump(const Duration(seconds: 2));
+      await t.pumpAndSettle();
+      expect(find.text('© OpenStreetMap katkıcıları'), findsNothing);
+    });
+
     testWidgets('normal haritada yazı yok, ⓘ kaynakları gösterir', (t) async {
       await ac(t, HaritaTuru.harita);
+      await t.pump(const Duration(seconds: 6));
+      await t.pumpAndSettle();
       expect(find.textContaining('OpenFreeMap'), findsNothing);
       expect(find.text('Powered by Esri'), findsNothing);
       await t.tap(find.byTooltip('Harita kaynakları'));
@@ -120,6 +177,8 @@ void main() {
 
     testWidgets('uyduda Esri yazısı sürekli görünür, kaynaklarda Esri var', (t) async {
       await ac(t, HaritaTuru.uydu);
+      await t.pump(const Duration(seconds: 6));
+      await t.pumpAndSettle();
       expect(find.text('Powered by Esri'), findsOneWidget);
       await t.tap(find.byTooltip('Harita kaynakları'));
       await t.pumpAndSettle();

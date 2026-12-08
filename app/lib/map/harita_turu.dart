@@ -83,6 +83,9 @@ abstract final class UyduDenetimi {
   }
 }
 
+/// Uydu ve hibritte 3B binalar yok: ana harita bu türlerde düz (eğimsiz) açılır
+bool ucbAcilir(HaritaTuru tur) => tur == HaritaTuru.harita;
+
 /// Kullanıcının seçtiği tür; tüm haritalar bunu izler. Cihazda hatırlanır.
 abstract final class HaritaTuruSecimi {
   static const _kTur = 'an_harita_turu';
@@ -112,6 +115,16 @@ abstract final class HaritaTuruSecimi {
     } catch (_) {
       secili.value = HaritaTuru.harita;
     }
+  }
+
+  /// Kayıtlı uydu/hibrit türünün kareleri alınamıyorsa (kota doldu, anahtar geçersiz) normal
+  /// haritaya döner ve true döndürür; çağıran "kullanılamıyor" der. Tercih silinmez: sonraki
+  /// açılışta yeniden denetlenir.
+  static Future<bool> dogrula() async {
+    if (secili.value == HaritaTuru.harita) return false;
+    if (await UyduDenetimi.kullanilabilir(anahtar)) return false;
+    secili.value = HaritaTuru.harita;
+    return true;
   }
 
   /// Uydu kareleri alınamıyorsa seçmez ve false döner (çağıran "kullanılamıyor" der).

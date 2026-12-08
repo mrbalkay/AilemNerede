@@ -8,8 +8,9 @@ final t0 = DateTime(2026, 12, 8, 8, 0);
 DateTime dk(num d) => t0.add(Duration(seconds: (d * 60).round()));
 
 /// Kuzeye metre kadar kaydırılmış nokta (1° enlem ≈ 111 195 m)
-HistoryPoint n(num dakika, {double kuzeyM = 0, double doguM = 0, Hareket? etk, double? hiz}) => HistoryPoint(
+HistoryPoint n(num dakika, {double kuzeyM = 0, double doguM = 0, Hareket? etk, double? hiz, double? dogruluk}) => HistoryPoint(
       lat: 41 + kuzeyM / 111195,
+      accuracy: dogruluk,
       lng: 29 + doguM / 83900,
       recordedAt: dk(dakika),
       activity: etk,
@@ -48,6 +49,14 @@ void main() {
       expect(d, hasLength(1));
       expect(d.single.bas, dk(0));
       expect(d.single.son, dk(30));
+    });
+
+    test('isabetsiz tek nokta durağı bölmez', () {
+      // Evde 18:00-18:40, 18:20'deki baz istasyonu konumu 300 m sapmış
+      final d = duraklar([n(0), n(10), n(20, kuzeyM: 300, dogruluk: 400), n(30), n(40), n(41, kuzeyM: 3000)], const []);
+      expect(d, hasLength(1));
+      expect(d.single.bas, dk(0));
+      expect(d.single.son, dk(40));
     });
 
     test('hızla geçilen noktalar durak sayılmaz', () {

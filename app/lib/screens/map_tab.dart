@@ -32,7 +32,8 @@ class _MapTabState extends State<MapTab> {
   bool _hazir = false;
   bool _didFit = false;
   int? _fittedCircle;
-  bool _ucb = true;
+  // Uydu ve hibritte 3B binalar yok: kayıtlı tür uyduysa düz açılır
+  bool _ucb = ucbAcilir(HaritaTuruSecimi.secili.value);
   double _yon = 0;
 
   // Haritaya en son verilen veriler: değişmediyse yeniden gönderilmez
@@ -75,6 +76,7 @@ class _MapTabState extends State<MapTab> {
     setState(() => _hazir = true);
     final d = app.detail;
     if (d != null) _fitAll(d);
+    if (await HaritaTuruSecimi.dogrula() && mounted) showInfo(context, 'Uydu görüntüsü şu an kullanılamıyor');
   }
 
   /// Uygulama verisi yenilendikçe haritadaki işaretler güncellenir (istekler sırayla gider)
@@ -213,7 +215,7 @@ class _MapTabState extends State<MapTab> {
 
     return Stack(children: [
       TemelHarita(
-        baslangic: const CameraPosition(target: _turkiye, zoom: 5.5, tilt: _egim),
+        baslangic: CameraPosition(target: _turkiye, zoom: 5.5, tilt: _ucb ? _egim : 0),
         onMapCreated: _haritaHazir,
         onStyleLoaded: _stilHazir,
         onCameraIdle: _kameraDurdu,

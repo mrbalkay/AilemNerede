@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -166,12 +167,37 @@ class HaritaUstu extends StatelessWidget {
   Widget build(BuildContext context) => kIsWeb ? PointerInterceptor(child: child) : child;
 }
 
-/// Harita verisi atfı: küçük ⓘ düğmesi (OpenStreetMap mobil atıf kuralına uygun katlanır biçim).
-/// Uydu ve hibritte Esri koşulları gereği "Powered by Esri" sürekli görünür.
-class HaritaAtfi extends StatelessWidget {
+/// Harita verisi atfı: küçük ⓘ düğmesi. OpenStreetMap atıf kuralları gereği harita açılınca
+/// "© OpenStreetMap katkıcıları" 5 sn görünür, sonra ⓘ içine katlanır. Uydu ve hibritte Esri
+/// koşulları gereği "Powered by Esri" sürekli görünür.
+class HaritaAtfi extends StatefulWidget {
   const HaritaAtfi({super.key, required this.tur});
 
   final HaritaTuru tur;
+
+  @override
+  State<HaritaAtfi> createState() => _HaritaAtfiState();
+}
+
+class _HaritaAtfiState extends State<HaritaAtfi> {
+  var _acik = true;
+  Timer? _zaman;
+
+  HaritaTuru get tur => widget.tur;
+
+  @override
+  void initState() {
+    super.initState();
+    _zaman = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _acik = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _zaman?.cancel();
+    super.dispose();
+  }
 
   void _kaynaklar(BuildContext context) => showModalBottomSheet<void>(
         context: context,
@@ -212,6 +238,17 @@ class HaritaAtfi extends StatelessWidget {
                 child: const SizedBox(width: 28, height: 28, child: Icon(Icons.info_outline_rounded, size: 18, color: Renk.gri)),
               ),
             ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 250),
+            child: _acik
+                ? Container(
+                    margin: const EdgeInsets.only(left: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(4)),
+                    child: const Text('© OpenStreetMap katkıcıları', style: TextStyle(fontSize: 10.5, color: Renk.murekkep)),
+                  )
+                : const SizedBox.shrink(),
           ),
           if (tur != HaritaTuru.harita)
             Container(

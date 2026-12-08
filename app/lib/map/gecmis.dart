@@ -57,6 +57,8 @@ List<Durak> duraklar(List<HistoryPoint> noktalar, List<Place> yerler,
       bitir();
       continue;
     }
+    // İsabetsiz konum (ör. evde baz istasyonundan, yüzlerce metre sapmış) durağı bölmez, yok sayılır
+    if ((p.accuracy ?? 0) > yaricapM) continue;
     if (kume.isNotEmpty && mesafeM(LatLng(ortaLat, ortaLng), LatLng(p.lat, p.lng)) > yaricapM) bitir();
     kume.add(p);
     // Kümenin ortası (ortalama): saçılan noktalar ortaya göre ölçülür
