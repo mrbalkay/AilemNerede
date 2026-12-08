@@ -40,7 +40,7 @@ return [
 
     // Şifre sıfırlama e-postaları. host boşsa PHP mail() kullanılır.
     'mail' => [
-        'from' => 'noreply@balkay.net',
+        'from' => 'destek@ailemnerede.com.tr',
         'from_name' => 'Ailem Nerede?',
         'smtp_host' => '',
         'smtp_port' => 587,

@@ -31,7 +31,9 @@ final class Mailer
 
         $host = (string) Config::get('mail.smtp_host', '');
         if ($host === '') {
-            return mail($to, $encSubject, $body, implode("\r\n", $headers));
+            // Zarf göndereni (Return-Path) From ile aynı alan adında olsun: SPF ve DMARC hizalaması için.
+            $zarf = filter_var($from, FILTER_VALIDATE_EMAIL) ? '-f' . $from : '';
+            return mail($to, $encSubject, $body, implode("\r\n", $headers), $zarf);
         }
 
         try {

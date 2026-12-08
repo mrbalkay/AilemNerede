@@ -8,6 +8,9 @@ BACKGROUND LOCATION
 Location is used in the background only while location sharing is on, to keep the family members' map current. It is also used so that family members get "arrived at School" / "left Home" notifications for the places they define, also while the app is closed. To see it: Places tab > Add place > add a place around your current location, then leave or enter it with the app in the background; the other members of the circle are notified and the event appears in the Activity tab.
 The app always shows the sharing status: overall on the Me tab and for the selected circle at the top of the Map tab. Each member can turn sharing off per circle at any time (Me > Location sharing), and the circle is told when they do.
 
+NOTIFICATIONS
+Each notification type (arrival, departure, trip, alert, SOS) has its own sound; they can be previewed under Me > Notification sounds. Only SOS alerts, which a circle member sends when they need help, use the Time Sensitive interruption level so that they are seen while a Focus is on. Ordinary arrival, departure and trip notifications are not Time Sensitive.
+
 LANGUAGE
 The app follows the device language: Turkish on Turkish devices, English otherwise. It can be changed under Me > Language.
 
