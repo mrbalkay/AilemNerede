@@ -24,6 +24,7 @@ final class Config
         'AN_APP_STORE_URL' => 'mobile.app_store_url',
         'AN_INSURANCE_AGENCY_NAME' => 'insurance.agency_name',
         'AN_INSURANCE_AGENCY_EMAIL' => 'insurance.agency_email',
+        'AN_AFAD_URL' => 'disaster.afad_url',
     ];
 
     public static function load(string $dir): void

@@ -9,6 +9,8 @@ NELER YAPAR?
 • Akış: gün içinde kim nereye vardı, kim ayrıldı, kimin pili azaldı; hepsi sırayla.
 • Günlük geçmiş: bir üyenin o gün izlediği rota, 30 güne kadar.
 • SOS düğmesi: basılı tut, geri sayım bitince bütün çemberine konumunla birlikte acil uyarı gitsin.
+• Afet modu: AFAD büyük bir deprem yayımladığında, depremin yakınındaki aile üyelerine "İyi misin?" diye sorulur. Kim iyi, kim yardım istiyor, son konumlar ve aile buluşma noktası tek ekranda. İstediğin an kendin de başlatabilirsin. İnternet yoksa durumunu hazır bir SMS ile bildirebilirsin (SMS'i sen gönderirsin; şebeke gerekir).
+• Afet hazırlığı: aile buluşma noktası, afet çantası listesi ve son kullanma tarihi hatırlatıcısı, son depremler (Kaynak: AFAD).
 • Konumunu güncelle: bir üyeden güncel konumunu tek dokunuşla iste.
 • Düşük pil uyarısı: bir üyenin telefonu kapanmak üzereyken çember bilgilendirilir.
 
@@ -29,6 +31,6 @@ ARKA PLANDA KONUM
 
 Yer bildirimlerinin uygulama kapalıyken de çalışması için konum izninin "Her Zaman" olarak verilmesi gerekir. Arka planda sürekli GPS kullanımı pil ömrünü azaltabilir.
 
-SOS düğmesi acil durum hizmetlerinin yerini tutmaz. Hayati tehlikede önce 112'yi ara.
+SOS düğmesi ve afet modu acil durum hizmetlerinin yerini tutmaz. Hayati tehlikede önce 112'yi ara. Afet modu bir erken uyarı sistemi değildir; deprem bilgisi AFAD Deprem Dairesi Başkanlığı'nın yayımladığı veridir. Ailem Nerede? bir kamu kurumu uygulaması değildir.
 
 Uygulama Türkçe ve İngilizce kullanılabilir.

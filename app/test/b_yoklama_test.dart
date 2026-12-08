@@ -3,6 +3,7 @@
 // üst üste binmeyen turlar, bütün çemberlerin yoklanması.
 import 'dart:convert';
 
+import 'package:ailemnerede/services/notifications.dart';
 import 'package:ailemnerede/state/app_state.dart';
 import 'package:ailemnerede/state/session_store.dart';
 import 'package:flutter/services.dart';
@@ -33,6 +34,9 @@ class _Sunucu {
   List<int> cemberler = [1];
   bool paylasim = true;
 
+  /// GET /circles/{id}/disaster yanıtı (etkin kontrol; yoksa null)
+  final afet = <int, Map<String, dynamic>?>{};
+
   /// Bu yola 500 döner
   bool Function(String yol)? hata;
 
@@ -47,8 +51,9 @@ class _Sunucu {
     int cemberId,
     String tur, {
     Duration once = const Duration(minutes: 1),
-    int aktor = 2,
+    int? aktor = 2,
     int? yer,
+    int? ref,
     Map<String, dynamic>? veri,
   }) {
     final e = {
@@ -57,7 +62,7 @@ class _Sunucu {
       'type': tur,
       'actor_id': aktor,
       'place_id': yer,
-      'ref_id': null,
+      'ref_id': ref,
       'data': veri ?? {'name': 'Eş', 'place_name': 'Okul'},
       'title': tur == 'place_created' ? null : 'Başlık $_sonId',
       'body': 'Metin $_sonId',
@@ -77,6 +82,7 @@ class _Sunucu {
         Object govde = {};
         final olayMi = RegExp(r'^/circles/(\d+)/events').firstMatch(yol);
         final yerMi = RegExp(r'^/circles/(\d+)/places$').firstMatch(yol);
+        final afetMi = RegExp(r'^/circles/(\d+)/disaster$').firstMatch(yol);
         if (yol == '/me') {
           govde = {
             'user': {'id': 1, 'name': 'Ben', 'email': 'a@b.c'},
@@ -96,6 +102,8 @@ class _Sunucu {
               {'id': 2, 'name': 'Eş', 'location': {'lat': 41.0, 'lng': 29.0, 'recorded_at': DateTime.now().toUtc().toIso8601String()}},
             ],
           };
+        } else if (afetMi != null) {
+          govde = {'disaster': afet[int.parse(afetMi.group(1)!)]};
         } else if (yerMi != null) {
           govde = {'places': yerler[int.parse(yerMi.group(1)!)] ?? []};
         } else if (olayMi != null) {
@@ -127,6 +135,23 @@ Map<String, dynamic> _yer(int id, int cemberId, {bool varis = true, bool ayrilis
       'radius_m': 150,
       'notify_arrive': varis,
       'notify_leave': ayrilis,
+    };
+
+/// Deprem kaynaklı afet kontrolü: [ben] kendi satırım (1 numaralı kullanıcı)
+Map<String, dynamic> _afetKontrolu(int cemberId, int id, {bool sorulan = true, String durum = 'pending', int deprem = 3}) => {
+      'id': id,
+      'circle_id': cemberId,
+      'trigger': 'earthquake',
+      'is_test': false,
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'ended_at': null,
+      'started_by': null,
+      'earthquake': {'id': deprem, 'source': 'afad', 'magnitude': 5.2, 'location': 'Sındırgı (Balıkesir)', 'lat': 39.2, 'lng': 28.1, 'radius_km': 80},
+      'members': [
+        {'user_id': 1, 'asked': sorulan, 'status': durum, 'note': null, 'responded_at': null},
+        {'user_id': 2, 'asked': true, 'status': 'pending', 'note': null, 'responded_at': null},
+      ],
+      'counts': {'asked': sorulan ? 2 : 1, 'safe': 0, 'help': 0, 'pending': sorulan ? 2 : 1},
     };
 
 final _ios = TargetPlatformVariant.only(TargetPlatform.iOS);
@@ -359,4 +384,93 @@ void main() {
     expect(gosterilen(), [101]);
     app.dispose();
   }, variant: _ios);
+
+  group('afet modu (push yokken)', () {
+    Map<String, dynamic> argumanlar(int i) => (bildirimler[i].arguments as Map).cast<String, dynamic>();
+
+    testWidgets('afet_durum görülünce kontrol sorulur: kişi sorulmuşsa ve yanıt bekliyorsa yerel "İyi misin?" (acil)', (t) async {
+      final app = await ac(t);
+      sunucu.afet[1] = _afetKontrolu(1, 12);
+      sunucu.olay(1, 'afet_durum', aktor: null, ref: 12, veri: {'magnitude': 5.2, 'location': 'Sındırgı (Balıkesir)', 'n': 2}); // 101
+      await t.pump(AppState.onPlanAraligi);
+      await bosalt(t);
+
+      expect(sunucu.istekler, contains('/circles/1/disaster'));
+      expect(gosterilen(), [101]);
+      final a = argumanlar(0);
+      expect(a['title'], 'İyi misin?');
+      expect(a['body'], 'Yakınında 5,2 büyüklüğünde deprem oldu (AFAD). Ailene durumunu bildir.');
+      expect(a['payload'], 'afet:1');
+      expect(((a['platformSpecifics'] as Map)['sound']), LocalNotifications.iosSesi('acil'), reason: 'acil kanalı');
+
+      // Aynı kontrol için ikinci bildirim yok (yeni bir afet_durum olayı gelse de)
+      sunucu.olay(1, 'afet_durum', aktor: null, ref: 12, veri: {'magnitude': 5.2, 'n': 2}); // 102
+      await t.pump(AppState.onPlanAraligi);
+      await bosalt(t);
+      expect(gosterilen(), [101]);
+      app.dispose();
+    }, variant: _ios);
+
+    testWidgets('kişi sorulmamışsa afet_durum metni (uyarı kanalı); yanıtlamışsa hiç bildirim yok', (t) async {
+      sunucu.cemberler = [1, 2];
+      final app = await ac(t);
+      sunucu.afet[1] = _afetKontrolu(1, 12, sorulan: false);
+      sunucu.afet[2] = _afetKontrolu(2, 13, deprem: 4, durum: 'safe');
+      sunucu.olay(1, 'afet_durum', aktor: null, ref: 12, veri: {'magnitude': 5.2, 'n': 1}); // 101
+      sunucu.olay(2, 'afet_durum', aktor: null, ref: 13, veri: {'magnitude': 4.7, 'n': 2}); // 102
+      await t.pump(AppState.onPlanAraligi);
+      await bosalt(t);
+
+      expect(gosterilen(), [101]);
+      final a = argumanlar(0);
+      expect(a['title'], 'Başlık 101');
+      expect(a['body'], 'Metin 101');
+      expect(a['payload'], 'afet:1');
+      expect(((a['platformSpecifics'] as Map)['sound']), LocalNotifications.iosSesi('uyari'));
+      app.dispose();
+    }, variant: _ios);
+
+    testWidgets('aynı deprem birden çok çemberde: kişi birinde sorulmuşsa tek "İyi misin?", durum özeti gösterilmez', (t) async {
+      sunucu.cemberler = [1, 2];
+      final app = await ac(t);
+      sunucu.afet[1] = _afetKontrolu(1, 12, sorulan: false);
+      sunucu.afet[2] = _afetKontrolu(2, 13);
+      sunucu.olay(1, 'afet_durum', aktor: null, ref: 12, veri: {'magnitude': 5.2, 'n': 1}); // 101
+      sunucu.olay(2, 'afet_durum', aktor: null, ref: 13, veri: {'magnitude': 5.2, 'n': 2}); // 102
+      await t.pump(AppState.onPlanAraligi);
+      await bosalt(t);
+
+      expect(gosterilen(), [102]);
+      expect(argumanlar(0)['title'], 'İyi misin?');
+      expect(argumanlar(0)['payload'], 'afet:2');
+      app.dispose();
+    }, variant: _ios);
+
+    testWidgets('kontrol bitmişse ya da sorulamıyorsa: bitmişse bildirim yok, sunucuya ulaşılamazsa durum metni', (t) async {
+      sunucu.cemberler = [1, 2];
+      final app = await ac(t);
+      sunucu.afet[1] = null; // bitirildi
+      sunucu.hata = (yol) => yol == '/circles/2/disaster';
+      sunucu.olay(1, 'afet_durum', aktor: null, ref: 12, veri: {'magnitude': 5.2, 'n': 1}); // 101
+      sunucu.olay(2, 'afet_durum', aktor: null, ref: 13, veri: {'magnitude': 5.2, 'n': 1}); // 102
+      await t.pump(AppState.onPlanAraligi);
+      await bosalt(t);
+
+      expect(gosterilen(), [102]);
+      expect(argumanlar(0)['title'], 'Başlık 102');
+      expect(argumanlar(0)['payload'], 'afet:2');
+      app.dispose();
+    }, variant: _ios);
+
+    testWidgets('bayat afet_durum bildirilmez ve kontrol sorulmaz', (t) async {
+      final app = await ac(t);
+      sunucu.afet[1] = _afetKontrolu(1, 12);
+      sunucu.olay(1, 'afet_durum', aktor: null, ref: 12, once: const Duration(hours: 2));
+      await t.pump(AppState.onPlanAraligi);
+      await bosalt(t);
+      expect(gosterilen(), isEmpty);
+      expect(sunucu.istekler, isNot(contains('/circles/1/disaster')));
+      app.dispose();
+    }, variant: _ios);
+  });
 }

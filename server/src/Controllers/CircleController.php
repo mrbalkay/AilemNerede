@@ -276,6 +276,8 @@ final class CircleController
                 'plan' => Plans::out($cid),
             ],
             'members' => $members,
+            // Afet modu: etkin "İyi misin?" kontrolü (yoksa ya da afet_modu kapalıysa null)
+            'disaster' => \AilemNerede\Services\Afet::cemberinKontrolu($cid, $viewerId),
             'server_time' => gmdate('Y-m-d\TH:i:s\Z'),
         ];
     }

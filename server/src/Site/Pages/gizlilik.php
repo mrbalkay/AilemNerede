@@ -72,6 +72,18 @@ Layout::head('Gizlilik politikası', 'Ailem Nerede? hangi verileri neden toplad�
   <h2>SOS</h2>
   <p>SOS butonuna bastığınızda, paylaşımınız kapalı olsa bile o anki konumunuz tüm çemberlerinize acil bildirim olarak gönderilir. Bunu kendiniz başlattığınız için bu bir istisnadır.</p>
 
+  <h2>Afet modu</h2>
+  <p>Afet modu, deprem sonrasında ailenin birbirinin durumunu tek ekranda görmesi içindir. Bu bir erken uyarı sistemi değildir: yalnızca AFAD Deprem Dairesi Başkanlığı'nın yayımladığı, gerçekleşmiş depremlerin resmî verisine göre çalışır. Acil durumda 112'yi arayın.</p>
+  <ul>
+    <li>AFAD'ın yayımladığı bir depremden sonra son konumu depremin etki alanında olan üyelere "İyi misin?" sorusu gider. Bunun için yalnızca konumunu o çemberle paylaşan üyelerin son konumu kullanılır. Çemberden biri soruyu elle de başlatabilir; o zaman çemberdeki herkese sorulur.</li>
+    <li>Yanıt verirsen yanıtın ("İyiyim" ya da "Yardım lazım"), isteğe bağlı kısa notun ve yanıtı gönderirken telefonun konumu varsa o konum saklanır ve çemberine gösterilir. Konum paylaşımın kapalıysa yanıt anındaki konumun da gösterilmez. Bildirimlerde notun yer almaz; yalnızca adın ve durumun yazar.</li>
+    <li>"Yardım lazım" ve not sağlık bilgisi içerebilir. Bu yüzden afet modu kayıtları (çember akışındakiler dahil) ve yanıtlar 30 gün sonra kendiliğinden silinir.</li>
+    <li>Deprem bilgisi (büyüklük, yer, saat) AFAD'ın yayımladığı resmî veridir. Deprem verisini yalnızca sunucumuz AFAD'dan alır; AFAD'a senin hakkında bir bilgi gönderilmez.</li>
+    <li>Yanıtın sunucuya ulaşamazsa uygulama durumunu SMS ile bildirmen için hazır bir mesaj açar. SMS'i sen "Gönder"e basınca kendi telefonundan, kendi hattınla gönderirsin; SMS için şebeke gerekir ve ücretlendirilebilir. SMS gönderilecek kişiler yalnızca telefonunda saklanır, bize gönderilmez.</li>
+    <li>Afet çantası listesi ve son kullanma tarihleri yalnızca telefonunda saklanır.</li>
+    <li>Aile buluşma noktaları çemberinle paylaşılır. Yakındaki toplanma alanları belediyelerin resmî açık verisinden, kaynağı belirtilerek gösterilir.</li>
+  </ul>
+
   <h2>Çocuklar</h2>
   <p>Hesap açmak için en az 13 yaşında olmak gerekir. 13-17 yaş arasındaki kullanıcıların kaydı için veli veya vasi onayı gerekir. Hizmet 13 yaşından küçük çocuklara yönelik değildir ve onların kişisel verilerini bilerek toplamayız; 13 yaşından küçük biri adına hesap açıldığını öğrenirsek hesabı ve verilerini sileriz. Veliler bu konuda <a href="mailto:<?= Layout::legal('contact_email') ?>"><?= Layout::legal('contact_email') ?></a> adresine yazabilir.</p>
   <p>Çocuk da paylaşım yaptığını her zaman görür ve paylaşımı kapattığında ailesine bildirim gider. Uygulamayı çocuğun bilgisi dışında kullanmak bu politikaya ve kullanım koşullarına aykırıdır.</p>

@@ -811,6 +811,16 @@ $tests['ozellik_degistir'] = static function (): void {
     check('Kapatınca chat=false', ($r['flags']['chat'] ?? null) === false, $r);
     [$s] = panel_post('/yonetim/ozellikler', ['flag' => 'olmayan', 'enabled' => '1'], $jar);
     check('Bilinmeyen bayrak 400', $s === 400, $s);
+    // Afet modu ve toplanma alanları ücretli pakete bağlanamaz
+    $acik = db()->query("SELECT flag_key, enabled FROM feature_flags WHERE flag_key IN ('afet_modu', 'toplanma_alanlari')")->fetchAll(PDO::FETCH_KEY_PAIR);
+    foreach ($acik as $flag => $enabled) {
+        [$s] = panel_post('/yonetim/ozellikler', ['flag' => $flag, 'enabled' => (string) $enabled, 'premium_only' => '1'], $jar);
+        $pro = (int) db()->query("SELECT premium_only FROM feature_flags WHERE flag_key = " . db()->quote($flag))->fetchColumn();
+        check("$flag için \"yalnızca Pro\" kaydedilmez", $s === 302 && $pro === 0, [$s, $pro]);
+    }
+    [, $b] = http('GET', '/yonetim/ozellikler', null, [], $jar);
+    check('Afet bayraklarında "yalnızca Pro" kutusu yok', count($acik) === 2 && !str_contains($b, 'afet_modu yalnızca Pro') && !str_contains($b, 'toplanma_alanlari yalnızca Pro')
+        && str_contains($b, 'chat yalnızca Pro'), substr($b, 0, 200));
 };
 
 $tests['yonetici_ekle'] = static function (): void {

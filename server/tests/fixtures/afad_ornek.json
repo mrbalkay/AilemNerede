@@ -1,0 +1,6 @@
+[{"rms":"0.59","eventID":"736590","location":"Sındırgı (Balıkesir)","latitude":"39.2045","longitude":"28.1626","depth":"9.6","type":"ML","magnitude":"5.2","country":"Türkiye","province":"Balıkesir","district":"Sındırgı","neighborhood":"Kayacık","date":"2026-12-08T20:59:41","isEventUpdate":true,"lastUpdateDate":"2026-12-08T21:04:10"},
+{"rms":"0.4","eventID":"736585","location":"Ovacık (Tunceli)","latitude":"39.40817","longitude":"39.1035","depth":"7","type":"ML","magnitude":"3.1","country":"Türkiye","province":"Tunceli","district":"Ovacık","neighborhood":"Koyungölü","date":"2026-12-08T06:16:56","isEventUpdate":false,"lastUpdateDate":null},
+{"rms":"0.36","eventID":"736560","location":"Ege Denizi - [04.69 km] Dikili (İzmir)","latitude":38.934,"longitude":26.76533,"depth":"9.61","type":"Mw","magnitude":4.5,"country":"Türkiye","province":"İzmir","district":"Dikili","neighborhood":null,"date":"2026-12-08T01:54:13","isEventUpdate":false,"lastUpdateDate":null},
+{"rms":"0.3","eventID":"736501","location":"Eksik koordinat","latitude":"","longitude":"29.1","depth":"5","type":"ML","magnitude":"3.4","date":"2026-12-07T23:00:00"},
+{"rms":"0.3","eventID":"736502","location":"Bozuk tarih","latitude":"40.1","longitude":"29.1","depth":"5","type":"ML","magnitude":"3.4","date":"dün"},
+"geçersiz satır"]

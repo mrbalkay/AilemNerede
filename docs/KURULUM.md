@@ -111,8 +111,21 @@ KVKK gereği eski konum geçmişi (30 gün), akış kayıtları (90 gün) ve ziy
 |---|---|---|---|---|---|
 | 15 | 3 | * | * | * | `php /home/KULLANICI/web/ailemnerede.balkay.net/public_html/cron/temizlik.php` |
 | 7 | * | * | * | * | `php /home/KULLANICI/web/ailemnerede.balkay.net/public_html/cron/abonelik.php` (yalnızca Pro satışı açıksa; [TAM-PAKET.md](TAM-PAKET.md)) |
+| * | * | * | * | * | `php /home/KULLANICI/web/ailemnerede.balkay.net/public_html/cron/deprem.php` (afet modu: AFAD depremleri, her dakika) |
+| 40 | 4 | * | * | 1 | `php /home/KULLANICI/web/ailemnerede.balkay.net/public_html/cron/toplanma_aktar.php izmir` (toplanma alanları, haftalık) |
 
 Kurulum sihirbazının son ekranı ilk satırı sizin yollarınızla yazar. Süreler `config.php` içindeki `retention` bölümünden değiştirilebilir. Pro paketteki çemberlerin üyelerinin konum geçmişi ve yolculukları 90 gün tutulur.
+
+**Afet modu (`deprem.php`).** AFAD Deprem Dairesi Başkanlığı'nın deprem servisini dakikada 3 kez (20 saniye arayla) sorgular, depremleri kaydeder ve yönetim panelinde `afet_modu` bayrağı açıksa etki alanındaki ailelere "İyi misin?" sorar. Bayrak kapalıyken de depremler kaydedilir (son depremler listesi için), kontrol açılmaz. Önceki çalışma sürüyorsa yenisi atlanır; AFAD'a ulaşılamazsa sessizce sonraki tura bırakır ve PHP hata günlüğüne yazar. Çıktı yalnızca bir aileye soru gidince ya da kontrol kapanınca yazılır. AFAD adresi `config.php` > `disaster.afad_url`, etki alanı eşiği `disaster.min_magnitude` (varsayılan 4.5, yalnızca yükseltilebilir).
+
+- Kurmadan önce deneyin (hiçbir şey yazmaz, ne yapacağını basar): `php cron/deprem.php --deneme -v`
+- Kayıtlı tek olayı yeniden işlemek: `php cron/deprem.php --olay=<AFAD eventID>`
+- İlk çalıştırma son 7 günün depremlerini kaydeder; 30 dakikadan eski depremler için kimseye soru gitmez.
+- Her tur en az son 2,5 saatin depremlerini çeker: AFAD'ın geç yayımladığı depremler ve sonradan düzelttiği büyüklükler kaçmaz. Kaydedilip işlenemeyen deprem (ör. veritabanı hatası) sonraki turda yeniden işlenir.
+
+**Toplanma alanları (`toplanma_aktar.php`).** İzmir Büyükşehir Belediyesi açık verisini (CC BY 4.0) içe aktarır; ilk kez elle çalıştırın, sonra haftalık yeter. Uygulamada gösterim `toplanma_alanlari` bayrağıyla açılır (lisans ve hukuki kontrolden sonra). Kaynaklar: `php cron/toplanma_aktar.php --liste`; yeni kaynak `src/Services/ToplanmaAlanlari.php` > `KAYNAKLAR`'a eklenir.
+
+`deploy/otomatik-guncelle.sh` (bölüm 4.1) yalnızca paketi kurar ve migration'ları uygular; cron satırlarını eklemez. Yukarıdaki satırları Hestia > **Cron** bölümüne siz eklersiniz. `deprem.php` satırı eklenmezse afet modu elle başlatma dışında çalışmaz; son depremler listesi de boş kalır.
 
 ### 1.7 Dosya izinleri
 

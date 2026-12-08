@@ -14,6 +14,7 @@ import '../l10n/dil.dart';
 import '../services/guncelleme.dart';
 import '../services/location_service.dart';
 import '../services/notifications.dart';
+import '../services/bildirim_yonlendirme.dart';
 import '../services/push.dart';
 import '../widgets/common.dart';
 import '../screens/yolculuk_rizasi.dart';
@@ -29,6 +30,9 @@ typedef _Olay = ({FeedEvent olay, int? yerId, bool telafi});
 
 /// Bir çemberin yoklama sonucu: yeni olaylar ve (bütün sayfalar alındıysa) yoklamanın başladığı an
 typedef _CemberTuru = ({int cid, List<_Olay> olaylar, DateTime? yoklandi});
+
+/// Gösterilecek yerel bildirim
+typedef _YerelBildirim = ({int id, String title, String body, String channel, String? payload});
 
 /// Varsayılanı açık bayraklar: bayrak listesi yüklenemezse de açık sayılır
 const _varsayilanAcik = {'activity_status', 'satellite_map', 'history_timeline'};
@@ -439,6 +443,9 @@ class AppState extends ChangeNotifier {
       _sonOlay.clear();
       _sonYoklama.clear();
       unawaited(_prefs.remove(_kPaylasimSon));
+      // Çembere ait afet önbelleği (üyelerin durumları) çıkışta silinir; SMS kişileri ve afet çantası
+      // kişinin cihazına aittir, kalır
+      unawaited(afetOnbelleginiSil());
       user = null;
       circles = [];
       detail = null;
@@ -519,6 +526,8 @@ class AppState extends ChangeNotifier {
       final r = await api.get('/circles/$id');
       if (id == selectedCircleId) {
         detail = CircleDetail.fromJson(r);
+        // Afet ekranı önbellekten anında açılsın: son kontrol cihazda tutulur
+        if (afetModu && r.containsKey('disaster')) unawaited(_afetSakla(id, r['disaster']));
         notifyListeners();
       }
     } on ApiException catch (e) {
@@ -643,12 +652,18 @@ class AppState extends ChangeNotifier {
 
   /// Sunucunun push gönderdiği olay türleri (Events::text başlığı olanlar; place_created push'suz).
   /// Yerel bildirimler aynı kuralı izler.
+  /// Afet modunda "İyi misin?" (afet_soru) ve durum özeti (afet_durum) kişiye göre hedeflenir
+  /// (etki alanındakiler / diğerleri): akıştan herkese aynı yerel bildirim olarak gösterilmez;
+  /// push'suz cihazda afet_durum olayı görülünce kişinin durumuna göre biri gösterilir
+  /// ([_afetBildirimleri]).
   static const bildirimTurleri = {
     'arrive', 'leave', 'sos', 'sos_resolved', 'sos_cancelled', 'battery_low', 'member_joined',
     'member_left', 'sharing_paused', 'sharing_resumed', 'crash_detected', 'trip_completed',
+    'afet_basladi', 'afet_iyi', 'afet_yardim', 'afet_duzeltme',
   };
 
-  static const _sosTurleri = {'sos', 'sos_resolved', 'sos_cancelled', 'crash_detected'};
+  /// Özet bildirimine katlanmayan, her zaman ayrı gösterilen türler
+  static const _sosTurleri = {'sos', 'sos_resolved', 'sos_cancelled', 'crash_detected', 'afet_basladi', 'afet_yardim'};
   static const _yerTurleri = {'place_created', 'place_updated', 'place_deleted'};
 
   /// Kimliği henüz bilinmeyen çemberlerin başlangıç noktası. [kayitliIlk]: soğuk açılışta önceki
@@ -888,8 +903,15 @@ class AppState extends ChangeNotifier {
     final yerOnbellek = <int, List<Place>?>{};
     final gorulen = <String>{};
     final secilen = <FeedEvent>[];
+    final afetDurumlari = <FeedEvent>[];
     for (final o in yeni) {
       if (o.telafi ? telafiPushIle : push) continue;
+      if (o.olay.type == 'afet_durum') {
+        // Kişiye göre hedeflenir: ne gösterileceği çemberin kontrolüne bakılarak belirlenir
+        final t = o.olay.createdAt;
+        if (t == null || simdi.difference(t) <= bayatOlay) afetDurumlari.add(o.olay);
+        continue;
+      }
       if (!await _bildirilsinMi(o, simdi, yerOnbellek)) continue;
       final e = o.olay;
       // Aynı uyarı kişinin her çemberine ayrı yazılır (pil, yolculuk): bir kez gösterilir
@@ -899,10 +921,14 @@ class AppState extends ChangeNotifier {
     final sos = secilen.where((e) => _sosTurleri.contains(e.type));
     final diger = secilen.where((e) => !_sosTurleri.contains(e.type)).toList();
     final ayri = diger.length > enFazlaBildirim ? diger.sublist(diger.length - enFazlaBildirim) : diger;
-    final goster = [...sos, ...ayri]..sort((a, b) => a.id.compareTo(b.id));
+    final goster = <_YerelBildirim>[
+      for (final e in [...sos, ...ayri])
+        (id: e.id, title: e.title!, body: e.body, channel: LocalNotifications.kanal(e.type), payload: BildirimYonlendirme.yuk(e.type, e.circleId)),
+      ...await _afetBildirimleri(afetDurumlari),
+    ]..sort((a, b) => a.id.compareTo(b.id));
     try {
-      for (final e in goster) {
-        await LocalNotifications.show(id: e.id, title: e.title!, body: e.body, channel: LocalNotifications.kanal(e.type));
+      for (final b in goster) {
+        await LocalNotifications.show(id: b.id, title: b.title, body: b.body, channel: b.channel, payload: b.payload);
       }
       if (diger.length > enFazlaBildirim) {
         final n = secilen.length;
@@ -915,6 +941,93 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       debugPrint('Bildirim gösterilemedi: $e');
     }
+  }
+
+  /// Afet modunun kişiye hedeflenen bildirimleri push'suz cihazda. Sunucu "İyi misin?"i (afet_soru)
+  /// yalnızca push ile gönderir, akışa yazmaz; akışa çember başına afet_durum yazar (ref_id = kontrol).
+  /// afet_durum görülünce çemberin kontrolü sorulur:
+  /// - kişi bu depremde herhangi bir çemberinde sorulmuş ve yanıt bekliyorsa tek bir yerel
+  ///   "İyi misin?" (kanal acil),
+  /// - sorulmuşsa ama yanıtlamışsa hiçbir şey,
+  /// - hiçbir çemberinde sorulmamışsa olayın kendi metni (afet_durum, kanal uyarı),
+  /// - kontrol bitmiş ya da yerine yenisi açılmışsa hiçbir şey; kontrol sorulamazsa olayın metni.
+  /// Aynı kontrol için tek bildirim: gösterilen kontroller cihazda tutulur.
+  Future<List<_YerelBildirim>> _afetBildirimleri(List<FeedEvent> olaylar) async {
+    final benId = user?.id;
+    if (olaylar.isEmpty || benId == null) return const [];
+    final bildirilen = await _afetBildirilenler();
+    final adaylar = <(FeedEvent, AfetKontrol?, bool)>[];
+    for (final e in olaylar) {
+      final kid = e.refId;
+      if (kid == null || !bildirilen.add(kid)) continue;
+      try {
+        final ham = _afetNesnesi(await api.get('/circles/${e.circleId}/disaster'));
+        await _afetSakla(e.circleId, ham);
+        _afetiUygula(e.circleId, ham);
+        final k = AfetKontrol.jsondan(ham);
+        // Bitmiş ya da daha büyük bir depremle yenisi açılmış (onun da afet_durum olayı vardır)
+        if (k == null || k.id != kid) continue;
+        adaylar.add((e, k, true));
+      } catch (err) {
+        debugPrint('Afet kontrolü alınamadı (${e.circleId}): $err');
+        adaylar.add((e, null, false));
+      }
+    }
+    await _afetBildirilenleriYaz(bildirilen);
+
+    String depremAnahtari(AfetKontrol k) => k.earthquake != null ? 'd${k.earthquake!.id}' : 'k${k.id}';
+    // Kişinin sorulduğu depremler (sunucu da soru giden kişiye ayrıca durum özeti göndermez)
+    final sorulanDepremler = {
+      for (final (_, k, _) in adaylar)
+        if (k != null && (k.uye(benId)?.asked ?? false)) depremAnahtari(k),
+    };
+    final sorulanGosterildi = <String>{};
+    final out = <_YerelBildirim>[];
+    for (final (e, k, alindi) in adaylar) {
+      if (alindi && k != null) {
+        final anahtar = depremAnahtari(k);
+        final ben = k.uye(benId);
+        if (ben != null && ben.asked) {
+          if (ben.bekliyor && sorulanGosterildi.add(anahtar)) {
+            final m = k.earthquake?.buyuklukMetni;
+            out.add((
+              id: e.id,
+              title: '${k.isTest ? tx('Deneme: ', 'Test: ') : ''}${tx('İyi misin?', 'Are you OK?')}',
+              body: m == null
+                  ? tx('Ailene durumunu bildir.', 'Let your family know how you are.')
+                  : tx('Yakınında $m büyüklüğünde deprem oldu (AFAD). Ailene durumunu bildir.',
+                      'A magnitude $m earthquake occurred near you (AFAD). Let your family know how you are.'),
+              channel: LocalNotifications.kanal('afet_soru'),
+              payload: BildirimYonlendirme.yuk('afet_soru', e.circleId),
+            ));
+          }
+          continue;
+        }
+        if (sorulanDepremler.contains(anahtar)) continue;
+      }
+      if (e.title == null) continue;
+      out.add((
+        id: e.id,
+        title: e.title!,
+        body: e.body,
+        channel: LocalNotifications.kanal(e.type),
+        payload: BildirimYonlendirme.yuk(e.type, e.circleId),
+      ));
+    }
+    return out;
+  }
+
+  /// Bildirimi gösterilmiş kontrollerin en çok bu kadarı tutulur
+  static const _afetBildirilenSiniri = 50;
+
+  Future<Set<int>> _afetBildirilenler() async {
+    final ham = await _jsonOku(_kAfetBildirilen);
+    return ham is List ? ham.whereType<int>().toSet() : <int>{};
+  }
+
+  Future<void> _afetBildirilenleriYaz(Set<int> kimlikler) async {
+    final liste = kimlikler.toList()..sort();
+    await _jsonYaz(_kAfetBildirilen, liste.length > _afetBildirilenSiniri ? liste.sublist(liste.length - _afetBildirilenSiniri) : liste);
   }
 
   Future<bool> _bildirilsinMi(_Olay o, DateTime simdi, Map<int, List<Place>?> yerOnbellek) async {
@@ -950,6 +1063,196 @@ class AppState extends ChangeNotifier {
 
   /// Akış ekranı yeni olay geldiğinde yenilensin diye
   int feedVersion = 0;
+
+  // ---------------- Afet modu ----------------
+
+  /// Afet modu bayrağı: varsayılan kapalı (1.3.0 yayımlanınca yönetim panelinden açılır)
+  bool get afetModu => feature('afet_modu');
+
+  /// Seçili çemberin etkin afet kontrolü; bayrak kapalıysa null
+  AfetKontrol? get afet => afetModu ? detail?.disaster : null;
+
+  /// Önbellek anahtarları (SharedPreferences; sunucunun JSON'u olduğu gibi saklanır)
+  /// Çember başına: '$_kAfet<çember>' (afet çantası 'an_afet_cantasi' de bu önekle başlar: önek
+  /// tek başına süzgeç olarak kullanılmaz, bkz. [afetOnbellekAnahtari])
+  static const _kAfet = 'an_afet_';
+  static const _kBulusma = 'an_bulusma_';
+  static const _kToplanma = 'an_toplanma';
+  static const _kDepremler = 'an_depremler';
+
+  /// Push'suz cihazda yerel bildirimi gösterilmiş afet kontrolleri (aynı kontrol için tek bildirim)
+  static const _kAfetBildirilen = 'an_afet_bildirilen';
+  static final _cemberAnahtari = RegExp('^(?:$_kAfet|$_kBulusma)\\d+\$');
+
+  /// Çıkışta silinen, hesaba/çembere bağlı afet önbelleği anahtarı mı. Afet çantası ve SMS kişileri
+  /// kişinin cihazına aittir, silinmez.
+  @visibleForTesting
+  static bool afetOnbellekAnahtari(String k) => _cemberAnahtari.hasMatch(k) || k == _kToplanma || k == _kAfetBildirilen;
+
+  /// Son yazılan kontrol (aynısı her yoklamada yeniden yazılmasın)
+  final Map<int, String> _afetSon = {};
+
+  Future<Object?> _jsonOku(String anahtar) async {
+    try {
+      final ham = await _prefs.getString(anahtar);
+      return ham == null ? null : jsonDecode(ham);
+    } catch (e) {
+      debugPrint('Önbellek okunamadı ($anahtar): $e');
+      return null;
+    }
+  }
+
+  Future<void> _jsonYaz(String anahtar, Object? deger) async {
+    try {
+      await _prefs.setString(anahtar, jsonEncode(deger));
+    } catch (e) {
+      debugPrint('Önbelleğe yazılamadı ($anahtar): $e');
+    }
+  }
+
+  Future<void> _afetSakla(int cid, Object? ham) async {
+    final metin = jsonEncode(ham);
+    if (_afetSon[cid] == metin) return;
+    _afetSon[cid] = metin;
+    await _jsonYaz('$_kAfet$cid', ham);
+  }
+
+  /// Çıkışta (ve hesap silinince) çembere ait afet önbelleği silinir; afet çantası ve SMS kişileri kalır
+  @visibleForTesting
+  Future<void> afetOnbelleginiSil() async {
+    _afetSon.clear();
+    try {
+      final anahtarlar = await _prefs.getKeys();
+      for (final k in anahtarlar) {
+        if (afetOnbellekAnahtari(k)) await _prefs.remove(k);
+      }
+    } catch (e) {
+      debugPrint('Afet önbelleği silinemedi: $e');
+    }
+  }
+
+  /// Sunucu kontrolü ya {"disaster": {...}|null} sarmalında ya da doğrudan nesne olarak döndürebilir
+  static Object? _afetNesnesi(Map<String, dynamic> r) => r.containsKey('disaster') ? r['disaster'] : (r['id'] != null ? r : null);
+
+  void _afetiUygula(int cid, Object? ham) {
+    if (cid == selectedCircleId && detail?.id == cid) {
+      detail = detail!.afetle(AfetKontrol.jsondan(ham));
+      notifyListeners();
+    }
+  }
+
+  /// Çemberin cihazda saklanan son afet kontrolü (afet ekranı ağ beklemeden açılır)
+  Future<AfetKontrol?> afetOnbellekten(int cid) async => AfetKontrol.jsondan(await _jsonOku('$_kAfet$cid'));
+
+  /// GET /circles/{id}/disaster: etkin kontrol yoksa null
+  Future<AfetKontrol?> afetYenile(int cid) async {
+    final ham = _afetNesnesi(await api.get('/circles/$cid/disaster'));
+    await _afetSakla(cid, ham);
+    _afetiUygula(cid, ham);
+    return AfetKontrol.jsondan(ham);
+  }
+
+  /// Elle başlatma ("İyi misin?" çemberdeki herkese). [deneme]: bildirimler "Deneme: " önekiyle gider.
+  /// Çemberde etkin kontrol varsa sunucu onu döndürür.
+  Future<AfetKontrol?> afetBaslat(int cid, {bool deneme = false}) async {
+    final r = await api.post('/circles/$cid/disaster', {if (deneme) 'test': true});
+    final ham = _afetNesnesi(r);
+    if (ham == null) return afetYenile(cid);
+    await _afetSakla(cid, ham);
+    _afetiUygula(cid, ham);
+    return AfetKontrol.jsondan(ham);
+  }
+
+  /// "İyiyim" (safe) ya da "Yardım lazım" (help); not en çok 140 karakter. Konum verilirse yalnızca
+  /// yanıta yazılır. Ağ hatası ApiException.isNetwork ile döner (SMS yedeği gösterilir).
+  Future<AfetKontrol?> afetYanitla(int cid, int kontrolId, {required bool iyi, String? not, double? lat, double? lng, double? dogruluk}) async {
+    final n = not?.trim();
+    final r = await api.post('/disaster/$kontrolId/respond', {
+      'status': iyi ? 'safe' : 'help',
+      if (n != null && n.isNotEmpty) 'note': n.length > 140 ? n.substring(0, 140) : n,
+      if (lat != null && lng != null) 'lat': lat,
+      if (lat != null && lng != null) 'lng': lng,
+      if (lat != null && lng != null && dogruluk != null) 'accuracy': dogruluk,
+    });
+    final ham = _afetNesnesi(r);
+    if (ham is Map<String, dynamic> && ham['members'] is List) {
+      await _afetSakla(cid, ham);
+      _afetiUygula(cid, ham);
+      return AfetKontrol.jsondan(ham);
+    }
+    try {
+      return await afetYenile(cid);
+    } catch (_) {
+      // Yanıt gitti; ekran sonraki yenilemede güncellenir
+      return null;
+    }
+  }
+
+  /// Afet modunu bitirir (herhangi bir üye)
+  Future<void> afetBitir(int cid, int kontrolId) async {
+    await api.post('/disaster/$kontrolId/end');
+    await _afetSakla(cid, null);
+    _afetiUygula(cid, null);
+  }
+
+  /// Buluşma noktaları: önce cihazdaki son liste
+  Future<List<BulusmaNoktasi>> bulusmaOnbellekten(int cid) async => _noktalar(await _jsonOku('$_kBulusma$cid'));
+
+  static List<BulusmaNoktasi> _noktalar(Object? ham) =>
+      ham is List ? ham.whereType<Map<String, dynamic>>().map(BulusmaNoktasi.fromJson).toList() : const [];
+
+  Future<List<BulusmaNoktasi>> bulusmaNoktalari(int cid) async {
+    final r = await api.get('/circles/$cid/meeting-points');
+    final ham = r['meeting_points'] ?? r['points'] ?? const [];
+    await _jsonYaz('$_kBulusma$cid', ham);
+    return _noktalar(ham);
+  }
+
+  Future<List<BulusmaNoktasi>> bulusmaEkle(int cid, {required String ad, required double lat, required double lng, String? not}) async {
+    await api.post('/circles/$cid/meeting-points', _bulusmaGovdesi(ad, lat, lng, not));
+    return bulusmaNoktalari(cid);
+  }
+
+  Future<List<BulusmaNoktasi>> bulusmaGuncelle(int cid, int id, {required String ad, required double lat, required double lng, String? not}) async {
+    await api.patch('/meeting-points/$id', _bulusmaGovdesi(ad, lat, lng, not));
+    return bulusmaNoktalari(cid);
+  }
+
+  Future<List<BulusmaNoktasi>> bulusmaSil(int cid, int id) async {
+    await api.delete('/meeting-points/$id');
+    return bulusmaNoktalari(cid);
+  }
+
+  static Map<String, dynamic> _bulusmaGovdesi(String ad, double lat, double lng, String? not) => {
+        'name': ad.trim(),
+        'lat': lat,
+        'lng': lng,
+        'note': (not?.trim().isEmpty ?? true) ? null : not!.trim(),
+      };
+
+  /// En yakın toplanma alanları (10 km içinde); bölgede kayıt yoksa coverage false
+  Future<ToplanmaSonucu> toplanmaAlanlari(double lat, double lng, {int limit = 3}) async {
+    final r = await api.get('/assembly-areas?lat=${lat.toStringAsFixed(5)}&lng=${lng.toStringAsFixed(5)}&limit=$limit');
+    await _jsonYaz(_kToplanma, r);
+    return ToplanmaSonucu.fromJson(r);
+  }
+
+  Future<ToplanmaSonucu?> toplanmaOnbellekten() async {
+    final ham = await _jsonOku(_kToplanma);
+    return ham is Map<String, dynamic> ? ToplanmaSonucu.fromJson(ham) : null;
+  }
+
+  /// Son depremler (AFAD, son 7 gün, M≥3)
+  Future<SonDepremler> sonDepremler() async {
+    final r = await api.get('/earthquakes?min=3&limit=50');
+    await _jsonYaz(_kDepremler, r);
+    return SonDepremler.fromJson(r);
+  }
+
+  Future<SonDepremler?> depremlerOnbellekten() async {
+    final ham = await _jsonOku(_kDepremler);
+    return ham is Map<String, dynamic> ? SonDepremler.fromJson(ham) : null;
+  }
 
   void _set(AppStatus s) {
     status = s;

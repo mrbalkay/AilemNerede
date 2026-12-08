@@ -9,7 +9,10 @@ Location is used in the background only while location sharing is on, to keep th
 The app always shows the sharing status: overall on the Me tab and for the selected circle at the top of the Map tab. Each member can turn sharing off per circle at any time (Me > Location sharing), and the circle is told when they do.
 
 NOTIFICATIONS
-Each notification type (arrival, departure, trip, alert, SOS) has its own sound; they can be previewed under Me > Notification sounds. Only SOS alerts, which a circle member sends when they need help, use the Time Sensitive interruption level so that they are seen while a Focus is on. Ordinary arrival, departure and trip notifications are not Time Sensitive.
+Each notification type has its own sound (preview: Me > Notification sounds). Only urgent alerts (SOS, "Are you OK?", "needs help") use the Time Sensitive level; arrival, departure and trip notifications do not.
+
+EMERGENCY MODE
+When AFAD (Türkiye's disaster agency) publishes an earthquake of magnitude 4.5+, circle members whose last shared location is in the affected radius are asked "Are you OK?" ("I'm OK" / "I need help"); the circle sees the answers on one screen. Not an early warning system; only AFAD's published data is shown, with attribution. To try it: Me > Emergency preparedness > "Ask your family 'Are you OK?' now" > "Send as a test". The offline SMS backup only opens the system composer with prefilled text; the app does not request the SMS permission.
 
 LANGUAGE
 The app follows the device language: Turkish on Turkish devices, English otherwise. It can be changed under Me > Language.

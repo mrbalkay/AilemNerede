@@ -5,8 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../l10n/dil.dart';
+import 'bildirim_yonlendirme.dart';
 import 'yasam_dongusu.dart';
 
 /// Uygulama içi (yerel) bildirimler. Push gelmediğinde veya uygulama açıkken kullanılır.
@@ -98,6 +100,9 @@ class LocalNotifications {
     'leave' => 'ayrilis',
     'trip_completed' => 'surus',
     'sos' || 'crash_detected' => 'acil',
+    // Afet modu: soru, elle başlatma ve yardım isteği acil; diğerleri çember bildirimi
+    'afet_soru' || 'afet_basladi' || 'afet_yardim' => 'acil',
+    'afet_durum' || 'afet_iyi' || 'afet_duzeltme' => 'uyari',
     _ => 'uyari',
   };
 
@@ -123,9 +128,18 @@ class LocalNotifications {
           requestSoundPermission: false,
         ),
       ),
+      // Afet bildirimine dokununca ilgili çemberin afet ekranı açılır
+      onDidReceiveNotificationResponse: (r) => BildirimYonlendirme.yukDokunuldu(r.payload),
     );
     await _kanallariKur();
     _ready = true;
+    // Uygulama bir yerel bildirime dokunularak açıldıysa
+    try {
+      final acilis = await _plugin.getNotificationAppLaunchDetails();
+      if (acilis?.didNotificationLaunchApp ?? false) BildirimYonlendirme.yukDokunuldu(acilis!.notificationResponse?.payload);
+    } catch (e) {
+      debugPrint('Bildirimle açılış okunamadı: $e');
+    }
     // Dil uygulamadan ya da telefondan değişince kanal adları yeniden başlatmadan güncellensin
     Dil.degisim.addListener(_dilDegisti);
   }
@@ -285,35 +299,64 @@ class LocalNotifications {
     }
   }
 
-  /// [channel]: varis, ayrilis, surus, uyari, acil ya da chat (bkz. [kanal], [gecerliKanal])
-  static Future<void> show({required int id, required String title, required String body, String channel = 'uyari'}) async {
+  /// [channel]: varis, ayrilis, surus, uyari, acil ya da chat (bkz. [kanal], [gecerliKanal]).
+  /// [payload]: dokununca açılacak ekran (bkz. [BildirimYonlendirme.yuk]).
+  static Future<void> show({required int id, required String title, required String body, String channel = 'uyari', String? payload}) async {
     if (kIsWeb) return;
     await init();
-    final ad = gecerliKanal(channel);
-    final ch = _kanallar.firstWhere((c) => c.id == ad);
-    final acilMi = ad == 'acil';
     await _plugin.show(
       id: id & 0x7fffffff,
       title: title,
       body: body,
-      notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(
-          ch.id,
-          ch.name,
-          channelDescription: ch.description,
-          importance: ch.importance,
-          priority: acilMi ? Priority.max : Priority.high,
-          category: acilMi ? AndroidNotificationCategory.alarm : null,
-          sound: ch.sound,
-          audioAttributesUsage: ch.audioAttributesUsage,
-          color: const Color(0xFF17A398),
-        ),
-        iOS: DarwinNotificationDetails(
-          sound: iosSesi(ad),
-          interruptionLevel: acilMi ? InterruptionLevel.timeSensitive : InterruptionLevel.active,
-        ),
+      payload: payload,
+      notificationDetails: _ayrintilar(channel),
+    );
+  }
+
+  /// Kanalın Android ve iOS bildirim ayrıntıları
+  static NotificationDetails _ayrintilar(String channel) {
+    final ad = gecerliKanal(channel);
+    final ch = _kanallar.firstWhere((c) => c.id == ad);
+    final acilMi = ad == 'acil';
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        ch.id,
+        ch.name,
+        channelDescription: ch.description,
+        importance: ch.importance,
+        priority: acilMi ? Priority.max : Priority.high,
+        category: acilMi ? AndroidNotificationCategory.alarm : null,
+        sound: ch.sound,
+        audioAttributesUsage: ch.audioAttributesUsage,
+        color: const Color(0xFF17A398),
+      ),
+      iOS: DarwinNotificationDetails(
+        sound: iosSesi(ad),
+        interruptionLevel: acilMi ? InterruptionLevel.timeSensitive : InterruptionLevel.active,
       ),
     );
+  }
+
+  /// İleri tarihli yerel bildirim (afet çantası son kullanma hatırlatması). Zaman geçmişse kurulmaz.
+  /// Kesin saat izni istenmez: Android birkaç dakika kaydırabilir.
+  static Future<void> zamanla({required int id, required DateTime zaman, required String title, required String body, String channel = 'uyari'}) async {
+    if (kIsWeb || !zaman.isAfter(DateTime.now())) return;
+    await init();
+    await _plugin.zonedSchedule(
+      id: id & 0x7fffffff,
+      scheduledDate: tz.TZDateTime.from(zaman.toUtc(), tz.UTC),
+      notificationDetails: _ayrintilar(channel),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      title: title,
+      body: body,
+    );
+  }
+
+  /// Zamanlanmış ya da ekrandaki bildirimi kaldırır
+  static Future<void> iptal(int id) async {
+    if (kIsWeb) return;
+    await init();
+    await _plugin.cancel(id: id & 0x7fffffff);
   }
 }
 

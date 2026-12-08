@@ -12,8 +12,10 @@ import '../map/harita_verisi.dart';
 import '../services/location_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
+import '../widgets/afet.dart';
 import '../widgets/common.dart';
 import '../widgets/sos.dart';
+import 'afet_ekrani.dart';
 import 'circle_screen.dart';
 import 'member_screen.dart';
 import 'onboarding_screens.dart';
@@ -261,6 +263,7 @@ class _MapTabState extends State<MapTab> {
 
     final sosMembers = d?.members.where((m) => m.sosId != null && !m.isMe).toList() ?? [];
     final mySos = d?.me?.sosId;
+    final afet = app.afet;
 
     return Stack(children: [
       TemelHarita(
@@ -290,6 +293,14 @@ class _MapTabState extends State<MapTab> {
               if (mySos != null) ...[
                 const SizedBox(height: 8),
                 MySosBanner(sosId: mySos),
+              ],
+              // Afet modu: SOS bandının altında
+              if (afet != null && d != null) ...[
+                const SizedBox(height: 8),
+                AfetBandi(
+                  kontrol: afet,
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AfetEkrani(circleId: d.id))),
+                ),
               ],
             ]),
           ),

@@ -93,6 +93,16 @@ return [
         'agency_phone' => '',
     ],
 
+    // Afet modu ("İyi misin?"). Deprem verisi yalnızca AFAD'dan, yalnızca sunucu sorgular (cron/deprem.php).
+    // Bayraklar (afet_modu, toplanma_alanlari) yönetim panelinden açılır.
+    'disaster' => [
+        // Bu büyüklüğün altındaki depremler yalnızca listelenir (4.5'in altına inmez, yalnızca yükseltilebilir)
+        'min_magnitude' => 4.5,
+        // AFAD deprem servisi (eski deprem.afad.gov.tr/apiv2/... adresi 302 ile buraya gider)
+        'afad_url' => 'https://servisnet.afad.gov.tr/apigateway/deprem/apiv2/event/filter',
+        'afad_timeout' => 10, // sn
+    ],
+
     // Mobil uygulama bağlantıları (davet sayfası ve app links)
     'mobile' => [
         'android_package' => 'net.balkay.ailemnerede',

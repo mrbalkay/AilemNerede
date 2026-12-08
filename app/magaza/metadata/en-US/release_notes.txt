@@ -1,5 +1,8 @@
 What's new:
 
+• Emergency mode: When AFAD publishes a major earthquake, family members near it are asked "Are you OK?". Answers, last locations and the meeting point on one screen. You can also start it under Me > Emergency preparedness, and send a test first.
+• Offline backup: If your answer can't be sent, a ready-made SMS with your location opens for the people you chose.
+• Emergency preparedness: Family meeting point, emergency kit with expiry reminders, recent earthquakes (Source: AFAD).
 • Distinct notification sounds: Arrivals, departures, trips, alerts and SOS each have their own melody, so you know which one it is without looking at your phone.
 • Preview the sounds: Listen to each one under Me > Notification sounds.
 • Time Sensitive SOS alerts: They show up even when a Focus or Sleep mode is on.

@@ -21,6 +21,8 @@ Future<void> main() async {
   await initializeDateFormatting('en');
   await LocalNotifications.init();
   await PushService.initFirebase();
+  // Afet bildirimine dokununca ilgili çemberin afet ekranı açılır
+  await PushService.dokunmalariDinle();
   await HaritaTuruSecimi.yukle();
 
   final state = AppState()..yasamDongusunuIzle();

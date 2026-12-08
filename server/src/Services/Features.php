@@ -10,6 +10,12 @@ use AilemNerede\Core\HttpException;
 /** Tam paket özelliklerinin açık/kapalı durumu ve premium kontrolü. */
 final class Features
 {
+    /**
+     * Ücretli pakete bağlanamayan bayraklar: afet modu ve toplanma alanları herkese ücretsizdir. Veritabanında
+     * premium_only işaretli olsa da yok sayılır (yönetim paneli de işaretlemeye izin vermez).
+     */
+    public const HEP_UCRETSIZ = ['afet_modu', 'toplanma_alanlari'];
+
     /** @var array<string,array{enabled:bool,premium_only:bool}>|null */
     private static ?array $cache = null;
 
@@ -19,9 +25,10 @@ final class Features
         if (self::$cache === null) {
             self::$cache = [];
             foreach (Db::all('SELECT flag_key, enabled, premium_only FROM feature_flags') as $r) {
-                self::$cache[(string) $r['flag_key']] = [
+                $k = (string) $r['flag_key'];
+                self::$cache[$k] = [
                     'enabled' => (bool) $r['enabled'],
-                    'premium_only' => (bool) $r['premium_only'],
+                    'premium_only' => (bool) $r['premium_only'] && !in_array($k, self::HEP_UCRETSIZ, true),
                 ];
             }
         }

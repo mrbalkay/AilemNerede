@@ -34,7 +34,7 @@ final class AuthController
      * Rıza kayıtlarının sürümünden ayrıdır: CONSENT_VERSION yükselirse eski uygulamaların
      * yolculuk rızası yeni sürüm sayılırdı (bkz. tripVersion).
      */
-    public const TEXT_VERSION = '2026-12-v5';
+    public const TEXT_VERSION = '2026-12-v6';
 
     /**
      * Yolculuk rızasının kaydedilecek sürümü: yalnızca istemci güncel metni gösterdiğini
@@ -433,6 +433,12 @@ final class AuthController
             ),
             'events' => Db::all('SELECT circle_id, type, data, created_at FROM events WHERE actor_id = ? ORDER BY id', [$uid]),
             'sos_alerts' => Db::all('SELECT lat, lng, message, status, created_at, resolved_at FROM sos_alerts WHERE user_id = ?', [$uid]),
+            // Afet modu yanıtları (30 gün saklanır)
+            'disaster_responses' => Db::all(
+                'SELECT c.circle_id, c.`trigger`, c.is_test, c.created_at AS check_created_at, r.asked, r.status, r.note, r.lat, r.lng, r.accuracy, r.responded_at
+                   FROM disaster_responses r JOIN disaster_checks c ON c.id = r.check_id WHERE r.user_id = ? ORDER BY c.id',
+                [$uid]
+            ),
             'trips' => Db::all(
                 'SELECT started_at, ended_at, start_lat, start_lng, end_lat, end_lng, distance_m, max_speed_kmh, avg_speed_kmh FROM trips WHERE user_id = ? ORDER BY started_at',
                 [$uid]

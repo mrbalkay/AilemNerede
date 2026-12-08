@@ -1,5 +1,8 @@
 Bu sürümde:
 
+• Afet modu: AFAD büyük bir deprem yayımladığında depremin yakınındaki aile üyelerine "İyi misin?" diye sorulur. Yanıtlar, son konumlar ve buluşma noktası tek ekranda. Ben > Afet hazırlığı'ndan kendin de başlatabilir, önce deneme olarak gönderebilirsin.
+• İnternetsiz yedek: Yanıtın gönderilemezse seçtiğin kişilere konumunla hazır bir SMS açılır.
+• Afet hazırlığı: Aile buluşma noktası, afet çantası ve son kullanma tarihi hatırlatıcısı, son depremler (Kaynak: AFAD).
 • Özgün bildirim sesleri: Varış, ayrılış, yolculuk, uyarı ve SOS bildirimlerinin her biri kendine özgü bir melodiyle gelir; hangisi olduğunu telefona bakmadan anlarsın.
 • Sesleri dinle: Ben > Bildirim sesleri ekranından her sesi önceden dinleyebilirsin.
 • SOS uyarıları zaman duyarlı: Odak ya da Uyku modu açıkken de görünür.

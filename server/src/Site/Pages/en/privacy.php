@@ -74,6 +74,18 @@ Layout::head('Privacy policy', 'What data Ailem Nerede? collects, why, and how i
   <h2>SOS</h2>
   <p>When you press the SOS button, your location at that moment is sent to all your circles as an emergency alert, even if your sharing is turned off. This is an exception because you start it yourself.</p>
 
+  <h2>Disaster mode</h2>
+  <p>Disaster mode lets a family see how everyone is doing on one screen after an earthquake. It is not an early warning system: it works only from the official data on earthquakes that have already happened, as published by AFAD (Türkiye's Disaster and Emergency Management Authority, Earthquake Department). In an emergency, call 112.</p>
+  <ul>
+    <li>After an earthquake published by AFAD, members whose last location is within the affected area are asked "Are you OK?". Only the last location of members who share their location with that circle is used for this. Someone in the circle can also start the question manually; then everyone in the circle is asked.</li>
+    <li>If you reply, your reply ("I'm OK" or "I need help"), your optional short note and, if your phone has one when you send the reply, your location at that moment are stored and shown to your circle. If your location sharing is off, your location at the time of the reply is not shown either. Your note is never included in notifications; they only show your name and status.</li>
+    <li>"I need help" and the note may contain health information. That is why disaster mode records (including those in the circle activity feed) and replies are deleted automatically after 30 days.</li>
+    <li>Earthquake information (magnitude, place, time) is official data published by AFAD. Only our server fetches earthquake data from AFAD; nothing about you is sent to AFAD.</li>
+    <li>If your reply cannot reach the server, the app opens a ready-made message so you can send your status by SMS. You send it yourself, from your own phone and line, by tapping "Send"; SMS needs a mobile network and may be charged. The people you choose for SMS are stored only on your phone and are not sent to us.</li>
+    <li>Your emergency kit list and expiry dates are stored only on your phone.</li>
+    <li>Family meeting points are shared with your circle. Nearby assembly areas are shown from municipalities' official open data, with the source named.</li>
+  </ul>
+
   <h2>Children</h2>
   <p>You must be at least 13 years old to create an account. Registration of users aged 13 to 17 requires the approval of a parent or guardian. The service is not directed at children under 13 and we do not knowingly collect their personal data; if we learn that an account was created for a child under 13, we delete the account and its data. Parents can contact us at <a href="mailto:<?= Layout::legal('contact_email') ?>"><?= Layout::legal('contact_email') ?></a>.</p>
   <p>The child also always sees that they are sharing, and when the child turns sharing off the family is notified. Using the app without the child's knowledge is contrary to this policy and to the terms of use.</p>

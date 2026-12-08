@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use AilemNerede\Controllers\AfetController as D;
 use AilemNerede\Controllers\AppController;
 use AilemNerede\Controllers\AuthController as A;
 use AilemNerede\Controllers\CircleController as C;
@@ -75,6 +76,18 @@ return static function (Router $r): void {
     $r->add('GET', '/sos/active', [S::class, 'active']);
     $r->add('POST', '/sos/{sid}/resolve', [S::class, 'resolve']);
     $r->add('GET', '/circles/{id}/events', [S::class, 'events']);
+
+    // Afet modu ve hazırlık (afet_modu ve toplanma_alanlari bayraklarıyla açılır; herkese ücretsiz)
+    $r->add('GET', '/circles/{id}/disaster', [D::class, 'show']);
+    $r->add('POST', '/circles/{id}/disaster', [D::class, 'start']);
+    $r->add('POST', '/disaster/{did}/respond', [D::class, 'respond']);
+    $r->add('POST', '/disaster/{did}/end', [D::class, 'end']);
+    $r->add('GET', '/circles/{id}/meeting-points', [D::class, 'meetingPoints']);
+    $r->add('POST', '/circles/{id}/meeting-points', [D::class, 'createMeetingPoint']);
+    $r->add('PATCH', '/meeting-points/{mid}', [D::class, 'updateMeetingPoint']);
+    $r->add('DELETE', '/meeting-points/{mid}', [D::class, 'deleteMeetingPoint']);
+    $r->add('GET', '/assembly-areas', [D::class, 'assemblyAreas']);
+    $r->add('GET', '/earthquakes', [D::class, 'earthquakes']);
 
     // Tam paket (özellik bayraklarıyla korunur)
     $r->add('GET', '/features', [X::class, 'features']);
