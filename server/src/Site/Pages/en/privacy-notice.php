@@ -8,9 +8,13 @@ defined('AN_SAYFA') || exit;
 
 use AilemNerede\Controllers\AuthController;
 use AilemNerede\Core\Config;
+use AilemNerede\Services\Plans;
+use AilemNerede\Services\Sigorta;
 use AilemNerede\Site\Layout;
 
 $days = (int) Config::get('retention.history_days', 30);
+$proDays = max(Plans::PRO_HISTORY_DAYS, $days);
+$acente = Sigorta::agencyName();
 $eventDays = (int) Config::get('retention.events_days', 90);
 // Harita sağlayıcısı: kvkk.php ile aynı kural. Ayar dosyasındaki değer olduğu gibi yazılır;
 // yalnızca bilinen varsayılanların İngilizce karşılığı vardır.
@@ -43,6 +47,8 @@ Layout::head('Privacy notice (KVKK)', 'Ailem Nerede? privacy notice under the Tu
     <tr><td>Image</td><td>Your profile photo, if you choose to add one (resized on the server; the location and device information inside it is removed)</td></tr>
     <tr><td>Device</td><td>Battery level and charging status, device platform and model, app version, app installation ID, notification token</td></tr>
     <tr><td>Safety</td><td>SOS alerts and the optional SOS message</td></tr>
+    <tr><td>Subscription</td><td>If you buy Pro: the store (App Store / Google Play), product, subscription status, expiry date, auto-renewal status and the store's transaction number. Your payment and card details stay with the store and are not passed to us</td></tr>
+    <tr><td>Insurance quote request</td><td>If you request a quote: your phone number, the insurance type you choose, your note and the record of your explicit consent to passing these to the agency; if you tapped "Notify me when Gold launches", that request. Your answers to the insurance suggestion questions stay on your phone and are not processed</td></tr>
     <tr><td>Usage statistics</td><td>The days on which you use the app (does not include location); when you visit the website: an irreversible visit hash computed with a key that changes daily, without the IP address being stored, the page opened, device type, browser and operating system name</td></tr>
     <tr><td>Transaction security</td><td>A one-way hash of your password (the password itself is not stored), session records, IP address, consent records, one-way hashes of password reset and email change codes</td></tr>
   </table>
@@ -53,6 +59,9 @@ Layout::head('Privacy notice (KVKK)', 'Ailem Nerede? privacy notice under the Tu
     <li><strong>Sharing your location only with the members of the family circles you choose yourself, and creating place notifications and the daily history:</strong> your explicit consent (KVKK Art. 5/1). You can turn sharing off in the app at any time.</li>
     <li><strong>Showing your motion status (driving, walking, etc.) to your circle together with your location:</strong> the explicit consent you give for location sharing (KVKK Art. 5/1). You can turn off the phone's motion detection in the app; to hide your status completely you turn location sharing off.</li>
     <li><strong>Showing your live speed and heading while you are in a vehicle, and notifying your circle of the summary of your trips (distance, duration, top speed):</strong> your separate, optional explicit consent given for this purpose (KVKK Art. 5/1). If you do not give consent, your speed, heading and trip summaries are not shared and your trip summaries are not stored; your "Driving" status is still visible. You can withdraw your consent at any time under Me &gt; Account settings in the app, in which case your stored trip summaries are deleted.</li>
+    <li><strong>Verifying your Pro subscription with the store and providing Pro features (<?= $proDays ?> days of history, driving report) to your circle:</strong> the establishment and performance of a contract (KVKK Art. 5/2-c).</li>
+    <li><strong>Passing your insurance quote request to <?= $acente !== '' ? Layout::e($acente) : 'the licensed insurance agency we work with' ?>:</strong> the separate explicit consent you give with the request (KVKK Art. 5/1). Sending a request is optional; without consent no request is sent.</li>
+    <li><strong>Letting you know when Gold launches:</strong> the explicit consent you give with this request (KVKK Art. 5/1); you can undo it at any time.</li>
     <li><strong>Showing your profile photo to the people in your circle:</strong> the explicit consent you give by adding the photo yourself (KVKK Art. 5/1). You can remove the photo at any time.</li>
     <li><strong>Delivering the SOS alert to your circle:</strong> your explicit consent and, where necessary, protection of life in cases of actual impossibility (KVKK Art. 5/2-b).</li>
     <li><strong>Ensuring the security of the service and preventing misuse:</strong> legitimate interest (KVKK Art. 5/2-f).</li>
@@ -63,7 +72,9 @@ Layout::head('Privacy notice (KVKK)', 'Ailem Nerede? privacy notice under the Tu
   <h2>4. With whom the data is shared</h2>
   <ul>
     <li><strong>Circle members:</strong> Your location, motion status, battery status, the place you are at, your daily history and, if you have given consent, your live speed, heading and the summary of your completed trips (distance, duration, top speed) are shared only with the members of the circles of which you are a member and in which you keep sharing turned on. Members of the same circle see your profile photo and name even while your location sharing is off.</li>
-    <li><strong>Our team:</strong> Your location and location history are only for you and the people in your circles. Our admin panel has no location view; our team does not look at your location, does not process your location data, does not sell it and does not use it for advertising. Your location history is deleted automatically after <?= $days ?> days. In the admin panel only account information (name, e-mail, registration date), consent records, device information and circle memberships can be viewed; this access is logged.</li>
+    <li><strong>Our team:</strong> Your location and location history are only for you and the people in your circles. Our admin panel has no location view; our team does not look at your location, does not process your location data, does not sell it and does not use it for advertising. Your location history is deleted automatically after <?= $days ?> days (<?= $proDays ?> days with Pro). In the admin panel only account information (name, e-mail, registration date), consent records, device information and circle memberships can be viewed; this access is logged.</li>
+    <li><strong>App stores (transfer abroad):</strong> If you buy Pro, the store's transaction number is checked with the servers of Apple Inc. (USA) or Google LLC (USA) to verify that your subscription is valid. Payment is taken by these companies under their own terms. This transfer is necessary for performing the subscription contract you enter into and is occasional (KVKK Art. 9/6).</li>
+    <li><strong>Insurance agency:</strong> If you request a quote, your name, email address, phone number, chosen insurance type and note are passed with your explicit consent to <?= $acente !== '' ? Layout::e($acente) : 'the licensed insurance agency we work with' ?>. The agency processes them as a separate data controller under its own privacy notice to prepare a quote. Your location, location history, motion status and trips are not passed to the agency or to insurance companies.</li>
     <li><strong>Hosting:</strong> All data is stored on our own server in Türkiye.</li>
     <li><strong>Notification service (transfer abroad):</strong> In order to send notifications to your phone, the notification title and text (e.g. "📍 School, Can arrived.") and your device's notification token are transmitted via Google LLC's Firebase Cloud Messaging service (USA) and, on iPhones, via the Apple Push Notification service. This transfer is based solely on the explicit consent you give separately (KVKK Art. 9). If you do not give consent, you see notifications only while the app is open; you can withdraw your consent in the settings at any time.</li>
     <li><strong>Map images:</strong> Map data, fonts and icons are loaded from the servers of <?= Layout::e($mapProvider) ?>. In the web version, the map library is additionally downloaded from unpkg.com. If you choose the satellite or hybrid view, satellite images are loaded from the servers of Esri Inc. (USA). In the process, your IP address and the map area displayed on the screen are transmitted to these providers; your account, your location records and your location history are not. Your location is never sent to any external service to look up addresses.</li>
@@ -75,7 +86,10 @@ Layout::head('Privacy notice (KVKK)', 'Ailem Nerede? privacy notice under the Tu
 
   <h2>6. Retention periods</h2>
   <ul>
-    <li>Location history, motion status and trip summaries: <?= $days ?> days</li>
+    <li>Location history, motion status and trip summaries: <?= $days ?> days; <?= $proDays ?> days if you are a member of a circle with Pro</li>
+    <li>Subscription records: until you delete your account</li>
+    <li>Insurance quote requests: 2 years (details passed to the agency are subject to the agency's retention period)</li>
+    <li>"Notify me when Gold launches" request: until you undo it or delete your account</li>
     <li>Profile photo: until you remove it or delete your account</li>
     <li>Password reset and email change codes: 1 day after they expire</li>
     <li>Circle activity feed (arrival/departure and trip summary notifications, SOS records): <?= $eventDays ?> days</li>

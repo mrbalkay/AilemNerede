@@ -12,6 +12,7 @@ import 'circle_screen.dart';
 import 'hesap_ekrani.dart';
 import 'map_tab.dart';
 import 'onboarding_screens.dart';
+import 'paketler/paketler_ekrani.dart';
 import 'premium/premium_screens.dart';
 
 class MeTab extends StatefulWidget {
@@ -126,32 +127,25 @@ class _MeTabState extends State<MeTab> {
           title: Text(tx('Çember kur veya koda katıl', 'Create a circle or join with a code')),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CircleSetupScreen(standalone: true))),
         ),
-        if (app.feature('driving') || app.feature('chat') || app.feature('crash_detection') || app.feature('premium')) ...[
+        if (app.paketlerGorunur) ...[
+          _Section(tx('Paketler', 'Plans')),
+          ListTile(
+            leading: const Icon(Icons.workspace_premium_rounded, color: Renk.simit),
+            title: Text(app.plan.pro ? tx('Pro etkin', 'Pro is active') : tx('Pro ve Gold', 'Pro and Gold')),
+            subtitle: Text(app.plan.pro
+                ? tx('90 gün geçmiş, 100 yer, sürüş raporu', '90 days of history, 100 places, driving report')
+                : tx('Daha uzun geçmiş, sürüş raporu, sigorta önerileri', 'Longer history, driving report, insurance suggestions')),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PaketlerEkrani())),
+          ),
+        ],
+        if (app.feature('chat')) ...[
           _Section(tx('Ek özellikler', 'More features')),
-          if (app.feature('chat'))
-            ListTile(
-              leading: const Icon(Icons.chat_bubble_outline_rounded),
-              title: Text(tx('Çember sohbeti', 'Circle chat')),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChatScreen())),
-            ),
-          if (app.feature('driving'))
-            ListTile(
-              leading: const Icon(Icons.directions_car_rounded),
-              title: Text(tx('Sürüş raporları', 'Driving reports')),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DrivingScreen())),
-            ),
-          if (app.feature('crash_detection'))
-            ListTile(
-              leading: const Icon(Icons.car_crash_rounded),
-              title: Text(tx('Kaza algılama', 'Crash detection')),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CrashDetectionScreen())),
-            ),
-          if (app.feature('premium'))
-            ListTile(
-              leading: const Icon(Icons.workspace_premium_rounded, color: Renk.simit),
-              title: Text(app.premium ? tx('Premium üyeliğin aktif', 'Your Premium membership is active') : 'Premium'),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PremiumScreen())),
-            ),
+          ListTile(
+            leading: const Icon(Icons.chat_bubble_outline_rounded),
+            title: Text(tx('Çember sohbeti', 'Circle chat')),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChatScreen())),
+          ),
         ],
         _Section(tx('Uygulama', 'App')),
         ListTile(

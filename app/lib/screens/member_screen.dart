@@ -14,6 +14,8 @@ import '../services/yasam_dongusu.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'paketler/paketler_ekrani.dart';
+import 'paketler/surus_raporu_ekrani.dart';
 
 /// Üye ayrıntısı ve günlük konum geçmişi
 class MemberScreen extends StatefulWidget {
@@ -306,6 +308,17 @@ class _MemberScreenState extends State<MemberScreen> {
                   style: const TextStyle(fontSize: 16)),
             )
           else ...[
+            if (app.feature('driving') && (app.plan.drivingReport || app.feature('premium')))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.directions_car_rounded),
+                  label: Text(app.plan.drivingReport ? tx('Sürüş raporu', 'Driving report') : tx('Sürüş raporu · Pro', 'Driving report · Pro')),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => app.plan.drivingReport ? SurusRaporuEkrani(circleId: widget.circleId, uye: m) : const PaketlerEkrani(),
+                  )),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
               child: Text(tx('Günlük geçmiş', 'Daily history'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.deniz)),
@@ -335,7 +348,8 @@ class _MemberScreenState extends State<MemberScreen> {
                       final picked = await showDatePicker(
                         context: context,
                         initialDate: _day,
-                        firstDate: DateTime.now().subtract(const Duration(days: 30)),
+                        // Pakete göre: ücretsiz 30, Pro 90 gün
+                        firstDate: DateTime.now().subtract(Duration(days: app.plan.historyDays)),
                         lastDate: DateTime.now(),
                       );
                       if (picked != null) {

@@ -7,9 +7,13 @@ defined('AN_SAYFA') || exit;
 
 use AilemNerede\Controllers\AuthController;
 use AilemNerede\Core\Config;
+use AilemNerede\Services\Plans;
+use AilemNerede\Services\Sigorta;
 use AilemNerede\Site\Layout;
 
 $days = (int) Config::get('retention.history_days', 30);
+$proDays = max(Plans::PRO_HISTORY_DAYS, $days);
+$acente = Sigorta::agencyName();
 Layout::head('Privacy policy', 'What data Ailem Nerede? collects, why, and how it is protected.');
 ?>
 <article class="kap belge">
@@ -24,10 +28,10 @@ Layout::head('Privacy policy', 'What data Ailem Nerede? collects, why, and how i
     <li>Your location is seen only by the members of the circles you have joined.</li>
     <li>While you are sharing your location you can always see that you are, and you can stop with a single tap.</li>
     <li>The app cannot be used to secretly track someone else's phone. Each member installs the app themselves and chooses to join themselves.</li>
-    <li>Your data is kept on our server in Türkiye. Location history is deleted automatically after <?= $days ?> days.</li>
+    <li>Your data is kept on our server in Türkiye. Location history is deleted automatically after <?= $days ?> days (<?= $proDays ?> days in circles with Pro).</li>
     <li>We do not show ads. Under no circumstances do we sell or rent your location data or any of your other data, or give it to anyone for advertising or marketing.</li>
   </ul>
-  <p class="konum-sozu">Your location and location history are only for you and the people in your circles. Our admin panel has no location view; our team does not look at your location, does not process your location data, does not sell it and does not use it for advertising. Your location history is deleted automatically after <?= $days ?> days.</p>
+  <p class="konum-sozu">Your location and location history are only for you and the people in your circles. Our admin panel has no location view; our team does not look at your location, does not process your location data, does not sell it, does not use it for advertising and does not give it to insurers or insurance agencies. Your location history is deleted automatically after <?= $days ?> days (<?= $proDays ?> days with Pro).</p>
 
   <h2>Background location</h2>
   <p>So that the "Arrived at school" and "Left home" notifications and the live map can work, the app collects your location and sends it to your circle even when it is closed or not in use. While it does so:</p>
@@ -48,6 +52,18 @@ Layout::head('Privacy policy', 'What data Ailem Nerede? collects, why, and how i
 
   <h2>Speed and trip summaries</h2>
   <p>If you additionally allow it, your live speed and heading while you are in a vehicle, and your trip summary when you arrive (distance, duration, top speed), are shown to your circle. If you don't allow it, these are not shared and your trip summaries are not stored; your "Driving" status is still visible. You can withdraw this permission at any time under Me &gt; Account settings; your stored summaries are then deleted.</p>
+
+  <h2>Pro subscription</h2>
+  <p>You buy Pro through the App Store or Google Play. Your payment and card details stay with the store; we cannot see them. We ask the store whether your subscription is valid and keep only the store, the product, the subscription status, the expiry date and the store's transaction number. One subscription covers the whole circle: the people in your circle see that the circle has Pro, not your payment details. In a Pro circle, members' location history and trip summaries are kept for <?= $proDays ?> days. The driving report only shows trips of members who allow trip summary sharing.</p>
+
+  <h2>Gold preview: insurance</h2>
+  <p>Gold is not on sale yet; some of its features can be tried for free as a preview.</p>
+  <ul>
+    <li><strong>Insurance suggestions:</strong> the five questions and your answers stay on your phone only; they are not sent to us or to an agency.</li>
+    <li><strong>Quote request:</strong> if you request a quote, your name, email address, the phone number you enter, the insurance type you choose and your note are emailed to <?= $acente !== '' ? Layout::e($acente) : 'the licensed insurance agency we work with' ?> with the explicit consent you give for this. We keep your request for 2 years; for the details the agency holds, contact the agency.</li>
+    <li>Your location, location history, motion status and trips are not sent to the agency or to any insurance company. Sharing driving information with an insurer would only ever be possible in the future if you give separate, explicit permission.</li>
+    <li>If you tap "Notify me when Gold launches", we only keep the fact that you asked; you can undo it at any time.</li>
+  </ul>
 
   <h2>Profile photo</h2>
   <p>Adding a profile photo is optional. The photo is resized and re-saved on our server; in the process the location and device information inside the photo (EXIF) is removed. Only people in the same circle as you can see your photo; it has no public address. You can remove the photo at any time; if you delete your account, the photo is deleted too.</p>

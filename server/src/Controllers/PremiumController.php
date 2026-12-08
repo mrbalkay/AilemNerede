@@ -233,7 +233,8 @@ final class PremiumController
 
     /**
      * Mağaza satın alımını doğrular ve çembere bağlar. Pro, mağaza doğrulamadan açılmaz.
-     * Apple: transaction_id; Google: purchase_token.
+     * Apple: transaction_id; Google: purchase_token. move=false: uygulamanın kendiliğinden ilettiği
+     * yenileme; abonelik bağlı olduğu çemberde kalır.
      */
     public static function verifySubscription(Request $req): Response
     {
@@ -249,12 +250,12 @@ final class PremiumController
             : (string) V::str($b, 'purchase_token', 10, 4096);
 
         $v = Magaza::verify($platform, $ref);
-        $id = Abonelik::save($v, $platform, $uid, $cid);
+        $id = Abonelik::save($v, $platform, $uid, $cid, V::bool($b, 'move', true));
         Plans::reset();
         $row = (array) Db::one('SELECT * FROM subscriptions WHERE id = ?', [$id]);
         return new Response([
             'subscription' => Abonelik::out($row),
-            'plan' => Plans::out($cid),
+            'plan' => Plans::out((int) $row['circle_id']),
         ]);
     }
 

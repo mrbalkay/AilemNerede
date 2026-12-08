@@ -9,6 +9,7 @@ import '../api/api.dart';
 import '../api/models.dart';
 import '../config.dart';
 import '../services/foto_onbellegi.dart';
+import '../services/magaza.dart';
 import '../l10n/dil.dart';
 import '../services/guncelleme.dart';
 import '../services/location_service.dart';
@@ -44,7 +45,9 @@ class AppState extends ChangeNotifier {
   /// [arkaPlan]: iOS'un konum olayıyla arka planda başlattığı başsız motorda (arkaPlanMain) çalışır.
   /// Ekran yoktur: hiçbir izin sorulmaz, ön plan yoklaması yapılmaz, güncelleme denetlenmez;
   /// yalnızca konum paylaşımı ve (push yoksa) seyrek olay yoklaması sürer.
-  AppState({this.arkaPlan = false}) : _foreground = !arkaPlan {
+  AppState({this.arkaPlan = false, Api? istemci})
+      : api = istemci ?? Api(),
+        _foreground = !arkaPlan {
     FotoOnbellegi.bagla(api.bytes);
     api.onUnauthorized = (e) {
       signOutMessage = e.isSuspended ? e.message : null;
@@ -56,7 +59,7 @@ class AppState extends ChangeNotifier {
 
   final bool arkaPlan;
 
-  final Api api = Api();
+  final Api api;
   final _prefs = SharedPreferencesAsync();
 
   AppStatus status = AppStatus.loading;
@@ -67,6 +70,11 @@ class AppState extends ChangeNotifier {
   List<Place> places = [];
   Map<String, bool> features = {};
   bool premium = false;
+
+  /// Mağazadaki abonelik ürünleri (fiyatlar mağazadan okunur)
+  List<String> magazaUrunleri = const [];
+  bool goldIlgi = false;
+  SigortaAyari sigorta = const SigortaAyari();
   bool pushAbroadConsent = false;
 
   /// Yolculuk özeti rızası; null: hiç sorulmamış (eski hesap), ana ekranda bir kez sorulur.
@@ -345,6 +353,8 @@ class AppState extends ChangeNotifier {
       debugPrint('İlk yükleme eksik kaldı: $e');
     }
     _startPolling();
+    // Yarım kalan satın alım ya da yenileme varsa mağaza şimdi iletir; sunucuya doğrulatılır
+    if (!arkaPlan && feature('premium')) satinAlma.baslat();
     try {
       await syncTracking();
     } catch (e) {
@@ -357,9 +367,42 @@ class AppState extends ChangeNotifier {
       final r = await api.get('/features');
       features = (r['flags'] as Map<String, dynamic>).map((k, v) => MapEntry(k, v == true));
       premium = (r['premium'] as Map?)?['active'] == true;
+      magazaUrunleri = ((r['store'] as Map?)?['products'] as List?)?.whereType<String>().toList() ?? const [];
+      goldIlgi = (r['gold'] as Map?)?['interested'] == true;
+      sigorta = r['insurance'] is Map<String, dynamic> ? SigortaAyari.fromJson(r['insurance'] as Map<String, dynamic>) : const SigortaAyari();
     } catch (_) {
       features = {};
     }
+  }
+
+  /// Paketler ekranı: satın alma ya da Gold ön gösterimi açıksa ya da çember zaten Pro ise görünür
+  bool get paketlerGorunur => feature('premium') || feature('gold_preview') || (detail?.plan.pro ?? false);
+
+  /// Seçili çemberin paketi
+  Plan get plan => detail?.plan ?? Plan.ucretsiz;
+
+  Future<void> goldIlgiAyarla(bool ilgili) async {
+    final r = ilgili ? await api.post('/gold/interest') : await api.delete('/gold/interest');
+    goldIlgi = r['interested'] == true;
+    notifyListeners();
+  }
+
+  /// Mağaza kaynağı (testlerde sahtesiyle değiştirilir)
+  static MagazaKaynagi Function() magazaKaynagi = IapMagaza.new;
+  PaketSatinAlma? _satinAlma;
+
+  /// Satın alma akışı; ilk kullanımda mağazayı dinlemeye başlar (bekleyen satın alımlar da gelir)
+  PaketSatinAlma get satinAlma => _satinAlma ??= PaketSatinAlma(
+        kaynak: magazaKaynagi(),
+        api: api,
+        cemberId: () => selectedCircleId,
+        paketYenile: paketiYenile,
+      )..baslat();
+
+  /// Satın alma ya da geri yüklemeden sonra paket ve özellikler yeniden okunur
+  Future<void> paketiYenile() async {
+    await Future.wait([_loadFeatures(), refreshDetail()]);
+    notifyListeners();
   }
 
   Future<void> logout() async {
@@ -925,6 +968,7 @@ class AppState extends ChangeNotifier {
     _poll?.cancel();
     _arkaPlanYenidenDeneme?.cancel();
     _yasamDongusu?.dispose();
+    _satinAlma?.dispose();
     super.dispose();
   }
 }

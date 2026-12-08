@@ -6,9 +6,13 @@ defined('AN_SAYFA') || exit;
 
 use AilemNerede\Controllers\AuthController;
 use AilemNerede\Core\Config;
+use AilemNerede\Services\Plans;
+use AilemNerede\Services\Sigorta;
 use AilemNerede\Site\Layout;
 
 $days = (int) Config::get('retention.history_days', 30);
+$proDays = max(Plans::PRO_HISTORY_DAYS, $days);
+$acente = Sigorta::agencyName();
 Layout::head('Gizlilik politikası', 'Ailem Nerede? hangi verileri neden topladığını ve nasıl koruduğunu anlatır.');
 ?>
 <article class="kap belge">
@@ -22,10 +26,10 @@ Layout::head('Gizlilik politikası', 'Ailem Nerede? hangi verileri neden toplad�
     <li>Konumunuzu yalnızca katıldığınız çemberlerin üyeleri görür.</li>
     <li>Konum paylaşırken bunu her zaman görürsünüz ve tek dokunuşla durdurabilirsiniz.</li>
     <li>Uygulama başka birinin telefonunu gizlice izlemek için kullanılamaz. Her üye uygulamayı kendisi kurar ve katılmayı kendisi seçer.</li>
-    <li>Verileriniz Türkiye'deki sunucumuzda tutulur. Konum geçmişi <?= $days ?> gün sonra otomatik silinir.</li>
+    <li>Verileriniz Türkiye'deki sunucumuzda tutulur. Konum geçmişi <?= $days ?> gün (Pro paketteki çemberlerde <?= $proDays ?> gün) sonra otomatik silinir.</li>
     <li>Reklam göstermeyiz. Konum verinizi ve diğer verilerinizi hiçbir koşulda satmayız, kiralamayız, reklam veya pazarlama için kimseye vermeyiz.</li>
   </ul>
-  <p class="konum-sozu">Konumun ve konum geçmişin yalnızca senin ve çemberindekilerin içindir. Yönetim panelimizde konum görüntüleme yoktur; ekibimiz konumuna bakmaz, konum verini işlemez, satmaz, reklam için kullanmaz. Konum geçmişin <?= $days ?> gün sonra kendiliğinden silinir.</p>
+  <p class="konum-sozu">Konumun ve konum geçmişin yalnızca senin ve çemberindekilerin içindir. Yönetim panelimizde konum görüntüleme yoktur; ekibimiz konumuna bakmaz, konum verini işlemez, satmaz, reklam için kullanmaz, sigorta şirketlerine ya da acentelere vermez. Konum geçmişin <?= $days ?> gün (Pro pakette <?= $proDays ?> gün) sonra kendiliğinden silinir.</p>
 
   <h2>Arka planda konum</h2>
   <p>"Okula vardı", "Evden çıktı" bildirimleri ve canlı haritanın çalışabilmesi için uygulama, kapalıyken veya kullanılmıyorken de konumunuzu toplar ve çemberinize iletir. Bu sırada:</p>
@@ -46,6 +50,18 @@ Layout::head('Gizlilik politikası', 'Ailem Nerede? hangi verileri neden toplad�
 
   <h2>Hız ve yolculuk özetleri</h2>
   <p>Ayrıca izin verirsen araçtayken anlık hızın ve gidiş yönün, vardığında da yolculuk özetin (mesafe, süre, en yüksek hız) çemberine gösterilir. İzin vermezsen bunlar paylaşılmaz ve yolculuk özetlerin saklanmaz; "Araçta" durumun yine görünür. İzni Ben &gt; Hesap ayarları bölümünden istediğin an geri alabilirsin; o zaman saklanan özetlerin silinir.</p>
+
+  <h2>Pro abonelik</h2>
+  <p>Pro'yu App Store ya da Google Play üzerinden satın alırsın. Ödeme ve kart bilgilerin mağazada kalır, biz göremeyiz. Aboneliğin geçerli olup olmadığını mağazaya sorarız ve yalnızca mağazayı, ürünü, abonelik durumunu, bitiş tarihini ve mağazanın işlem numarasını saklarız. Bir abonelik bütün çemberi kapsar: çemberindekiler çemberin Pro olduğunu görür, ödeme bilgini görmez. Pro çemberin üyelerinin konum geçmişi ve yolculuk özetleri <?= $proDays ?> gün saklanır. Sürüş raporu yalnızca yolculuk özeti paylaşımına izin veren üyelerin yolculuklarını gösterir.</p>
+
+  <h2>Gold ön gösterimi: sigorta</h2>
+  <p>Gold henüz satışta değil; bazı özellikleri ön gösterimde ücretsiz denenebilir.</p>
+  <ul>
+    <li><strong>Sigorta önerileri:</strong> sorulan beş soru ve yanıtların yalnızca telefonunda kalır; bize ya da bir acenteye gönderilmez.</li>
+    <li><strong>Teklif talebi:</strong> teklif istersen adın, e-posta adresin, yazdığın telefon numarası, seçtiğin sigorta türü ve notun, ayrıca verdiğin açık rızayla <?= $acente !== '' ? Layout::e($acente) . ' acentesine' : 'iş birliği yaptığımız lisanslı sigorta acentesine' ?> e-postayla iletilir. Talebin bizde 2 yıl saklanır; acentenin elindeki bilgiler için acenteye başvurabilirsin.</li>
+    <li>Konumun, konum geçmişin, hareket durumun ve yolculukların acenteye ya da herhangi bir sigorta şirketine gönderilmez. Sürüş bilgilerinin bir sigortacıyla paylaşılması, ileride ancak sen ayrıca ve açıkça izin verirsen mümkün olur.</li>
+    <li>"Gold çıkınca haber ver" dersen yalnızca bunu istediğin bilgisi saklanır; istediğin an vazgeçebilirsin.</li>
+  </ul>
 
   <h2>Profil fotoğrafı</h2>
   <p>Profil fotoğrafı eklemek isteğe bağlıdır. Fotoğraf sunucumuzda küçültülüp yeniden kaydedilir; bu sırada fotoğrafın içindeki konum ve cihaz bilgileri (EXIF) silinir. Fotoğrafını yalnızca seninle aynı çemberde olanlar görür, herkese açık bir adresi yoktur. Fotoğrafı istediğin an kaldırabilirsin; hesabını silersen fotoğraf da silinir.</p>

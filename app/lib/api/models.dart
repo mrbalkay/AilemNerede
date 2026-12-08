@@ -201,6 +201,7 @@ class CircleDetail {
   final bool mySharingEnabled;
   final Invite? invite;
   final List<Member> members;
+  final Plan plan;
 
   CircleDetail({
     required this.id,
@@ -209,6 +210,7 @@ class CircleDetail {
     required this.mySharingEnabled,
     required this.invite,
     required this.members,
+    this.plan = Plan.ucretsiz,
   });
 
   bool get isAdmin => myRole == 'admin';
@@ -223,6 +225,94 @@ class CircleDetail {
       mySharingEnabled: c['my_sharing_enabled'] as bool? ?? true,
       invite: c['invite'] is Map<String, dynamic> ? Invite.fromJson(c['invite'] as Map<String, dynamic>) : null,
       members: (j['members'] as List).map((m) => Member.fromJson(m as Map<String, dynamic>)).toList(),
+      plan: c['plan'] is Map<String, dynamic> ? Plan.fromJson(c['plan'] as Map<String, dynamic>) : Plan.ucretsiz,
+    );
+  }
+}
+
+/// Çemberin paketi. Bir abonelik bütün çemberi kapsar; Gold, Pro'nun her şeyini içerir.
+class Plan {
+  final String tier; // free | pro | gold
+  final int historyDays;
+  final int maxPlaces;
+  final bool drivingReport;
+
+  const Plan({required this.tier, required this.historyDays, required this.maxPlaces, required this.drivingReport});
+
+  /// Eski sunucu plan göndermezse
+  static const ucretsiz = Plan(tier: 'free', historyDays: 30, maxPlaces: 30, drivingReport: false);
+
+  bool get pro => tier == 'pro' || tier == 'gold';
+
+  factory Plan.fromJson(Map<String, dynamic> j) => Plan(
+        tier: j['tier'] as String? ?? 'free',
+        historyDays: (j['history_days'] as num?)?.toInt() ?? 30,
+        maxPlaces: (j['max_places'] as num?)?.toInt() ?? 30,
+        drivingReport: j['driving_report'] == true,
+      );
+}
+
+/// Gold ön gösterimi: sigorta teklif talebinin açık olup olmadığı ve acente bilgileri (GET /features)
+class SigortaAyari {
+  final bool available;
+  final String? agencyName;
+  final String? agencyLicense;
+  final String? agencyPhone;
+  final List<String> types;
+
+  const SigortaAyari({this.available = false, this.agencyName, this.agencyLicense, this.agencyPhone, this.types = const []});
+
+  factory SigortaAyari.fromJson(Map<String, dynamic> j) => SigortaAyari(
+        available: j['available'] == true,
+        agencyName: j['agency_name'] as String?,
+        agencyLicense: j['agency_license'] as String?,
+        agencyPhone: j['agency_phone'] as String?,
+        types: (j['types'] as List?)?.whereType<String>().toList() ?? const [],
+      );
+}
+
+/// Sürüş raporu (Pro): üyenin yolculukları ve özeti
+class Yolculuk {
+  final DateTime basladi;
+  final DateTime bitti;
+  final int sureSn;
+  final int mesafeM;
+  final double? enHizKmh;
+  final double? ortHizKmh;
+
+  const Yolculuk({required this.basladi, required this.bitti, required this.sureSn, required this.mesafeM, this.enHizKmh, this.ortHizKmh});
+
+  factory Yolculuk.fromJson(Map<String, dynamic> j) => Yolculuk(
+        basladi: DateTime.parse(j['started_at'] as String).toLocal(),
+        bitti: DateTime.parse(j['ended_at'] as String).toLocal(),
+        sureSn: (j['duration_s'] as num?)?.toInt() ?? 0,
+        mesafeM: (j['distance_m'] as num?)?.toInt() ?? 0,
+        enHizKmh: (j['max_speed_kmh'] as num?)?.toDouble(),
+        ortHizKmh: (j['avg_speed_kmh'] as num?)?.toDouble(),
+      );
+}
+
+class SurusRaporu {
+  final int gun;
+  final bool riza;
+  final int yolculukSayisi;
+  final int toplamM;
+  final int toplamSn;
+  final double? enHizKmh;
+  final List<Yolculuk> yolculuklar;
+
+  const SurusRaporu({required this.gun, required this.riza, required this.yolculukSayisi, required this.toplamM, required this.toplamSn, this.enHizKmh, required this.yolculuklar});
+
+  factory SurusRaporu.fromJson(Map<String, dynamic> j) {
+    final o = (j['summary'] as Map<String, dynamic>?) ?? const {};
+    return SurusRaporu(
+      gun: (j['days'] as num?)?.toInt() ?? 90,
+      riza: j['consent'] != false,
+      yolculukSayisi: (o['trips'] as num?)?.toInt() ?? 0,
+      toplamM: (o['distance_m'] as num?)?.toInt() ?? 0,
+      toplamSn: (o['duration_s'] as num?)?.toInt() ?? 0,
+      enHizKmh: (o['max_speed_kmh'] as num?)?.toDouble(),
+      yolculuklar: ((j['trips'] as List?) ?? const []).map((t) => Yolculuk.fromJson(t as Map<String, dynamic>)).toList(),
     );
   }
 }

@@ -103,8 +103,11 @@ Play Console'da ayrı izin beyan formu istenmez; Veri güvenliği formunda "Sağ
 | Uygulama bilgileri ve performansı > Tanılama (cihaz platformu, modeli, uygulama sürümü; iOS'ta Diagnostics > Other Diagnostic Data) | Evet | Hayır | Uygulama işlevselliği, analiz | Evet |
 | Fitness bilgisi (hareket durumu: araçta, yürüyor, koşuyor, bisiklette; ham sensör verisi değil) | Evet | Hayır* | Uygulama işlevselliği | Hayır |
 | Fotoğraflar (profil fotoğrafı) | Evet | Hayır* | Uygulama işlevselliği | Hayır |
+| Finansal bilgiler > Satın alma geçmişi (Pro aboneliği: ürün, durum, bitiş tarihi; ödeme bilgisi Google Play'de kalır) | Evet | Hayır | Uygulama işlevselliği | Hayır |
+| Kişisel bilgiler > Telefon numarası (yalnızca sigorta teklif talebinde, kişinin isteğiyle acenteye iletilir) | Evet | Hayır** | Uygulama işlevselliği | Hayır |
 
 \* Kullanıcının kendi çember üyeleriyle paylaşımı, Google'ın tanımına göre "üçüncü tarafla paylaşım" sayılmaz (kullanıcının başlattığı aktarım).
+\** Teklif talebi kişinin kendi başlattığı ve acenteye gideceğini açıkça onayladığı bir aktarımdır; Google bunu "paylaşım" saymaz. Konum ve sürüş verisi acenteye gitmez.
 
 - Veriler aktarım sırasında şifreleniyor mu? **Evet** (HTTPS).
 - Kullanıcı verilerinin silinmesini isteyebilir mi? **Evet**: uygulamada Ben > Hesap ayarları > Hesabımı sil, web'de https://ailemnerede.balkay.net/hesap-silme
@@ -143,6 +146,19 @@ Demo hesap canlı sunucuda kuruludur: `review@ailemnerede.balkay.net` (Alex), "D
 - [ ] Demo hesabıyla uygulamaya girip haritada Emma ve Leo'nun göründüğünü kontrol edin.
 - [ ] App Privacy etiketleri ve yaş derecelendirmesi bu belgeyle aynı.
 
+### Uygulama içi abonelik (Pro)
+
+Pro satışı yönetim panelindeki `premium` bayrağıyla açılır; açmadan önce:
+
+- [ ] App Store Connect > Abonelikler: "Ailem Nerede? Pro" grubu, `ailemnerede_pro_aylik` ve `ailemnerede_pro_yillik`; her biri için görünen ad, açıklama, fiyat ve **inceleme ekran görüntüsü** (Paketler ekranı). İlk abonelik, uygulamanın bir sürümüyle birlikte incelemeye gönderilir.
+- [ ] Paid Applications sözleşmesi, banka ve vergi bilgileri App Store Connect'te etkin.
+- [ ] Play Console'da aynı kimliklerle abonelikler ve temel planlar etkin; ödeme profili hazır.
+- [ ] Sunucu anahtarları ve bildirim adresleri [TAM-PAKET.md](TAM-PAKET.md)'deki gibi girildi, sandbox satın alımı denendi.
+- [ ] İnceleme notundaki "PLANS" ve "NOT IN THIS VERSION" paragrafları satışın açık olduğuna göre güncellendi (`app/magaza/metadata/review_information/notes.txt`).
+- Paketler ekranı Apple'ın istediklerini gösterir: fiyat ve süre (mağazadan), otomatik yenileme açıklaması, Kullanım koşulları ve Gizlilik politikası bağlantıları, "Satın alımları geri yükle", Pro etkinken "Aboneliği yönet".
+
+**Gold ve sigorta için uyarı:** Gold kartı "Yakında" olarak görünür ve ön gösterimdeki iki özellik (öneriler, teklif talebi) gerçekten çalışır. Teklif talebi bir sigorta acentesine kişisel bilgi iletir; Apple 5.1.1(ix), düzenlemeye tabi finansal hizmetlerin uygulamasının bu hizmeti sunan **tüzel kişi** hesabından yayımlanmasını ister. Uygulama bireysel geliştirici hesabındaysa teklif talebini (`insurance_requests` bayrağı ya da acente ayarı) incelemeden önce kapalı tutun ya da uygulamayı acentenin/şirketin hesabına taşıyın.
+
 ### App Privacy (Gizlilik etiketleri)
 
 Bu tablo `app/ios/Runner/PrivacyInfo.xcprivacy` ve `app/magaza/app_privacy.json` (App Privacy iş akışı) ile birebir aynıdır; biri değişirse ötekiler de güncellenmelidir.
@@ -159,11 +175,13 @@ Bu tablo `app/ios/Runner/PrivacyInfo.xcprivacy` ve `app/magaza/app_privacy.json`
 | Diagnostics > **Other Diagnostic Data** | Cihaz platformu, modeli, uygulama sürümü | Evet | Hayır | App Functionality, Analytics |
 | Health & Fitness > **Fitness** | Hareket durumu etiketi (araçta, yürüyor, koşuyor, bisiklette). CoreMotion'dan yalnızca etkinlik türü okunur, ham sensör verisi gönderilmez; Apple'ın tanımı Motion and Fitness API verisini kapsadığı için işaretlenir | Evet | Hayır | App Functionality |
 | User Content > **Photos or Videos** | Profil fotoğrafı (isteğe bağlı; yalnızca çember üyelerine gösterilir) | Evet | Hayır | App Functionality |
+| Purchases > **Purchase History** | Pro aboneliği: ürün, durum, bitiş tarihi (ödeme bilgisi Apple'da kalır) | Evet | Hayır | App Functionality |
+| Contact Info > **Phone Number** | Yalnızca sigorta teklif talebinde (Gold ön gösterimi), kişinin açık rızasıyla acenteye iletilir | Evet | Hayır | App Functionality |
 
 App Store Connect > uygulama > **App Privacy** > Get Started (ya da Edit) adımları:
 
 1. "Do you or your third-party partners collect data from this app?" sorusuna **Yes, we collect data from this app**.
-2. Veri türleri listesinde **yalnızca** tablodaki on kutuyu işaretleyin: Precise Location, Name, Email Address, Device ID, Other User Content, Other Data Types, Product Interaction, Other Diagnostic Data, Fitness, Photos or Videos. Coarse Location, Phone Number, Crash Data, Performance Data, Advertising Data ve diğerlerini **işaretlemeyin**.
+2. Veri türleri listesinde **yalnızca** tablodaki on iki kutuyu işaretleyin: Precise Location, Name, Email Address, Device ID, Other User Content, Other Data Types, Product Interaction, Other Diagnostic Data, Fitness, Photos or Videos, Purchase History, Phone Number. Coarse Location, Crash Data, Performance Data, Advertising Data ve diğerlerini **işaretlemeyin**.
 3. Her veri türü için açılan sorularda:
    - Amaç: tablodaki "Amaç" sütununda yazanları işaretleyin (App Functionality ve/veya Analytics); Third-Party Advertising, Developer's Advertising or Marketing, Product Personalization **işaretlenmez**.
    - "Is this data linked to the user's identity?" → **Yes** (hepsi).

@@ -44,7 +44,7 @@ Kullanıcının dili `users.lang` sütununda saklanır ve `user.lang` alanında 
 | DELETE | `/me/photo` | | `/me` yanıtı döner |
 | GET | `/users/{id}/photo` | | `image/jpeg`. Yalnızca kişinin kendisi ve onunla ortak çemberi olanlar; diğerleri ve fotoğrafsız kişi aynı 404'ü alır. Uygulama `?v=<photo_version>` ekler (önbellek) |
 | DELETE | `/me` | `password` | Hesap ve tüm veriler kalıcı silinir. Yöneticisi kalmayan çemberde en eski üye yönetici olur |
-| GET | `/me/export` | | KVKK veri taşınabilirliği: hesap, rızalar, çemberler, 30 günlük konumlar, profil fotoğrafı (`photo: {format, base64}`) (JSON) |
+| GET | `/me/export` | | KVKK veri taşınabilirliği: hesap, rızalar, çemberler, saklanan konumlar (30 gün; Pro çember üyelerinde 90 gün), yolculuklar, profil fotoğrafı (`photo: {format, base64}`), abonelikler (makbuzsuz), sigorta talepleri, Gold ilgisi (JSON) |
 | PUT | `/me/consents` | `push_abroad` ve/veya `trip_summary` (bool), `trip_summary_version` | `push_abroad`: yurt dışı aktarım rızası, `false` ise push jetonları silinir. `trip_summary`: anlık hız/yön ve yolculuk özeti rızası. Uygulama gösterdiği metnin sürümünü `trip_summary_version` ile bildirir; yalnızca güncel sürüm (`2026-12-v4`) bildirilirse rıza o sürümle kaydedilir, yoksa eski sürümle (eski uygulama eski metni göstermiştir). Kayıtta aynı alan `consents.trip_summary_version` olarak gider. `/me` ve bu uç eski sürümde verilmiş "evet" için `null` döner, uygulama yeniden sorar |
 | POST | `/devices` | `install_id`, `platform` (`android`/`ios`/`web`), `push_token?`, `app_version?`, `model?` | Push jetonu yalnızca `push_abroad` rızası varsa saklanır |
 
@@ -97,20 +97,28 @@ Kullanıcının dili `users.lang` sütununda saklanır ve `user.lang` alanında 
 
 Olay türleri: `arrive`, `leave`, `sos`, `sos_resolved`, `battery_low`, `member_joined`, `member_left`, `sharing_paused`, `sharing_resumed`, `place_created`, `sos_cancelled`, `crash_detected`.
 
-## Tam paket
+## Paketler ve tam paket
 
-Özellik kapalıysa `403 feature_disabled`, premium gerekiyorsa `402 premium_required` döner. Ayrıntılar [TAM-PAKET.md](TAM-PAKET.md).
+Özellik kapalıysa `403 feature_disabled`, paket gerekiyorsa `402 plan_required` (eski uçlarda `402 premium_required`) döner. Ayrıntılar [TAM-PAKET.md](TAM-PAKET.md).
 
-| Yöntem | Yol | Gövde | Bayrak |
+`GET /circles/{id}` çıktısında `circle.plan`: `{tier: free|pro|gold, history_days, max_places, driving_report}`. Günlük geçmiş (`retention_days`) ve yer sınırı bu plana göre uygulanır.
+
+| Yöntem | Yol | Gövde | Not |
 |---|---|---|---|
-| GET | `/features` | | Bayraklar ve premium durumu |
-| POST | `/trips` | `started_at`, `ended_at`, `start_lat/lng`, `end_lat/lng`, `distance_m`, `max_speed_kmh`, `avg_speed_kmh`, `hard_brakes`, `rapid_accels`, `speeding_events`, `phone_usage_s`, `score`, `events: [{type, lat, lng, value}]` | `driving` |
-| GET | `/circles/{id}/members/{uid}/trips` | | `driving` |
+| GET | `/features` | | `flags`, `premium.active` (üye olunan çemberlerden biri Pro mu), `store.products` (mağaza ürün kimlikleri), `gold.interested`, `insurance` (`available`, `agency_name`, `agency_license`, `agency_phone`, `types`, `consent_version`) |
+| POST | `/subscriptions/verify` | `circle_id`, `platform` (`apple`/`google`), Apple: `transaction_id`, Google: `purchase_token`, `move` (bool, varsayılan `true`) | Bayrak `premium`. Sunucu mağazaya sorar. Yanıt: `subscription` (`status`, `expires_at`, `auto_renew`...), `plan`. `move: false`: uygulamanın kendiliğinden ilettiği yenileme, abonelik bağlı olduğu çemberde kalır. Hatalar: `400 invalid_receipt`, `409 subscription_in_use` (başka hesaba bağlı), `502 store_unavailable`, `503 store_not_configured` |
+| GET | `/subscriptions/status` | | `premium`, kişinin çemberlerindeki abonelikler (`mine`), `plans` (çember kimliği → plan) |
+| POST | `/subscriptions/webhook/apple` | App Store Server Notifications V2 (`signedPayload`) | Oturumsuz. İçerik yalnızca yeniden sorgulamayı tetikler |
+| POST | `/subscriptions/webhook/google?token=` | Pub/Sub push (`message.data`) | Oturumsuz. `store.google.rtdn_token` ayarlıysa `token` zorunlu |
+| GET | `/circles/{id}/members/{uid}/trips` | | Sürüş raporu (Pro). Bayrak `driving`. Yanıt: `days`, `consent` (üyenin güncel yolculuk rızası), `summary` (`trips`, `distance_m`, `duration_s`, `max_speed_kmh`), `trips` |
+| GET | `/insurance/config` | | `/features` içindeki `insurance` ile aynı |
+| POST | `/insurance/requests` | `type` (`trafik`, `kasko`, `konut`, `dask`, `saglik`, `tamamlayici_saglik`, `seyahat`, `ferdi_kaza`, `diger`), `phone`, `note?` (≤1000), `consent: true` | Gold ön gösterimi. Bayraklar `gold_preview` ve `insurance_requests` + acente ayarı. Açık rıza `consents.insurance_share` olarak kaydedilir; acenteye ve kişiye e-posta gider. Günde 5 |
+| GET | `/insurance/requests` | | Kişinin kendi talepleri |
+| POST / DELETE | `/gold/interest` | | "Gold çıkınca haber ver" |
+| POST | `/trips` | `started_at`, `ended_at`, `start_lat/lng`, `end_lat/lng`, `distance_m`, `max_speed_kmh`, `avg_speed_kmh`, `hard_brakes`, `rapid_accels`, `speeding_events`, `phone_usage_s`, `score`, `events: [{type, lat, lng, value}]` | Cihazdan ayrıntılı yolculuk; bayrak `driving_score` (kapalı) |
 | POST | `/crash-events` | `lat`, `lng`, `g_force`, `speed_kmh`, `detected_at` | `crash_detection` |
 | POST | `/crash-events/{cid}/status` | `status` (`false_alarm`/`responded`) | `crash_detection` |
 | GET / POST | `/circles/{id}/messages` | POST: `body` (1-2000) | `chat` |
-| POST | `/subscriptions/verify` | `circle_id`, `platform` (`apple`/`google`), `product_id`, `transaction_id?`, `receipt` | `premium` |
-| GET | `/subscriptions/status` | | `premium` |
 
 ## Hız sınırları
 

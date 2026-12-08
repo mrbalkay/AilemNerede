@@ -39,6 +39,9 @@ class AppConfig {
 
   static const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.0');
 
+  /// Google Play paket adı (abonelik yönetimi bağlantısı)
+  static const androidPaketAdi = 'net.balkay.ailemnerede';
+
   // Firebase (bildirimler). Boşsa bildirimler yalnızca uygulama açıkken yoklama ile gelir.
   static const firebaseApiKey = String.fromEnvironment('FIREBASE_API_KEY');
   static const firebaseProjectId = String.fromEnvironment('FIREBASE_PROJECT_ID');

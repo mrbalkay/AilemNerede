@@ -122,7 +122,7 @@ class PermissionIntroScreen extends StatelessWidget {
                       'Your sharing status is always shown on the Me tab, and your status in the selected circle is always shown above the map.'),
             ),
             _Bullet(icon: Icons.toggle_off_rounded, text: tx('Ben sekmesinden paylaşımı istediğin an kapatabilirsin. Kapattığında çemberin bunu görür.', 'You can turn sharing off at any time from the Me tab. When you do, your circle can see that it is off.')),
-            _Bullet(icon: Icons.delete_sweep_rounded, text: tx('Konum geçmişi 30 gün sonra otomatik silinir. Reklam veya satış için kullanılmaz.', 'Location history is deleted automatically after 30 days. It is never used for advertising or sold.')),
+            _Bullet(icon: Icons.delete_sweep_rounded, text: tx('Konum geçmişi 30 gün sonra (Pro pakette 90 gün) otomatik silinir. Reklam veya satış için kullanılmaz.', 'Location history is deleted automatically after 30 days (90 days with Pro). It is never used for advertising or sold.')),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(14),

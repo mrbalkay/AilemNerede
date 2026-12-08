@@ -12,15 +12,17 @@ final class Abonelik
 {
     /**
      * Doğrulanmış aboneliği kaydeder ya da günceller.
-     * Aynı mağaza aboneliği başka bir hesaba bağlıysa taşınmaz (409); aynı kişi çemberini değiştirebilir.
+     * Aynı mağaza aboneliği başka bir hesaba bağlıysa taşınmaz (409). Aynı kişi aboneliği yalnızca
+     * $move ile (satın al / geri yükle düğmesi) başka çembere taşır; uygulamanın kendiliğinden ilettiği
+     * yenilemeler aboneliği seçili çembere kaydırmaz (satın alan eski çemberden ayrıldıysa kaydırır).
      *
      * @param array{original_id:string,product_id:string,tier:string,status:string,expires_at:?string,auto_renew:?int,environment:string,token:?string} $v
      */
-    public static function save(array $v, string $platform, int $userId, int $circleId): int
+    public static function save(array $v, string $platform, int $userId, int $circleId, bool $move = true): int
     {
-        return Db::transaction(static function () use ($v, $platform, $userId, $circleId): int {
+        return Db::transaction(static function () use ($v, $platform, $userId, $circleId, $move): int {
             $old = Db::one(
-                'SELECT id, user_id FROM subscriptions WHERE platform = ? AND original_transaction_id = ? FOR UPDATE',
+                'SELECT id, user_id, circle_id FROM subscriptions WHERE platform = ? AND original_transaction_id = ? FOR UPDATE',
                 [$platform, $v['original_id']]
             );
             if ($old !== null && (int) $old['user_id'] !== $userId) {
@@ -28,6 +30,10 @@ final class Abonelik
                     'Bu abonelik başka bir Ailem Nerede? hesabına bağlı. O hesapla giriş yapıp kullanabilirsin.',
                     'This subscription is linked to another Ailem Nerede? account. Sign in with that account to use it.'
                 ));
+            }
+            if ($old !== null && !$move && $old['circle_id'] !== null
+                && Db::value('SELECT 1 FROM circle_members WHERE circle_id = ? AND user_id = ?', [$old['circle_id'], $userId])) {
+                $circleId = (int) $old['circle_id'];
             }
             $row = [
                 'user_id' => $userId,
