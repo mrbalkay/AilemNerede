@@ -11,7 +11,7 @@ Layout::head('Kullanım koşulları', 'Ailem Nerede? kullanım koşulları.');
 ?>
 <article class="kap belge">
   <h1>Kullanım koşulları</h1>
-  <p class="tarih">Sürüm <?= AuthController::CONSENT_VERSION ?></p>
+  <p class="tarih">Sürüm <?= AuthController::TEXT_VERSION ?></p>
 
   <h2>1. Hizmet</h2>
   <p>Ailem Nerede?, kullanıcıların kendi istekleriyle oluşturdukları veya katıldıkları aile çemberlerinde konumlarını karşılıklı paylaşmalarını sağlar. Hizmet ücretsizdir; ileride isteğe bağlı ücretli özellikler eklenebilir.</p>

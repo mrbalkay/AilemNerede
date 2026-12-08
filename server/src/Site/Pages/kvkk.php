@@ -20,7 +20,7 @@ Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunma
 ?>
 <article class="kap belge">
   <h1>KVKK aydınlatma metni</h1>
-  <p class="tarih">Sürüm <?= AuthController::CONSENT_VERSION ?></p>
+  <p class="tarih">Sürüm <?= AuthController::TEXT_VERSION ?></p>
 
   <p>Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu'nun ("KVKK") 10. maddesi uyarınca, Ailem Nerede? mobil uygulaması, web uygulaması ve <strong>ailemnerede.balkay.net</strong> sitesini kullanırken işlenen kişisel verileriniz hakkında sizi bilgilendirmek için hazırlanmıştır.</p>
 
@@ -36,17 +36,21 @@ Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunma
     <tr><th>Kategori</th><th>Veriler</th></tr>
     <tr><td>Kimlik ve iletişim</td><td>Ad (takma ad olabilir), e-posta adresi, 18 yaşından küçük olup olmadığınız bilgisi</td></tr>
     <tr><td>Konum</td><td>Konum paylaşımı açıkken telefonunuzun GPS konumu, konumun doğruluğu, hız, yön, yükseklik ve kayıt zamanı; tanımladığınız yerler (ev, okul vb.) ve bu yerlere varış/ayrılış zamanları; ayrıca rıza verdiyseniz bu konumlardan otomatik çıkarılan yolculuk özetleri (başlangıç ve bitiş yeri ve zamanı, mesafe, en yüksek ve ortalama hız)</td></tr>
+    <tr><td>Hareket durumu</td><td>Telefonunuzun işletim sisteminin hareket sensörlerinden çıkardığı ya da konumun hızından tahmin edilen durum etiketi (duruyor, yürüyor, koşuyor, bisiklette, araçta). Hareket sensörlerinin ham verisi telefondan çıkmaz, işlenmez</td></tr>
+    <tr><td>Görsel</td><td>Eklemeyi seçerseniz profil fotoğrafınız (sunucuda küçültülür, içindeki konum ve cihaz bilgileri silinir)</td></tr>
     <tr><td>Cihaz</td><td>Pil seviyesi ve şarj durumu, cihaz platformu ve modeli, uygulama sürümü, uygulama kurulum kimliği, bildirim jetonu</td></tr>
     <tr><td>Güvenlik</td><td>SOS uyarıları ve isteğe bağlı SOS mesajı</td></tr>
     <tr><td>Kullanım istatistiği</td><td>Uygulamayı hangi günlerde kullandığınız (konum içermez); siteyi ziyaret ettiğinizde IP adresi saklanmadan, günlük değişen anahtarla alınmış geri çevrilemez ziyaret özeti, açılan sayfa, cihaz türü, tarayıcı ve işletim sistemi adı</td></tr>
-    <tr><td>İşlem güvenliği</td><td>Şifrenizin tek yönlü özeti (şifrenizin kendisi saklanmaz), oturum kayıtları, IP adresi, onay (rıza) kayıtları</td></tr>
+    <tr><td>İşlem güvenliği</td><td>Şifrenizin tek yönlü özeti (şifrenizin kendisi saklanmaz), oturum kayıtları, IP adresi, onay (rıza) kayıtları, şifre sıfırlama ve e-posta değiştirme kodlarının tek yönlü özeti</td></tr>
   </table>
 
   <h2>3. İşleme amaçları ve hukuki sebepler</h2>
   <ul>
     <li><strong>Hesabınızı oluşturmak ve hizmeti sunmak:</strong> sözleşmenin kurulması ve ifası (KVKK m.5/2-c).</li>
     <li><strong>Konumunuzu yalnızca kendi seçtiğiniz aile çemberi üyeleriyle paylaşmak, yer bildirimleri ve günlük geçmiş oluşturmak:</strong> açık rızanız (KVKK m.5/1). Paylaşımı uygulamadan dilediğiniz an kapatabilirsiniz.</li>
-    <li><strong>Araçla yaptığınız yolculukları algılayıp özetini (mesafe, süre, en yüksek hız) çemberinize bildirmek:</strong> bunun için ayrıca verdiğiniz, isteğe bağlı açık rızanız (KVKK m.5/1). Rıza vermezseniz yolculuklarınız algılanmaz ve saklanmaz; rızanızı uygulamanın Ben sekmesinden istediğiniz an geri alabilirsiniz, bu durumda saklanan yolculuk özetleriniz silinir.</li>
+    <li><strong>Hareket durumunuzu (araçta, yürüyor vb.) konumunuzla birlikte çemberinize göstermek:</strong> konum paylaşımı için verdiğiniz açık rıza (KVKK m.5/1). Telefonun hareket algılamasını uygulamadan kapatabilirsiniz; durumunuzu tamamen gizlemek için konum paylaşımını kapatırsınız.</li>
+    <li><strong>Araçtayken anlık hızınızı ve gidiş yönünüzü göstermek, yolculuklarınızın özetini (mesafe, süre, en yüksek hız) çemberinize bildirmek:</strong> bunun için ayrıca verdiğiniz, isteğe bağlı açık rızanız (KVKK m.5/1). Rıza vermezseniz hızınız, gidiş yönünüz ve yolculuk özetleriniz paylaşılmaz, yolculuk özetleriniz saklanmaz; "Araçta" durumunuz yine görünür. Rızanızı uygulamanın Ben &gt; Hesap ayarları bölümünden istediğiniz an geri alabilirsiniz, bu durumda saklanan yolculuk özetleriniz silinir.</li>
+    <li><strong>Profil fotoğrafınızı çemberinizdekilere göstermek:</strong> fotoğrafı kendiniz eklemeniz ile verdiğiniz açık rıza (KVKK m.5/1). Fotoğrafı istediğiniz an kaldırabilirsiniz.</li>
     <li><strong>SOS uyarısını çemberinize iletmek:</strong> açık rızanız ve gerektiğinde fiili imkânsızlık hâlinde hayatın korunması (KVKK m.5/2-b).</li>
     <li><strong>Hizmetin güvenliğini sağlamak, kötüye kullanımı önlemek:</strong> meşru menfaat (KVKK m.5/2-f).</li>
     <li><strong>Yasal yükümlülükleri yerine getirmek ve yetkili makamların taleplerini karşılamak:</strong> kanunlarda açıkça öngörülmesi ve hukuki yükümlülük (KVKK m.5/2-a, ç).</li>
@@ -55,20 +59,22 @@ Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunma
 
   <h2>4. Verilerin kimlerle paylaşıldığı</h2>
   <ul>
-    <li><strong>Çember üyeleri:</strong> Konumunuz, pil durumunuz, bulunduğunuz yer, günlük geçmişiniz ve rıza verdiyseniz biten yolculuklarınızın özeti (mesafe, süre, en yüksek hız) yalnızca üye olduğunuz ve paylaşımı açık tuttuğunuz çemberlerin üyeleriyle paylaşılır.</li>
+    <li><strong>Çember üyeleri:</strong> Konumunuz, hareket durumunuz, pil durumunuz, bulunduğunuz yer, günlük geçmişiniz ve rıza verdiyseniz anlık hızınız, gidiş yönünüz ve biten yolculuklarınızın özeti (mesafe, süre, en yüksek hız) yalnızca üye olduğunuz ve paylaşımı açık tuttuğunuz çemberlerin üyeleriyle paylaşılır. Profil fotoğrafınızı ve adınızı aynı çemberdeki üyeler, konum paylaşımınız kapalıyken de görür.</li>
     <li><strong>Ekibimiz:</strong> Konumun ve konum geçmişin yalnızca senin ve çemberindekilerin içindir. Yönetim panelimizde konum görüntüleme yoktur; ekibimiz konumuna bakmaz, konum verini işlemez, satmaz, reklam için kullanmaz. Konum geçmişin <?= $days ?> gün sonra kendiliğinden silinir. Yönetim panelinde yalnızca hesap bilgileri (ad, e-posta, kayıt tarihi), rıza kayıtları, cihaz bilgileri ve çember üyelikleri görülebilir; bu erişim kayıt altına alınır.</li>
     <li><strong>Barındırma:</strong> Tüm veriler Türkiye'deki kendi sunucumuzda saklanır.</li>
     <li><strong>Bildirim hizmeti (yurt dışı aktarım):</strong> Telefonunuza bildirim gönderebilmek için bildirim başlığı ve metni (ör. "📍 Okul, Can vardı.") ile cihazınızın bildirim jetonu Google LLC'nin Firebase Cloud Messaging hizmeti üzerinden (ABD) ve iPhone'larda Apple Push Notification hizmeti üzerinden iletilir. Bu aktarım yalnızca ayrıca verdiğiniz açık rızaya dayanır (KVKK m.9). Rıza vermezseniz bildirimleri yalnızca uygulama açıkken görürsünüz; rızanızı ayarlardan istediğiniz an geri alabilirsiniz.</li>
-    <li><strong>Harita görüntüleri:</strong> Harita verileri, yazı tipleri ve simgeleri <?= Layout::e($haritaSaglayici) ?> sunucularından yüklenir. Web sürümünde ayrıca harita kütüphanesi unpkg.com'dan indirilir. Bu sırada IP adresiniz ve ekranda görüntülenen harita bölgesi bu sağlayıcılara iletilir; hesabınız, konum kayıtlarınız ve konum geçmişiniz iletilmez.</li>
-    <li>Kişisel verileriniz reklam amacıyla kullanılmaz, satılmaz ve üçüncü kişilere pazarlama amacıyla aktarılmaz.</li>
+    <li><strong>Harita görüntüleri:</strong> Harita verileri, yazı tipleri ve simgeleri <?= Layout::e($haritaSaglayici) ?> sunucularından yüklenir. Web sürümünde ayrıca harita kütüphanesi unpkg.com'dan indirilir. Uydu ya da hibrit görünümü seçerseniz uydu görüntüleri Esri Inc. (ABD) sunucularından yüklenir. Bu sırada IP adresiniz ve ekranda görüntülenen harita bölgesi bu sağlayıcılara iletilir; hesabınız, konum kayıtlarınız ve konum geçmişiniz iletilmez. Adres bulmak için konumunuz hiçbir dış servise gönderilmez.</li>
+    <li>Konum verileriniz ve diğer kişisel verileriniz hiçbir koşulda satılmaz, kiralanmaz, reklam amacıyla kullanılmaz ve üçüncü kişilere pazarlama amacıyla aktarılmaz.</li>
   </ul>
 
   <h2>5. Toplama yöntemi</h2>
-  <p>Veriler, uygulamaya ve siteye girdiğiniz bilgiler ile telefonunuzun konum ve pil servislerinden, verdiğiniz izinler dahilinde otomatik yollarla toplanır. Konum, uygulama kapalıyken de toplanabilir. Bu sırada Android telefonlarda sürekli bir bildirim görünür; iPhone'da konum izni "Uygulamayı Kullanırken" ise ekranın üstünde konum göstergesi görünür, "Her zaman" izninde bu gösterge gösterilmez. Paylaşım durumunuz uygulamada her zaman yazar.</p>
+  <p>Veriler, uygulamaya ve siteye girdiğiniz bilgiler ile telefonunuzun konum, hareket algılama ve pil servislerinden, verdiğiniz izinler dahilinde otomatik yollarla toplanır. Konum, uygulama kapalıyken de toplanabilir. Bu sırada Android telefonlarda sürekli bir bildirim görünür; iPhone'da konum izni "Uygulamayı Kullanırken" ise ekranın üstünde konum göstergesi görünür, "Her zaman" izninde bu gösterge gösterilmez. Paylaşım durumunuz uygulamada her zaman yazar.</p>
 
   <h2>6. Saklama süreleri</h2>
   <ul>
-    <li>Konum geçmişi ve yolculuk özetleri: <?= $days ?> gün</li>
+    <li>Konum geçmişi, hareket durumu ve yolculuk özetleri: <?= $days ?> gün</li>
+    <li>Profil fotoğrafı: siz kaldırana ya da hesabınızı silene kadar</li>
+    <li>Şifre sıfırlama ve e-posta değiştirme kodları: süresi dolduktan 1 gün sonra</li>
     <li>Çember akışı (varış/ayrılış, sürüş özeti bildirimleri, SOS kayıtları): <?= $eventDays ?> gün</li>
     <li>Uygulama kullanım günleri ve site ziyaret istatistikleri: 400 gün</li>
     <li>Hesap bilgileri: hesabınızı silene kadar</li>
@@ -77,6 +83,6 @@ Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunma
 
   <h2>7. Haklarınız (KVKK m.11)</h2>
   <p>Kişisel verilerinizin işlenip işlenmediğini öğrenme, işlenmişse bilgi talep etme, işleme amacını ve amacına uygun kullanılıp kullanılmadığını öğrenme, aktarıldığı üçüncü kişileri bilme, eksik veya yanlış işlenmişse düzeltilmesini, silinmesini veya yok edilmesini isteme, bu işlemlerin aktarıldığı üçüncü kişilere bildirilmesini isteme, münhasıran otomatik sistemlerle analiz edilmesi sonucu aleyhinize bir sonuç çıkmasına itiraz etme ve kanuna aykırı işleme sebebiyle zarara uğramanız hâlinde zararın giderilmesini talep etme haklarına sahipsiniz.</p>
-  <p>Uygulamada <strong>Ben &gt; Gizlilik</strong> bölümünden verilerinizi indirebilir, konum paylaşımını kapatabilir, rızalarınızı geri alabilir ve hesabınızı silebilirsiniz. Diğer talepleriniz için <a href="mailto:<?= Layout::legal('contact_email') ?>"><?= Layout::legal('contact_email') ?></a> adresine yazabilirsiniz. Başvurular en geç 30 gün içinde ücretsiz olarak yanıtlanır.</p>
+  <p>Uygulamada <strong>Ben &gt; Hesap ayarları</strong> bölümünden bilgilerinizi düzeltebilir, verilerinizi indirebilir, rızalarınızı geri alabilir ve hesabınızı silebilirsiniz; konum paylaşımını Ben sekmesinden kapatabilirsiniz. Diğer talepleriniz için <a href="mailto:<?= Layout::legal('contact_email') ?>"><?= Layout::legal('contact_email') ?></a> adresine yazabilirsiniz. Başvurular en geç 30 gün içinde ücretsiz olarak yanıtlanır.</p>
 </article>
 <?php Layout::foot();

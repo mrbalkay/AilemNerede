@@ -37,6 +37,12 @@ Ailem Nerede? bir **aile konum paylaşım** uygulamasıdır, gizli takip uygulam
 5. Yerler sekmesinde "Okul" ekle, başka bir telefonda "Okula vardı" bildirimini göster.
 6. Ben sekmesinde paylaşımı kapat.
 
+### Fiziksel etkinlik izni (`ACTIVITY_RECOGNITION`)
+
+Play Console'da ayrı izin beyan formu istenmez; Veri güvenliği formunda "Sağlık ve fitness > Fitness bilgisi" işaretlenir (fiziksel etkinlik bilgisi). Gerekçe (inceleme sorulursa):
+
+> The app shows family members whether a member is driving, walking, running or cycling ("Araçta", "Yürüyor"), and uses Android's Activity Recognition Transition API to detect this reliably and to save battery while the phone is still. Raw sensor data never leaves the phone; only the resulting status label is sent with the location point to the user's own family circle. The permission is optional: the app asks for it on a separate explanation screen and works without it, estimating the status from speed.
+
 ### Ön plan hizmeti (Foreground service) beyanı
 
 - Tür: `location`
@@ -53,11 +59,13 @@ Ailem Nerede? bir **aile konum paylaşım** uygulamasıdır, gizli takip uygulam
 | Uygulama içi mesajlar (sohbet açıksa) | Evet | Hayır | Uygulama işlevselliği | Hayır |
 | Cihaz veya diğer kimlikler (bildirim jetonu) | Evet | Hayır | Uygulama işlevselliği | Hayır |
 | Pil düzeyi | Evet ("Diğer" olarak) | Hayır | Uygulama işlevselliği | Evet |
+| Fitness bilgisi (hareket durumu: araçta, yürüyor, koşuyor, bisiklette; ham sensör verisi değil) | Evet | Hayır* | Uygulama işlevselliği | Hayır |
+| Fotoğraflar (profil fotoğrafı) | Evet | Hayır* | Uygulama işlevselliği | Hayır |
 
 \* Kullanıcının kendi çember üyeleriyle paylaşımı, Google'ın tanımına göre "üçüncü tarafla paylaşım" sayılmaz (kullanıcının başlattığı aktarım).
 
 - Veriler aktarım sırasında şifreleniyor mu? **Evet** (HTTPS).
-- Kullanıcı verilerinin silinmesini isteyebilir mi? **Evet**: uygulamada Ben > Hesabımı sil, web'de https://ailemnerede.balkay.net/hesap-silme
+- Kullanıcı verilerinin silinmesini isteyebilir mi? **Evet**: uygulamada Ben > Hesap ayarları > Hesabımı sil, web'de https://ailemnerede.balkay.net/hesap-silme
 - Hesap silme bağlantısı (Play Console > Uygulama içeriği): `https://ailemnerede.balkay.net/hesap-silme`
 - Gizlilik politikası: `https://ailemnerede.balkay.net/gizlilik`
 
@@ -71,6 +79,9 @@ Uygulama aileler içindir. 13 yaş altı çocuklar **hedef kitle olarak seçilme
 
 - `NSLocationWhenInUseUsageDescription`: Konumunu aile çemberinle paylaşmak ve haritada göstermek için kullanılır. Konumunu yalnızca çemberindekiler görür.
 - `NSLocationAlwaysAndWhenInUseUsageDescription`: Uygulama kapalıyken de konumunu çemberinle paylaşmak ve okula veya eve vardığında ailene bildirim göndermek için kullanılır. Paylaşımı uygulamadan istediğin an kapatabilirsin.
+- `NSMotionUsageDescription`: Araçta, yürürken ya da dururken olduğunu çemberine göstermek ve pili korumak için hareket durumun kullanılır. Hareket verin kimseyle paylaşılmaz, yalnızca durumun (ör. "Araçta") görünür.
+- `NSPhotoLibraryUsageDescription`: Profil fotoğrafı seçmek için kullanılır. Fotoğrafın yalnızca çemberindekilere görünür.
+- `NSCameraUsageDescription`: Profil fotoğrafı çekmek için kullanılır. Fotoğrafın yalnızca çemberindekilere görünür.
 
 ### İnceleme notları (App Review Information > Notes)
 
@@ -88,12 +99,16 @@ Uygulama aileler içindir. 13 yaş altı çocuklar **hedef kitle olarak seçilme
 | Name, Email Address | Evet | Hayır | App Functionality |
 | Other User Content (sohbet) | Evet | Hayır | App Functionality |
 | Device ID (push jetonu) | Evet | Hayır | App Functionality |
+| Photos or Videos (profil fotoğrafı, isteğe bağlı) | Evet | Hayır | App Functionality |
+| Fitness (hareket durumu etiketi: araçta, yürüyor, koşuyor, bisiklette) | Evet | Hayır | App Functionality |
+
+Apple'ın "Fitness" tanımı Motion and Fitness API'den gelen verileri açıkça kapsar. Uygulama CoreMotion'dan yalnızca etkinlik türünü okur ve sunucuya yalnızca etiketi gönderir, yine de bu kategori işaretlenir (eksik beyan inceleme reddi sebebidir).
 
 "Data Used to Track You": **Hiçbiri**. Uygulamada reklam veya analitik SDK'sı yoktur.
 
 ### Hesap silme
 
-App Store yönergesi 5.1.1(v): uygulama içinden hesap silme zorunludur. Ben > Hesabımı sil ile mevcut.
+App Store yönergesi 5.1.1(v): uygulama içinden hesap silme zorunludur. Ben > Hesap ayarları > Hesabımı sil ile mevcut.
 
 ## KVKK kontrol listesi
 
@@ -109,3 +124,6 @@ App Store yönergesi 5.1.1(v): uygulama içinden hesap silme zorunludur. Ben > H
 - [ ] Metinler bir hukukçu tarafından gözden geçirilecek
 - [ ] VERBİS kaydı yükümlülüğü değerlendirilecek
 - [x] Harita sağlayıcısı: OpenFreeMap (Macaristan, AB); aydınlatma metninde yazılı (uygulama harita isteklerinde konum değil yalnızca harita karesi koordinatı gönderir)
+- [x] Uydu görüntüsü: Esri (ABD), yalnızca kullanıcı Uydu/Hibrit seçerse; aydınlatma metninde yazılı. IP adresi ve harita bölgesi yurt dışına gider: hukukçu KVKK m.9 kapsamında ayrı rıza gerekip gerekmediğini değerlendirmeli (OpenFreeMap için de aynı soru)
+- [x] Hareket durumu ve profil fotoğrafı aydınlatma metninde, saklama süreleriyle
+- [x] "Konum verisi asla satılmaz" taahhüdü gizlilik politikasında ve aydınlatma metninde

@@ -13,7 +13,7 @@ Layout::head('Gizlilik politikası', 'Ailem Nerede? hangi verileri neden toplad�
 ?>
 <article class="kap belge">
   <h1>Gizlilik politikası</h1>
-  <p class="tarih">Sürüm <?= AuthController::CONSENT_VERSION ?></p>
+  <p class="tarih">Sürüm <?= AuthController::TEXT_VERSION ?></p>
 
   <p>Ailem Nerede?, aile üyelerinin birbirinin konumunu karşılıklı ve bilerek paylaşması için yapılmış bir uygulamadır. Bu politika, verilerinizi nasıl kullandığımızı sade bir dille anlatır. Yasal ayrıntılar <a href="/kvkk">KVKK aydınlatma metninde</a> yer alır.</p>
 
@@ -23,7 +23,7 @@ Layout::head('Gizlilik politikası', 'Ailem Nerede? hangi verileri neden toplad�
     <li>Konum paylaşırken bunu her zaman görürsünüz ve tek dokunuşla durdurabilirsiniz.</li>
     <li>Uygulama başka birinin telefonunu gizlice izlemek için kullanılamaz. Her üye uygulamayı kendisi kurar ve katılmayı kendisi seçer.</li>
     <li>Verileriniz Türkiye'deki sunucumuzda tutulur. Konum geçmişi <?= $days ?> gün sonra otomatik silinir.</li>
-    <li>Reklam göstermeyiz, verilerinizi satmayız.</li>
+    <li>Reklam göstermeyiz. Konum verinizi ve diğer verilerinizi hiçbir koşulda satmayız, kiralamayız, reklam veya pazarlama için kimseye vermeyiz.</li>
   </ul>
   <p class="konum-sozu">Konumun ve konum geçmişin yalnızca senin ve çemberindekilerin içindir. Yönetim panelimizde konum görüntüleme yoktur; ekibimiz konumuna bakmaz, konum verini işlemez, satmaz, reklam için kullanmaz. Konum geçmişin <?= $days ?> gün sonra kendiliğinden silinir.</p>
 
@@ -35,6 +35,23 @@ Layout::head('Gizlilik politikası', 'Ailem Nerede? hangi verileri neden toplad�
     <li>Uygulamanın ana ekranında hangi çemberlerle paylaşım yaptığınız yazar.</li>
   </ul>
   <p>Konum paylaşımını uygulamadan kapatırsanız veya telefon ayarlarından konum iznini geri alırsanız konum toplanmaz. Paylaşımı kapattığınızda çember üyeleri bunu görür, ancak son konumunuzu göremez.</p>
+
+  <h2>Hareket durumu</h2>
+  <p>Çemberindekiler haritada "Araçta", "Yürüyor", "Koşuyor" ya da "Bisiklette" olduğunu görür. Bunun için:</p>
+  <ul>
+    <li>"Hareket algılama" açıksa telefonun kendi hareket algılaması (Android'de "Fiziksel etkinlik", iPhone'da "Hareket ve Fitness" izni) kullanılır. Hareket sensörlerinin ham verisi telefondan çıkmaz; sunucuya yalnızca durum etiketi (ör. "araçta") konum noktasıyla birlikte gönderilir.</li>
+    <li>Hareket algılama kapalıysa durum, konumun hızından tahmin edilir.</li>
+    <li>Durum etiketi konum geçmişiyle aynı sürede (<?= $days ?> gün) silinir. Durumunu tamamen gizlemek istersen konum paylaşımını kapatabilirsin.</li>
+  </ul>
+
+  <h2>Hız ve yolculuk özetleri</h2>
+  <p>Ayrıca izin verirsen araçtayken anlık hızın ve gidiş yönün, vardığında da yolculuk özetin (mesafe, süre, en yüksek hız) çemberine gösterilir. İzin vermezsen bunlar paylaşılmaz ve yolculuk özetlerin saklanmaz; "Araçta" durumun yine görünür. İzni Ben &gt; Hesap ayarları bölümünden istediğin an geri alabilirsin; o zaman saklanan özetlerin silinir.</p>
+
+  <h2>Profil fotoğrafı</h2>
+  <p>Profil fotoğrafı eklemek isteğe bağlıdır. Fotoğraf sunucumuzda küçültülüp yeniden kaydedilir; bu sırada fotoğrafın içindeki konum ve cihaz bilgileri (EXIF) silinir. Fotoğrafını yalnızca seninle aynı çemberde olanlar görür, herkese açık bir adresi yoktur. Fotoğrafı istediğin an kaldırabilirsin; hesabını silersen fotoğraf da silinir.</p>
+
+  <h2>Harita ve uydu görüntüsü</h2>
+  <p>Harita görüntüleri OpenFreeMap'ten, uydu görüntüleri (Uydu ya da Hibrit görünümü seçersen) Esri'den yüklenir. Bu sağlayıcılar telefonunun IP adresini ve ekranda baktığın harita bölgesini görür. Hesabın, konum kayıtların ve konum geçmişin onlara gönderilmez. Adresler de dış bir servise sorulmaz: geçmişteki durakların adı yalnızca senin tanımladığın yerlerden gelir.</p>
 
   <h2>SOS</h2>
   <p>SOS butonuna bastığınızda, paylaşımınız kapalı olsa bile o anki konumunuz tüm çemberlerinize acil bildirim olarak gönderilir. Bunu kendiniz başlattığınız için bu bir istisnadır.</p>
@@ -57,12 +74,13 @@ Layout::head('Gizlilik politikası', 'Ailem Nerede? hangi verileri neden toplad�
 
   <h2>Verilerinizi yönetin</h2>
   <ul>
-    <li><strong>İndirme:</strong> Ben &gt; Gizlilik &gt; Verilerimi indir</li>
-    <li><strong>Silme:</strong> Ben &gt; Gizlilik &gt; Hesabımı sil. Hesabınız ve tüm verileriniz kalıcı olarak silinir. Ayrıntılar: <a href="/hesap-silme">hesap silme</a>.</li>
+    <li><strong>Düzeltme:</strong> Ben &gt; Hesap ayarları bölümünden adını, e-posta adresini, şifreni ve fotoğrafını değiştirebilirsin.</li>
+    <li><strong>İndirme:</strong> Ben &gt; Hesap ayarları &gt; Verilerimi indir</li>
+    <li><strong>Silme:</strong> Ben &gt; Hesap ayarları &gt; Hesabımı sil. Hesabınız ve tüm verileriniz kalıcı olarak silinir. Ayrıntılar: <a href="/hesap-silme">hesap silme</a>.</li>
   </ul>
 
   <h2>Güvenlik</h2>
-  <p>Tüm bağlantılar HTTPS ile şifrelenir. Şifreler tek yönlü özet olarak saklanır. Oturum jetonları sunucuda yalnızca özet olarak tutulur ve çıkış yaptığınızda geçersiz olur.</p>
+  <p>Tüm bağlantılar HTTPS ile şifrelenir. Şifreler tek yönlü özet olarak saklanır. Oturum jetonları sunucuda yalnızca özet olarak tutulur ve çıkış yaptığınızda geçersiz olur. Şifrenizi değiştirdiğinizde diğer cihazlardaki oturumlarınız kapanır. E-posta adresiniz yalnızca yeni adrese gönderilen kodla değişir ve eski adrese bilgi verilir.</p>
 
   <h2>İletişim</h2>
   <p><?= Layout::legal('controller_name') ?>, <a href="mailto:<?= Layout::legal('contact_email') ?>"><?= Layout::legal('contact_email') ?></a></p>

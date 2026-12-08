@@ -27,6 +27,13 @@ final class AuthController
     public const TRIP_CONSENT_VERSION = '2026-12-v3';
 
     /**
+     * Gizlilik politikası, aydınlatma metni ve koşullar sayfalarında görünen metin sürümü.
+     * Rıza kayıtlarının sürümünden ayrıdır: CONSENT_VERSION yükselirse eski uygulamaların
+     * yolculuk rızası yeni sürüm sayılırdı (bkz. tripVersion).
+     */
+    public const TEXT_VERSION = '2026-12-v3';
+
+    /**
      * Yolculuk rızasının kaydedilecek sürümü: yalnızca istemci güncel metni gösterdiğini
      * (trip_summary_version) bildirirse güncel sürüm. Eski uygulama eski metni gösterip "evet"
      * derse eski sürüm yazılır; hız gizli kalır ve yeni sürüm metni yine sorulur.
