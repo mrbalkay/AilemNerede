@@ -206,6 +206,10 @@ class LocalNotifications {
   @visibleForTesting
   static void testIcinSifirla() {
     Dil.degisim.removeListener(_dilDegisti);
+    for (final z in _ornekZamanlayicilari.values) {
+      z.cancel();
+    }
+    _ornekZamanlayicilari.clear();
     _ready = false;
     _kanalDili = null;
   }
@@ -238,13 +242,19 @@ class LocalNotifications {
   /// Ses önizlemesi yapılabilen türler ("Bildirim sesleri" ekranı)
   static const ornekKanallar = ['varis', 'ayrilis', 'surus', 'uyari', 'acil'];
 
+  /// Örneği kaldıracak zamanlayıcılar (tür başına bir tane: yeniden çalınca öncekinin yerine geçer)
+  static final _ornekZamanlayicilari = <int, Timer>{};
+
   /// Türün kanalıyla örnek bildirim gösterir: kanalın gerçek sesi çalar (kullanıcının ayarlarıyla).
-  /// Bildirim izni yoksa (sorulabiliyorsa sorar) false döner. Örnek birkaç saniye sonra kaldırılır.
-  static Future<bool> ornekCal(String kanal) async {
-    if (kIsWeb) return false;
+  /// Bildirim izni yoksa (sorulabiliyorsa sorar) ya da tür telefonun ayarlarında kapalıysa çalmaz.
+  /// Örnek 8 saniye sonra kaldırılır.
+  static Future<OrnekSonuc> ornekCal(String kanal) async {
+    if (kIsWeb) return OrnekSonuc.izinYok;
     var durum = await Permission.notification.status;
     if (durum.isDenied) durum = await Permission.notification.request();
-    if (!(durum.isGranted || durum.isProvisional || durum.isLimited)) return false;
+    if (!(durum.isGranted || durum.isProvisional || durum.isLimited)) return OrnekSonuc.izinYok;
+    await init();
+    if (await _kanalKapali(kanal)) return OrnekSonuc.kanalKapali;
     final id = 0x7ff00000 + ornekKanallar.indexOf(kanal).clamp(0, 99);
     final (baslik, metin) = switch (kanal) {
       'varis' => ('📍 ${tx('Okul', 'School')}', tx('Ayşe okula vardı. (örnek bildirim)', 'Ayşe arrived at school. (sample)')),
@@ -254,10 +264,25 @@ class LocalNotifications {
       _ => ('🔋 Ayşe', tx('Pil seviyesi %15. (örnek bildirim)', 'Battery at 15%. (sample)')),
     };
     await show(id: id, title: baslik, body: metin, channel: kanal);
-    Timer(const Duration(seconds: 8), () {
+    _ornekZamanlayicilari.remove(id)?.cancel();
+    _ornekZamanlayicilari[id] = Timer(const Duration(seconds: 8), () {
+      _ornekZamanlayicilari.remove(id);
       _plugin.cancel(id: id).catchError((Object e) => debugPrint('Örnek bildirim kaldırılamadı: $e'));
     });
-    return true;
+    return OrnekSonuc.calindi;
+  }
+
+  /// Android: kullanıcı bu türün kanalını telefonun ayarlarından kapattı mı
+  static Future<bool> _kanalKapali(String kanal) async {
+    final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    if (android == null) return false;
+    try {
+      final hepsi = await android.getNotificationChannels();
+      return hepsi?.any((c) => c.id == kanal && c.importance == Importance.none) ?? false;
+    } catch (e) {
+      debugPrint('Bildirim kanalları okunamadı: $e');
+      return false;
+    }
   }
 
   /// [channel]: varis, ayrilis, surus, uyari, acil ya da chat (bkz. [kanal], [gecerliKanal])
@@ -290,4 +315,15 @@ class LocalNotifications {
       ),
     );
   }
+}
+
+/// [LocalNotifications.ornekCal] sonucu
+enum OrnekSonuc {
+  calindi,
+
+  /// Bildirim izni yok
+  izinYok,
+
+  /// Tür telefonun ayarlarında kapalı (Android kanal)
+  kanalKapali,
 }
