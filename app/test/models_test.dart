@@ -5,6 +5,29 @@ import 'package:ailemnerede/widgets/common.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('hesap alanları', () {
+    test('User fotoğraf ve bildirim alanlarını okur', () {
+      final u = User.fromJson({'id': 1, 'name': 'Ayşe', 'email': 'a@b.c', 'photo_version': 1700000000123, 'notify_battery_low': false, 'notify_trips': true});
+      expect(u.photoVersion, 1700000000123);
+      expect(u.notifyBatteryLow, isFalse);
+      expect(u.notifyTrips, isTrue);
+    });
+
+    test('eksik bildirim alanları açık sayılır', () {
+      final u = User.fromJson({'id': 1, 'name': 'Ayşe'});
+      expect(u.photoVersion, isNull);
+      expect(u.notifyBatteryLow, isTrue);
+      expect(u.notifyTrips, isTrue);
+    });
+
+    test('Member photo_version okur ve konumla korur', () {
+      final m = Member.fromJson({'id': 2, 'name': 'Can', 'photo_version': 42});
+      expect(m.photoVersion, 42);
+      expect(m.konumla(null).photoVersion, 42);
+      expect(Member.fromJson({'id': 2, 'name': 'Can'}).photoVersion, isNull);
+    });
+  });
+
   group('initialOf', () {
     test('Türkçe büyük harf kuralı', () {
       expect(initialOf('irem'), 'İ');

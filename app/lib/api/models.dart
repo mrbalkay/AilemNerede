@@ -11,8 +11,20 @@ class User {
   final String email;
   final String avatarColor;
   final String ageGroup;
+  final int? photoVersion;
+  final bool notifyBatteryLow;
+  final bool notifyTrips;
 
-  User({required this.id, required this.name, required this.email, required this.avatarColor, required this.ageGroup});
+  User({
+    required this.id,
+    required this.name,
+    required this.email,
+    required this.avatarColor,
+    required this.ageGroup,
+    this.photoVersion,
+    this.notifyBatteryLow = true,
+    this.notifyTrips = true,
+  });
 
   factory User.fromJson(Map<String, dynamic> j) => User(
         id: j['id'] as int,
@@ -20,6 +32,9 @@ class User {
         email: j['email'] as String? ?? '',
         avatarColor: j['avatar_color'] as String? ?? '#17A398',
         ageGroup: j['age_group'] as String? ?? 'adult',
+        photoVersion: j['photo_version'] as int?,
+        notifyBatteryLow: j['notify_battery_low'] as bool? ?? true,
+        notifyTrips: j['notify_trips'] as bool? ?? true,
       );
 }
 
@@ -105,6 +120,7 @@ class Member {
   final int id;
   final String name;
   final String avatarColor;
+  final int? photoVersion;
   final String role;
   final bool isMe;
   final bool sharingEnabled;
@@ -118,6 +134,7 @@ class Member {
     required this.id,
     required this.name,
     required this.avatarColor,
+    this.photoVersion,
     required this.role,
     required this.isMe,
     required this.sharingEnabled,
@@ -135,6 +152,7 @@ class Member {
         id: id,
         name: name,
         avatarColor: avatarColor,
+        photoVersion: photoVersion,
         role: role,
         isMe: isMe,
         sharingEnabled: sharingEnabled,
@@ -151,6 +169,7 @@ class Member {
       id: j['id'] as int,
       name: j['name'] as String,
       avatarColor: j['avatar_color'] as String? ?? '#17A398',
+      photoVersion: j['photo_version'] as int?,
       role: j['role'] as String? ?? 'member',
       isMe: j['is_me'] as bool? ?? false,
       sharingEnabled: j['sharing_enabled'] as bool? ?? true,

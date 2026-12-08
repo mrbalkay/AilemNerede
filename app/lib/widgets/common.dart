@@ -1,13 +1,24 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/api.dart';
 import '../api/models.dart';
+import '../services/foto_onbellegi.dart';
 import '../services/hareket.dart';
 import '../theme.dart';
 
 /// Üye avatarı: renkli daire + baş harf. Konumu eskiyse soluk görünür.
 class MemberAvatar extends StatelessWidget {
-  const MemberAvatar({super.key, required this.name, required this.color, this.size = 44, this.stale = false, this.sos = false});
+  const MemberAvatar({
+    super.key,
+    required this.name,
+    required this.color,
+    this.size = 44,
+    this.stale = false,
+    this.sos = false,
+    this.userId,
+    this.photoVersion,
+  });
 
   final String name;
   final String color;
@@ -15,9 +26,37 @@ class MemberAvatar extends StatelessWidget {
   final bool stale;
   final bool sos;
 
+  /// İkisi de doluysa profil fotoğrafı gösterilir (yüklenene kadar baş harf)
+  final int? userId;
+  final int? photoVersion;
+
+  Widget _bas(Color c) => CircleAvatar(
+        backgroundColor: stale ? Color.lerp(c, Colors.grey, 0.55) : c,
+        child: Text(
+          initialOf(name),
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * 0.4),
+        ),
+      );
+
+  Widget _foto(Uint8List bayt) {
+    final resim = CircleAvatar(backgroundColor: Colors.white, backgroundImage: MemoryImage(bayt));
+    return stale ? ColorFiltered(colorFilter: ColorFilter.mode(Colors.grey.withValues(alpha: 0.55), BlendMode.srcATop), child: resim) : resim;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = Renk.hex(color);
+    final id = userId;
+    Widget ic = _bas(c);
+    if (id != null && photoVersion != null) {
+      final hazir = FotoOnbellegi.hazir(id, photoVersion);
+      ic = hazir != null
+          ? _foto(hazir)
+          : FutureBuilder<Uint8List?>(
+              future: FotoOnbellegi.getir(id, photoVersion),
+              builder: (context, s) => s.data != null ? _foto(s.data!) : _bas(c),
+            );
+    }
     return Container(
       width: size,
       height: size,
@@ -28,13 +67,7 @@ class MemberAvatar extends StatelessWidget {
         boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 6, offset: Offset(0, 2))],
       ),
       padding: const EdgeInsets.all(1.5),
-      child: CircleAvatar(
-        backgroundColor: stale ? Color.lerp(c, Colors.grey, 0.55) : c,
-        child: Text(
-          initialOf(name),
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * 0.4),
-        ),
-      ),
+      child: ic,
     );
   }
 }

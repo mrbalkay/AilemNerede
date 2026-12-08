@@ -14,10 +14,11 @@ double _metre(List<double> a, List<double> b) {
   return 2 * r * asin(sqrt(h));
 }
 
-Member _uye(int id, {Map<String, dynamic>? konum, int? sos, String renk = '#17A398', String ad = 'Ayşe'}) => Member.fromJson({
+Member _uye(int id, {Map<String, dynamic>? konum, int? sos, String renk = '#17A398', String ad = 'Ayşe', int? foto}) => Member.fromJson({
       'id': id,
       'name': ad,
       'avatar_color': renk,
+      'photo_version': foto,
       'location': ?konum,
       'sos_id': ?sos,
     });
@@ -112,6 +113,17 @@ void main() {
       expect(uyeIkonAdi(a), uyeIkonAdi(_uye(2, konum: {'lat': 40, 'lng': 28, 'recorded_at': taze})), reason: 'aynı görünüm aynı resmi kullanır');
       expect(uyeIkonAdi(_uye(2, ad: 'Zeynep', konum: {'lat': 40, 'lng': 28, 'recorded_at': taze})), isNot(uyeIkonAdi(a)), reason: 'baş harf farklı');
     });
+  });
+
+  test('fotoğraf sürümü işaret adını değiştirir', () {
+    final taze = DateTime.now().toUtc().toIso8601String();
+    final k = {'lat': 41, 'lng': 29, 'recorded_at': taze};
+    final yok = uyeIkonAdi(_uye(1, konum: k));
+    final v1 = uyeIkonAdi(_uye(1, konum: k, foto: 1700000000001));
+    final v2 = uyeIkonAdi(_uye(1, konum: k, foto: 1700000000002));
+    expect({yok, v1, v2}, hasLength(3));
+    expect(uyeIkonAdi(_uye(2, konum: k, foto: 1700000000001)), isNot(v1), reason: 'fotoğraf kişiye özeldir');
+    expect(uyeIkonAdi(_uye(2, konum: k)), yok, reason: 'fotoğrafsız aynı görünüm aynı resmi paylaşır');
   });
 
   group('uyeIkonAdi hareket rozeti', () {

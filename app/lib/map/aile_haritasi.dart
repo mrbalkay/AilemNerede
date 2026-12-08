@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../api/models.dart';
 import '../config.dart';
+import '../services/foto_onbellegi.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'harita_stili.dart';
@@ -282,14 +283,25 @@ abstract final class HaritaResmi {
   }
 
   /// Üye işareti: MemberAvatar ile aynı görünüm (renkli daire, baş harf, eskiyse soluk, SOS'ta kırmızı halka)
-  static Future<Uint8List> uye(Member m) => _ciz(56, (c) {
+  /// [foto] varsa baş harf yerine profil fotoğrafı dairenin içine kırpılır.
+  static Future<Uint8List> uye(Member m, {ui.Image? foto}) => _ciz(56, (c) {
         const o = Offset(28, 27);
         c.drawCircle(o + const Offset(0, 2), 25, Paint()..color = const Color(0x40000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
         c.drawCircle(o, 25, Paint()..color = m.sosId != null ? Renk.sos : Colors.white);
         final renk = Renk.hex(m.avatarColor);
         final eski = m.location == null || isStale(m.location!.recordedAt);
-        c.drawCircle(o, m.sosId != null ? 21 : 22, Paint()..color = eski ? Color.lerp(renk, Colors.grey, 0.55)! : renk);
-        _yazi(c, m.initial, const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 20), o);
+        final yaricap = m.sosId != null ? 21.0 : 22.0;
+        if (foto != null) {
+          final alan = Rect.fromCircle(center: o, radius: yaricap);
+          c.save();
+          c.clipPath(Path()..addOval(alan));
+          paintImage(canvas: c, rect: alan, image: foto, fit: BoxFit.cover, filterQuality: FilterQuality.medium);
+          if (eski) c.drawRect(alan, Paint()..color = Colors.grey.withValues(alpha: 0.55));
+          c.restore();
+        } else {
+          c.drawCircle(o, yaricap, Paint()..color = eski ? Color.lerp(renk, Colors.grey, 0.55)! : renk);
+          _yazi(c, m.initial, const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 20), o);
+        }
         // Hareket rozeti: sağ altta beyaz daire içinde araç/yürüyüş/koşu/bisiklet simgesi
         final h = hareketRozeti(m);
         if (h != null) {
@@ -427,10 +439,23 @@ abstract final class HaritaKatmani {
     await c.setGeoJsonSource(uyeKatmani, uyeNoktalari(uyeler));
   }
 
+  /// Üyenin profil fotoğrafı (yoksa ya da alınamazsa null: baş harf çizilir)
+  static Future<ui.Image?> _foto(Member m) async {
+    final bayt = await FotoOnbellegi.getir(m.id, m.photoVersion);
+    if (bayt == null) return null;
+    try {
+      final kare = await (await ui.instantiateImageCodec(bayt, targetWidth: 132)).getNextFrame();
+      return kare.image;
+    } catch (e) {
+      debugPrint('Profil fotoğrafı çözülemedi: $e');
+      return null;
+    }
+  }
+
   static Future<void> _uyeResimleri(MapLibreMapController c, List<Member> uyeler) async {
     for (final m in uyeler.where((m) => m.location != null)) {
       final ad = uyeIkonAdi(m);
-      await _resimler(c).ekle(ad, () async => c.addImage(ad, await HaritaResmi.uye(m), false, 3));
+      await _resimler(c).ekle(ad, () async => c.addImage(ad, await HaritaResmi.uye(m, foto: await _foto(m)), false, 3));
     }
   }
 

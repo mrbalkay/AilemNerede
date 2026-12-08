@@ -96,7 +96,9 @@ double _sinh(double v) => (exp(v) - exp(-v)) / 2;
 String uyeIkonAdi(Member m) {
   final eski = m.location == null || isStale(m.location!.recordedAt);
   final renk = m.avatarColor.replaceAll('#', '').toLowerCase();
-  return 'uye-${m.initial.codeUnits.join('_')}-$renk-${eski ? 'e' : 't'}-${m.sosId != null ? 's' : 'n'}-${hareketRozeti(m)?.kisaltma ?? '-'}';
+  // Fotoğraf kişiye özeldir: adda kişi ve sürüm; fotoğrafsızlar aynı görünümü paylaşır
+  final foto = m.photoVersion == null ? 'p-' : 'p${m.id}_${m.photoVersion}';
+  return 'uye-${m.initial.codeUnits.join('_')}-$renk-${eski ? 'e' : 't'}-${m.sosId != null ? 's' : 'n'}-$foto-${hareketRozeti(m)?.kisaltma ?? '-'}';
 }
 
 /// İşaretin köşesindeki hareket rozeti: konum tazeyse (15 dk) ve kişi hareket ediyorsa

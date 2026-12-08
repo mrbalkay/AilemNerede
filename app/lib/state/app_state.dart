@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -6,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/api.dart';
 import '../api/models.dart';
 import '../config.dart';
+import '../services/foto_onbellegi.dart';
 import '../services/location_service.dart';
 import '../services/notifications.dart';
 import '../services/push.dart';
@@ -28,6 +30,7 @@ Duration yoklamaAraligi(List<Member> uyeler, {DateTime? simdi}) {
 /// Uygulamanın tek durum kaynağı: oturum, çemberler, seçili çember, yerler, akış yoklaması.
 class AppState extends ChangeNotifier {
   AppState() {
+    FotoOnbellegi.bagla(api.bytes);
     api.onUnauthorized = (e) {
       signOutMessage = e.isSuspended ? e.message : null;
       _signOutLocal();
@@ -297,6 +300,44 @@ class AppState extends ChangeNotifier {
     await api.delete('/circles/$circleId/members/$uid');
     await reloadCircles();
   }
+
+  void _kullaniciGuncelle(Map<String, dynamic> r) {
+    final u = r['user'];
+    if (u is Map<String, dynamic>) user = User.fromJson(u);
+    notifyListeners();
+  }
+
+  /// Ad ve renk; haritadaki kendi işaretin de yenilenir
+  Future<void> profilKaydet(String ad, String renk) async {
+    _kullaniciGuncelle(await api.patch('/me', {'name': ad.trim(), 'avatar_color': renk}));
+    await refreshDetail();
+  }
+
+  /// Sunucu bu cihaz dışındaki oturumları kapatır
+  Future<void> sifreDegistir(String mevcut, String yeni) async =>
+      _kullaniciGuncelle(await api.patch('/me', {'current_password': mevcut, 'password': yeni}));
+
+  /// Sunucu kare 512 px JPEG'e çevirir, konum üst verisini atar
+  Future<void> fotoYukle(Uint8List bayt) async {
+    _kullaniciGuncelle(await api.post('/me/photo', {'photo': base64Encode(bayt)}));
+    await refreshDetail();
+  }
+
+  Future<void> fotoSil() async {
+    _kullaniciGuncelle(await api.delete('/me/photo'));
+    await refreshDetail();
+  }
+
+  /// Yeni adrese 6 haneli kod gider (adres kullanılıyor olsa da yanıt aynıdır)
+  Future<void> epostaKoduIste(String eposta, String sifre) async {
+    await api.post('/me/email', {'email': eposta.trim(), 'current_password': sifre});
+  }
+
+  Future<void> epostaDogrula(String kod) async => _kullaniciGuncelle(await api.post('/me/email/verify', {'code': kod.trim()}));
+
+  /// Kişinin kendi alacağı düşük pil ve yolculuk özeti bildirimleri
+  Future<void> bildirimTercihi({bool? dusukPil, bool? yolculuk}) async =>
+      _kullaniciGuncelle(await api.patch('/me', {'notify_battery_low': ?dusukPil, 'notify_trips': ?yolculuk}));
 
   /// Geri alınırsa sunucu saklanan yolculuk özetlerini siler.
   Future<void> setTripSummaryConsent(bool granted) async {

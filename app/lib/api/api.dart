@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:async';
 import 'dart:convert';
 
@@ -39,6 +40,24 @@ class Api {
   Future<Map<String, dynamic>> put(String path, Map<String, dynamic> body) => _send('PUT', path, body);
   Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> body) => _send('PATCH', path, body);
   Future<Map<String, dynamic>> delete(String path, [Map<String, dynamic>? body]) => _send('DELETE', path, body);
+
+  /// JSON olmayan yanıt (profil fotoğrafı). 404 → null; diğer hatalar ApiException.
+  Future<Uint8List?> bytes(String path) async {
+    final token = await SessionStore.token();
+    final req = http.Request('GET', Uri.parse('${AppConfig.apiBase}$path'));
+    if (token != null) req.headers['Authorization'] = 'Bearer $token';
+    http.Response res;
+    try {
+      res = await http.Response.fromStream(await _client.send(req).timeout(_timeout));
+    } on TimeoutException {
+      throw ApiException(0, 'timeout', 'Sunucu yanıt vermedi. İnternet bağlantınızı kontrol edin.');
+    } catch (_) {
+      throw ApiException(0, 'network', 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.');
+    }
+    if (res.statusCode == 200) return res.bodyBytes;
+    if (res.statusCode == 404) return null;
+    throw ApiException(res.statusCode, 'http_${res.statusCode}', 'Beklenmeyen bir hata oluştu (${res.statusCode}).');
+  }
 
   Future<Map<String, dynamic>> _send(String method, String path, [Map<String, dynamic>? body]) async {
     final token = await SessionStore.token();

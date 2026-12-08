@@ -181,7 +181,7 @@ class _MemberScreenState extends State<MemberScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [
-          MemberAvatar(name: m.name, color: m.avatarColor, size: 36),
+          MemberAvatar(name: m.name, color: m.avatarColor, size: 36, userId: m.id, photoVersion: m.photoVersion),
           const SizedBox(width: 10),
           Expanded(child: Text(m.name, overflow: TextOverflow.ellipsis)),
         ]),

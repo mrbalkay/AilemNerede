@@ -82,7 +82,7 @@ class _MeTabState extends State<MeTab> {
       body: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
         if (u != null)
           ListTile(
-            leading: MemberAvatar(name: u.name, color: u.avatarColor, size: 52),
+            leading: MemberAvatar(name: u.name, color: u.avatarColor, size: 52, userId: u.id, photoVersion: u.photoVersion),
             title: Text(u.name, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
             subtitle: Text(u.email),
             trailing: const Icon(Icons.edit_rounded),

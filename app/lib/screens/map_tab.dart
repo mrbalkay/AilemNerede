@@ -317,7 +317,7 @@ class _MapTabState extends State<MapTab> {
                 else ...[
                   for (final m in d.members)
                     ListTile(
-                      leading: MemberAvatar(name: m.name, color: m.avatarColor, stale: m.location == null || isStale(m.location!.recordedAt), sos: m.sosId != null),
+                      leading: MemberAvatar(name: m.name, color: m.avatarColor, userId: m.id, photoVersion: m.photoVersion, stale: m.location == null || isStale(m.location!.recordedAt), sos: m.sosId != null),
                       title: Text(m.isMe ? '${m.name} (sen)' : m.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: Text(memberStatus(m)),
                       trailing: m.batteryLevel != null ? BatteryBadge(level: m.batteryLevel!, charging: m.batteryCharging) : null,

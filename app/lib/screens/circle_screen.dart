@@ -129,7 +129,7 @@ class CircleManageScreen extends StatelessWidget {
               ),
               for (final m in d.members)
                 ListTile(
-                  leading: MemberAvatar(name: m.name, color: m.avatarColor, size: 40),
+                  leading: MemberAvatar(name: m.name, color: m.avatarColor, size: 40, userId: m.id, photoVersion: m.photoVersion),
                   title: Text(m.isMe ? '${m.name} (sen)' : m.name),
                   subtitle: Text([
                     m.role == 'admin' ? 'Yönetici' : 'Üye',
