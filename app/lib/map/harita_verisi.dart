@@ -117,6 +117,65 @@ extension on Hareket {
       };
 }
 
+/// İki nokta arası metre (haversine)
+double mesafeM(LatLng a, LatLng b) {
+  const r = 6371008.8;
+  final f1 = a.latitude * pi / 180, f2 = b.latitude * pi / 180;
+  final df = f2 - f1, dl = (b.longitude - a.longitude) * pi / 180;
+  final h = sin(df / 2) * sin(df / 2) + cos(f1) * cos(f2) * sin(dl / 2) * sin(dl / 2);
+  return 2 * r * asin(min(1, sqrt(h)));
+}
+
+/// Doğruluğu 30 m'den kötü üyelerin çevresindeki soluk halka (2000 m ile sınırlı)
+GeoJson dogrulukHalkalari(List<Member> uyeler) => _koleksiyon([
+      for (final m in uyeler)
+        if (m.location case final l? when (l.accuracy ?? 0) > 30)
+          {
+            'type': 'Feature',
+            'id': m.id,
+            'properties': const <String, dynamic>{},
+            'geometry': {
+              'type': 'Polygon',
+              'coordinates': [cemberHalkasi(l.lat, l.lng, min(l.accuracy!, 2000))],
+            },
+          },
+    ]);
+
+/// Gidiş yönü (derece): yalnızca araçta, 10 km/sa ve üstünde, konum tazeyken. Sunucu rızası
+/// olmayanın yönünü göndermez; yön yoksa ok da yoktur.
+double? gidisYonu(Member m, {DateTime? simdi}) {
+  final l = m.location;
+  if (l == null || !konumTaze(l, simdi: simdi)) return null;
+  if (l.activity != Hareket.driving || l.heading == null || (l.speed ?? 0) < 10 / 3.6) return null;
+  return l.heading;
+}
+
+/// Yön oku noktaları
+GeoJson yonNoktalari(List<Member> uyeler, {DateTime? simdi}) => _koleksiyon([
+      for (final m in uyeler)
+        if (gidisYonu(m, simdi: simdi) case final yon?) _nokta(m.location!.lat, m.location!.lng, {'yon': yon}, id: m.id),
+    ]);
+
+/// İşaret eski yerinden yenisine kaydırılsın mı: ilk konumda, 2 km'den büyük sıçramada ve yerinde duranda hayır
+bool kaydirilsinMi(LatLng? a, LatLng b) {
+  if (a == null) return false;
+  final d = mesafeM(a, b);
+  return d >= 1 && d <= 2000;
+}
+
+/// Kayan işaretlerin t anındaki (0-1) konumları: kaydırılacak üyeler başlangıçla hedef arasında,
+/// diğerleri doğrudan hedefte.
+List<Member> araKonumlar(Map<int, LatLng> baslangic, List<Member> hedef, double t) => [
+      for (final m in hedef)
+        if (m.location case final l? when kaydirilsinMi(baslangic[m.id], LatLng(l.lat, l.lng)))
+          m.konumla(l.konumla(
+            baslangic[m.id]!.latitude + (l.lat - baslangic[m.id]!.latitude) * t,
+            baslangic[m.id]!.longitude + (l.lng - baslangic[m.id]!.longitude) * t,
+          ))
+        else
+          m,
+    ];
+
 /// Konumu bilinen üyeler. Özellik kimliği üye kimliğidir: dokunulan işaretten üye bulunur.
 GeoJson uyeNoktalari(List<Member> uyeler) => _koleksiyon([
       for (final m in uyeler)

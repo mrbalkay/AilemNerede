@@ -81,6 +81,10 @@ class MemberLocation {
 
   /// 1 m/s üstü ~ yürüyüş/araç
   bool get moving => (speed ?? 0) > 1.5;
+
+  /// Aynı konum bilgisi, başka koordinatta (haritada kayan işaretin ara konumları)
+  MemberLocation konumla(double lat, double lng) =>
+      MemberLocation(lat: lat, lng: lng, accuracy: accuracy, speed: speed, heading: heading, activity: activity, recordedAt: recordedAt);
 }
 
 class PlaceRef {
@@ -125,6 +129,21 @@ class Member {
   });
 
   String get initial => initialOf(name);
+
+  /// Aynı üye, başka konum bilgisiyle
+  Member konumla(MemberLocation? l) => Member(
+        id: id,
+        name: name,
+        avatarColor: avatarColor,
+        role: role,
+        isMe: isMe,
+        sharingEnabled: sharingEnabled,
+        location: l,
+        batteryLevel: batteryLevel,
+        batteryCharging: batteryCharging,
+        place: place,
+        sosId: sosId,
+      );
 
   factory Member.fromJson(Map<String, dynamic> j) {
     final b = j['battery'] as Map<String, dynamic>?;

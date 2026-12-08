@@ -263,6 +263,23 @@ abstract final class HaritaResmi {
         }
       });
 
+  /// Gidiş yönü oku: üye işaretiyle aynı merkezli saydam tuvalde üst kenarda üçgen. Harita
+  /// katmanı resmi yön kadar döndürür; ok işaretin çevresinde gidilen yöne bakar.
+  static Future<Uint8List> yonOku() => _ciz(72, (c) {
+        final yol = Path()
+          ..moveTo(36, 1.5)
+          ..lineTo(44, 13)
+          ..lineTo(28, 13)
+          ..close();
+        c.drawPath(yol.shift(const Offset(0, 1)), Paint()..color = const Color(0x40000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5));
+        c.drawPath(yol, Paint()..color = Renk.deniz);
+        c.drawPath(yol, Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..strokeJoin = StrokeJoin.round);
+      });
+
   /// Yer simgesi: beyaz daire içinde yer türünün simgesi
   static Future<Uint8List> yer(String ikon) => _ciz(32, (c) {
         const o = Offset(16, 15.5);
@@ -318,6 +335,25 @@ abstract final class HaritaKatmani {
 
   static Future<void> uyeleriEkle(MapLibreMapController c, List<Member> uyeler) async {
     await _uyeResimleri(c, uyeler);
+    // Doğruluk halkası ve yön oku işaretin altında çizilir
+    await c.addGeoJsonSource('uye-dogruluk', dogrulukHalkalari(uyeler));
+    await c.addFillLayer('uye-dogruluk', 'uye-dogruluk-dolgu', FillLayerProperties(fillColor: _hex(Renk.turkuaz), fillOpacity: 0.12), enableInteraction: false);
+    await c.addLineLayer('uye-dogruluk', 'uye-dogruluk-cizgi', LineLayerProperties(lineColor: _hex(Renk.turkuaz), lineOpacity: 0.4, lineWidth: 1), enableInteraction: false);
+    await _resimler(c).ekle('yon-oku', () async => c.addImage('yon-oku', await HaritaResmi.yonOku(), false, 3));
+    await c.addGeoJsonSource('uye-yon', yonNoktalari(uyeler));
+    await c.addSymbolLayer(
+      'uye-yon',
+      'uye-yon',
+      const SymbolLayerProperties(
+        iconImage: 'yon-oku',
+        iconRotate: ['get', 'yon'],
+        iconRotationAlignment: 'map',
+        iconPitchAlignment: 'map',
+        iconAllowOverlap: true,
+        iconIgnorePlacement: true,
+      ),
+      enableInteraction: false,
+    );
     await c.addGeoJsonSource(uyeKatmani, uyeNoktalari(uyeler));
     await c.addSymbolLayer(
       uyeKatmani,
@@ -345,6 +381,8 @@ abstract final class HaritaKatmani {
 
   static Future<void> uyeleriGuncelle(MapLibreMapController c, List<Member> uyeler) async {
     await _uyeResimleri(c, uyeler);
+    await c.setGeoJsonSource('uye-dogruluk', dogrulukHalkalari(uyeler));
+    await c.setGeoJsonSource('uye-yon', yonNoktalari(uyeler));
     await c.setGeoJsonSource(uyeKatmani, uyeNoktalari(uyeler));
   }
 

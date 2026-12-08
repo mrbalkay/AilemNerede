@@ -181,4 +181,82 @@ void main() {
       expect(f.map((x) => (x['properties'] as Map)['uc']), ['bas']);
     });
   });
+
+  group('doğruluk, yön, kaydırma', () {
+    final simdi = DateTime.utc(2026, 12, 8, 10);
+    Map<String, dynamic> konum({double lat = 41, double lng = 29, double? acc, double? hiz, double? yon, String? etk, Duration once = const Duration(minutes: 1)}) => {
+          'lat': lat,
+          'lng': lng,
+          'accuracy': ?acc,
+          'speed': ?hiz,
+          'heading': ?yon,
+          'activity': ?etk,
+          'recorded_at': simdi.subtract(once).toIso8601String(),
+        };
+
+    test("doğruluğu 30 m'den iyi olana halka yok", () {
+      final g = dogrulukHalkalari([_uye(1, konum: konum(acc: 25)), _uye(2, konum: konum(acc: 30)), _uye(3, konum: konum())]);
+      expect(g['features'], isEmpty);
+    });
+
+    test("kötü doğrulukta metre ölçekli halka (2000 m ile sınırlı)", () {
+      final g = dogrulukHalkalari([_uye(1, konum: konum(acc: 120)), _uye(2, konum: konum(acc: 5000))]);
+      final f = (g['features'] as List).cast<Map<String, dynamic>>();
+      expect(f.map((x) => x['id']), [1, 2]);
+      final h1 = ((f[0]['geometry'] as Map)['coordinates'] as List).first as List;
+      final h2 = ((f[1]['geometry'] as Map)['coordinates'] as List).first as List;
+      expect(_metre([29, 41], (h1.first as List).cast<double>()), closeTo(120, 2));
+      expect(_metre([29, 41], (h2.first as List).cast<double>()), closeTo(2000, 20));
+    });
+
+    test('araçta ve hızlıyken yön oku', () {
+      final m = _uye(1, konum: konum(hiz: 12, yon: 87, etk: 'driving'));
+      expect(gidisYonu(m, simdi: simdi), 87);
+      final g = yonNoktalari([m], simdi: simdi);
+      expect(((g['features'] as List).single as Map)['properties'], {'yon': 87.0});
+    });
+
+    test('yön yoksa ok yok', () {
+      expect(gidisYonu(_uye(1, konum: konum(hiz: 12, etk: 'driving')), simdi: simdi), isNull);
+      expect(gidisYonu(_uye(1, konum: konum(etk: 'driving', yon: 90)), simdi: simdi), isNull);
+    });
+
+    test("yürürken ya da 10 km/sa altında ok yok", () {
+      expect(gidisYonu(_uye(1, konum: konum(hiz: 12, yon: 10, etk: 'walking')), simdi: simdi), isNull);
+      expect(gidisYonu(_uye(1, konum: konum(hiz: 2.7, yon: 10, etk: 'driving')), simdi: simdi), isNull);
+      expect(gidisYonu(_uye(1, konum: konum(hiz: 2.8, yon: 10, etk: 'driving')), simdi: simdi), 10);
+    });
+
+    test('eski konumda ok yok', () {
+      expect(gidisYonu(_uye(1, konum: konum(hiz: 12, yon: 10, etk: 'driving', once: const Duration(minutes: 20))), simdi: simdi), isNull);
+    });
+
+    test("2 km'den büyük sıçrama kaydırılmaz", () {
+      expect(kaydirilsinMi(null, const LatLng(41, 29)), isFalse);
+      expect(kaydirilsinMi(const LatLng(41, 29), const LatLng(41.01, 29)), isTrue); // ~1.1 km
+      expect(kaydirilsinMi(const LatLng(41, 29), const LatLng(41.02, 29)), isFalse); // ~2.2 km
+      expect(kaydirilsinMi(const LatLng(41, 29), const LatLng(41, 29)), isFalse);
+    });
+
+    test('ara konum doğrusal', () {
+      final hedef = [_uye(1, konum: konum(lat: 41.01, lng: 29.01, acc: 50)), _uye(2, konum: konum(lat: 42, lng: 30))];
+      final ara = araKonumlar({1: const LatLng(41, 29), 2: const LatLng(40, 28)}, hedef, 0.5);
+      expect(ara[0].location!.lat, closeTo(41.005, 1e-9));
+      expect(ara[0].location!.lng, closeTo(29.005, 1e-9));
+      expect(ara[0].location!.accuracy, 50);
+      expect(ara[0].name, 'Ayşe');
+      // 2 km'den uzak: doğrudan hedefte
+      expect(ara[1].location!.lat, 42);
+      expect(araKonumlar({1: const LatLng(41, 29)}, hedef, 1)[0].location!.lat, 41.01);
+    });
+
+    test('kaydırma ortasında yeni hedef ara konumdan başlar', () {
+      final ilk = [_uye(1, konum: konum(lat: 41.01, lng: 29))];
+      final yarim = araKonumlar({1: const LatLng(41, 29)}, ilk, 0.5);
+      final gosterilen = {for (final m in yarim) m.id: LatLng(m.location!.lat, m.location!.lng)};
+      final yeni = [_uye(1, konum: konum(lat: 41.012, lng: 29))];
+      expect(araKonumlar(gosterilen, yeni, 0)[0].location!.lat, closeTo(41.005, 1e-9));
+      expect(araKonumlar(gosterilen, yeni, 1)[0].location!.lat, 41.012);
+    });
+  });
 }

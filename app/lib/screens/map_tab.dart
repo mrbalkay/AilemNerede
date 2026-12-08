@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../api/models.dart';
 import '../map/aile_haritasi.dart';
 import '../map/harita_turu.dart';
+import '../map/harita_verisi.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -39,6 +40,15 @@ class _MapTabState extends State<MapTab> {
   Object? _sonYerler;
   Future<void> _sira = Future.value();
 
+  /// Haritada şu an çizili üye konumları (kayan işaret buradan başlar)
+  Map<int, LatLng> _gosterilen = {};
+  int _kaydirma = 0;
+
+  static Map<int, LatLng> _konumlar(List<Member> uyeler) => {
+        for (final m in uyeler)
+          if (m.location != null) m.id: LatLng(m.location!.lat, m.location!.lng),
+      };
+
   @override
   void dispose() {
     _c?.onFeatureTapped.remove(_dokunuldu);
@@ -60,6 +70,7 @@ class _MapTabState extends State<MapTab> {
     HaritaKatmani.stilYuklendi(c);
     await HaritaKatmani.yerleriEkle(c, app.places);
     await HaritaKatmani.uyeleriEkle(c, uyeler);
+    _gosterilen = _konumlar(uyeler);
     if (!mounted) return;
     setState(() => _hazir = true);
     final d = app.detail;
@@ -77,14 +88,30 @@ class _MapTabState extends State<MapTab> {
     final yerDegisti = !identical(yerler, _sonYerler);
     _sonUyeler = uyeler;
     _sonYerler = yerler;
+    final no = uyeDegisti ? ++_kaydirma : _kaydirma;
     _sira = _sira.then((_) async {
       try {
         if (yerDegisti) await HaritaKatmani.yerleriGuncelle(c, yerler);
-        if (uyeDegisti) await HaritaKatmani.uyeleriGuncelle(c, uyeler ?? const []);
+        if (uyeDegisti && no == _kaydirma) await _kaydir(c, uyeler ?? const [], no);
       } catch (e) {
         debugPrint('Harita güncellenemedi: $e');
       }
     });
+  }
+
+  /// İşaretler ~1 sn içinde eski yerden yenisine kayar. Bu sırada yeni veri gelirse kaydırma
+  /// bırakılır; yenisi o an çizili ara konumdan başlar (işaret ışınlanmaz, geri dönmez).
+  Future<void> _kaydir(MapLibreMapController c, List<Member> hedef, int no) async {
+    final bas = Map.of(_gosterilen);
+    final kayan = hedef.any((m) => m.location != null && kaydirilsinMi(bas[m.id], LatLng(m.location!.lat, m.location!.lng)));
+    final kareler = kayan ? 12 : 1;
+    for (var i = 1; i <= kareler; i++) {
+      if (no != _kaydirma || !mounted) return;
+      final ara = araKonumlar(bas, hedef, i / kareler);
+      await HaritaKatmani.uyeleriGuncelle(c, ara);
+      _gosterilen = _konumlar(ara);
+      if (i < kareler) await Future<void>.delayed(const Duration(milliseconds: 80));
+    }
   }
 
   void _dokunuldu(Point<double> nokta, LatLng konum, String id, String katman, Annotation? _) {
