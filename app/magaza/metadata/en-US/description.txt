@@ -8,6 +8,8 @@ WHAT IT DOES
 • Place alerts: add places like Home, School and Work. Get notified when someone arrives or leaves.
 • Activity: who arrived where, who left, whose battery is running low, in order through the day.
 • Daily history: the route a member took that day, for up to 30 days.
+• Emergency mode: when AFAD (Türkiye's disaster agency) publishes a major earthquake, family members near it are asked "Are you OK?". Who is safe, who needs help, last locations and your family meeting point on one screen. You can also start it yourself at any time. Without internet you can report your status with a ready-made SMS (you send it; mobile network required).
+• Emergency preparedness: family meeting point, emergency kit checklist with expiry reminders, recent earthquakes (Source: AFAD).
 • SOS button: press and hold; when the countdown ends, your whole circle gets an urgent alert with your location.
 • Request a location update: ask a member for their current location with one tap.
 • Low battery alert: the circle is told when a member's phone is about to turn off.
@@ -29,6 +31,6 @@ BACKGROUND LOCATION
 
 For place alerts to work while the app is closed, location permission must be set to "Always". Continued use of GPS running in the background can decrease battery life.
 
-The SOS button does not replace emergency services. If your life is in danger, call your local emergency number first.
+The SOS button and emergency mode do not replace emergency services. If your life is in danger, call your local emergency number first. Emergency mode is not an early warning system; earthquake information is data published by AFAD's Earthquake Department. Ailem Nerede? is not a government app.
 
 The app is available in Turkish and English.
