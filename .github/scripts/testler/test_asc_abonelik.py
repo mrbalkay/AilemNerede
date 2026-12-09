@@ -330,6 +330,38 @@ class KurulumTesti(Temel):
         self.assertIn(('DELETE', '/v1/subscriptionAppStoreReviewScreenshots/SSX'), s.yollar())
         self.assertEqual(next(v for v in s.ekranlar.values() if v['abonelik'] == 'SUBX')['durum'], 'COMPLETE')
 
+    def test_takili_ekran_goruntusu_istenince_yeniden_yuklenir(self):
+        # Apple'da saatlerce UPLOAD_COMPLETE'te kalan görsel yalnızca açıkça istenince silinip yeniden yüklenir;
+        # işlenmiş (COMPLETE) görsellere dokunulmaz
+        s = self.sahte
+        s.gruplar['GRPX'] = {'referenceName': 'AilemNerede Paketler'}
+        s.abonelikler['SUBX'] = {'productId': 'ailemnerede_pro_aylik', 'name': 'x', 'grup': 'GRPX', 'state': 'MISSING_METADATA'}
+        s.abonelikler['SUBY'] = {'productId': 'ailemnerede_pro_yillik', 'name': 'y', 'grup': 'GRPX', 'state': 'READY_TO_SUBMIT'}
+        md5 = hashlib.md5(PNG).hexdigest()
+        s.ekranlar['SSX'] = {'abonelik': 'SUBX', 'fileName': 'pro.png', 'fileSize': len(PNG), 'durum': 'UPLOAD_COMPLETE',
+                             'sourceFileChecksum': md5}
+        s.ekranlar['SSY'] = {'abonelik': 'SUBY', 'fileName': 'pro.png', 'fileSize': len(PNG), 'durum': 'COMPLETE',
+                             'sourceFileChecksum': md5}
+        k = self.kurulum()
+        k.ekran_yenile = True
+        k.calistir()
+        self.assertIn(('DELETE', '/v1/subscriptionAppStoreReviewScreenshots/SSX'), s.yollar())
+        self.assertNotIn(('DELETE', '/v1/subscriptionAppStoreReviewScreenshots/SSY'), s.yollar())
+        self.assertEqual(next(v for v in s.ekranlar.values() if v['abonelik'] == 'SUBX')['durum'], 'COMPLETE')
+        self.assertTrue(any('ailemnerede_pro_aylik: inceleme ekran görüntüsü yüklendi' in y for y in k.yapilan), k.yapilan)
+
+    def test_ekran_yenile_secenegi_komut_satirindan_gecer(self):
+        spec_yolu = os.path.join(self.kok, 'spec.json')
+        with open(spec_yolu, 'w', encoding='utf-8') as f:
+            json.dump(ornek_spec(), f)
+        s = self.sahte
+        s.gruplar['GRPX'] = {'referenceName': 'AilemNerede Paketler'}
+        s.abonelikler['SUBX'] = {'productId': 'ailemnerede_pro_aylik', 'name': 'x', 'grup': 'GRPX', 'state': 'MISSING_METADATA'}
+        s.ekranlar['SSX'] = {'abonelik': 'SUBX', 'fileName': 'pro.png', 'fileSize': len(PNG), 'durum': 'UPLOAD_COMPLETE',
+                             'sourceFileChecksum': hashlib.md5(PNG).hexdigest()}
+        aa.main(['kur', '--spec', spec_yolu, '--ekran-yenile'], asc=self.asc, kok=self.kok, yaz=self.yaz)
+        self.assertIn(('DELETE', '/v1/subscriptionAppStoreReviewScreenshots/SSX'), s.yollar())
+
     def test_ayni_ekran_goruntusu_yeniden_yuklenmez_farkli_olan_bildirilir(self):
         self.kurulum().calistir()
         with open(os.path.join(self.kok, 'gorsel', 'pro.png'), 'wb') as f:

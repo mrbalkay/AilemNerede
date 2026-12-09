@@ -270,6 +270,8 @@ class Kurulum:
         self.asc, self.spec, self.app_id, self.secilen, self.kok, self.yaz = asc, spec, app_id, secilen, kok, yaz
         self.yapilan, self.eksik, self.hatalar = [], [], []
         self._bolgeler = None
+        # True: Apple'da UPLOAD_COMPLETE'te takılı kalan inceleme görseli silinip yeniden yüklenir
+        self.ekran_yenile = False
 
     def adim(self, ad, fn, *args):
         self.yaz(f'\n== {ad}')
@@ -563,12 +565,17 @@ class Kurulum:
                     self.yaz(f'  App Store Connect\'teki ekran görüntüsü depodakinden farklı; değiştirilmedi ({u["ekran_goruntusu"]})')
                     self.eksik.append(f'{u["kimlik"]}: inceleme ekran görüntüsü depodakinden farklı (değiştirmek için App Store Connect\'te elle)')
                 return
-            if (a.get('assetDeliveryState') or {}).get('state') == 'UPLOAD_COMPLETE':
-                # Yüklendi, Apple hâlâ işliyor: silinmez (yoksa her çalıştırma işlemeyi baştan başlatır)
+            if (a.get('assetDeliveryState') or {}).get('state') == 'UPLOAD_COMPLETE' and not self.ekran_yenile:
+                # Yüklendi, Apple hâlâ işliyor: silinmez (yoksa her çalıştırma işlemeyi baştan başlatır).
+                # Saatlerce böyle kalırsa kur --ekran-yenile ile silinip yeniden yüklenir.
                 self.yaz('  ekran görüntüsü yüklendi, Apple işliyor; dokunulmadı')
-                self.eksik.append(f'{u["kimlik"]}: inceleme ekran görüntüsü Apple\'da işleniyor (biraz sonra durum ile bakın)')
+                self.eksik.append(f'{u["kimlik"]}: inceleme ekran görüntüsü Apple\'da işleniyor (biraz sonra durum ile bakın;'
+                                  ' saatlerce böyle kalırsa kur ve ekran_yenile ile yeniden yükleyin)')
                 return
-            # Yarım kalmış (AWAITING_UPLOAD) ya da başarısız (FAILED) yükleme: silinip yeniden yüklenir
+            # Yarım kalmış (AWAITING_UPLOAD), başarısız (FAILED) ya da istenince takılı (UPLOAD_COMPLETE)
+            # yükleme: silinip yeniden yüklenir
+            if (a.get('assetDeliveryState') or {}).get('state') == 'UPLOAD_COMPLETE':
+                self.yaz('  Apple\'da takılı kalan ekran görüntüsü siliniyor, yeniden yüklenecek')
             self.asc.istek('DELETE', f'/v1/subscriptionAppStoreReviewScreenshots/{var["id"]}')
         _, r = self.asc.istek('POST', '/v1/subscriptionAppStoreReviewScreenshots', {'data': {
             'type': 'subscriptionAppStoreReviewScreenshots',
@@ -848,6 +855,8 @@ def main(argv=None, asc=None, kok=KOK, yaz=print, pubspec=None):
     p.add_argument('islem', choices=['durum', 'koruma', 'kur', 'gonder-ekle'])
     p.add_argument('--urunler', default='pro', choices=['pro', 'pro+gold'])
     p.add_argument('--spec', default=SPEC_YOLU)
+    p.add_argument('--ekran-yenile', action='store_true',
+                   help='kur: Apple\'da işlenmeden takılı kalan (UPLOAD_COMPLETE) inceleme görsellerini yeniden yükle')
     a = p.parse_args(argv)
     spec = spec_oku(a.spec)
     hatalar = spec_dogrula(spec)
@@ -873,7 +882,9 @@ def main(argv=None, asc=None, kok=KOK, yaz=print, pubspec=None):
             # Kurulum ürün seçiminden bağımsızdır: hepsi tanım sırasıyla (Gold seviye 1 önce) kurulur;
             # seçim yalnızca hangi aboneliklerin incelemeye gönderileceğini belirler (gonder-ekle)
             yaz('Kurulacak ürünler (hepsi):', ', '.join(u['kimlik'] for u in spec['urunler']))
-            k = Kurulum(asc, spec, app_id, spec['urunler'], kok=kok, yaz=yaz).calistir()
+            k = Kurulum(asc, spec, app_id, spec['urunler'], kok=kok, yaz=yaz)
+            k.ekran_yenile = a.ekran_yenile
+            k.calistir()
             k.ozet()
             return 1 if k.hatalar else 0
         gonder_ekle(asc, app_id, spec, secilen, pubspec or os.path.join(kok, 'app', 'pubspec.yaml'), yaz=yaz)
