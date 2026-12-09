@@ -70,6 +70,9 @@ jobs:
       SHOREBIRD_VAR: ${{ secrets.SHOREBIRD_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
+      # Shorebird kendi Flutter'ını ve motorunu indirir: ücretsiz makinede disk dolmasın
+      - name: Disk aç
+        run: ../.github/scripts/disk-ac.sh
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21' }
       - uses: subosito/flutter-action@v2
