@@ -14,6 +14,7 @@ use AilemNerede\Core\Response;
 use AilemNerede\Core\V;
 use AilemNerede\Services\Accounts;
 use AilemNerede\Services\Circles;
+use AilemNerede\Services\Kaza;
 use AilemNerede\Services\Mailer;
 
 final class AuthController
@@ -30,11 +31,17 @@ final class AuthController
     public const TRIP_CONSENT_VERSION = '2026-12-v4';
 
     /**
+     * Kaza algılama rızası metninin sürümü (yolculuk rızasından bağımsız). Yalnızca bu sürüme verilmiş
+     * "evet" kaza bildirimini açar; metin değişirse uygulamadaki sürümle birlikte yükseltilir.
+     */
+    public const CRASH_CONSENT_VERSION = '2026-12-v1';
+
+    /**
      * Gizlilik politikası, aydınlatma metni ve koşullar sayfalarında görünen metin sürümü.
      * Rıza kayıtlarının sürümünden ayrıdır: CONSENT_VERSION yükselirse eski uygulamaların
      * yolculuk rızası yeni sürüm sayılırdı (bkz. tripVersion).
      */
-    public const TEXT_VERSION = '2026-12-v7';
+    public const TEXT_VERSION = '2026-12-v8';
 
     /**
      * Yolculuk rızasının kaydedilecek sürümü: yalnızca istemci güncel metni gösterdiğini
@@ -44,6 +51,12 @@ final class AuthController
     private static function tripVersion(array $kaynak): string
     {
         return ($kaynak['trip_summary_version'] ?? null) === self::TRIP_CONSENT_VERSION ? self::TRIP_CONSENT_VERSION : self::CONSENT_VERSION;
+    }
+
+    /** Kaza algılama rızasının kaydedilecek sürümü: istemci güncel metni gösterdiğini bildirmezse eski sayılır */
+    private static function crashVersion(array $kaynak): string
+    {
+        return ($kaynak['crash_detection_version'] ?? null) === self::CRASH_CONSENT_VERSION ? self::CRASH_CONSENT_VERSION : self::CONSENT_VERSION;
     }
 
     private const COLORS = ['#0E7C7B', '#F2724B', '#6C5CE7', '#E84393', '#00A8E8', '#F5A623', '#27AE60', '#8E44AD'];
@@ -220,6 +233,8 @@ final class AuthController
                 'push_abroad' => self::hasConsent(Auth::id(), 'push_abroad'),
                 // null: hiç sorulmamış (eski hesaplar); uygulama bir kez sorar
                 'trip_summary' => self::consentState(Auth::id(), 'trip_summary'),
+                // null: sorulmamış ya da eski metne verilmiş; uygun olana (GET /features > crash_detection) uygulama sorar
+                'crash_detection' => self::consentState(Auth::id(), Kaza::RIZA),
             ],
             'circles' => array_map(static fn ($c) => [
                 'id' => (int) $c['id'],
@@ -439,6 +454,11 @@ final class AuthController
                    FROM disaster_responses r JOIN disaster_checks c ON c.id = r.check_id WHERE r.user_id = ? ORDER BY c.id',
                 [$uid]
             ),
+            // Kaza algılama (90 gün saklanır). Ham sensör verisi telefondan çıkmaz; burada yalnızca gönderilenler.
+            'crash_events' => Db::all(
+                'SELECT lat, lng, g_force, speed_kmh, `trigger`, status, detected_at, created_at, updated_at FROM crash_events WHERE user_id = ? ORDER BY id',
+                [$uid]
+            ),
             'trips' => Db::all(
                 'SELECT started_at, ended_at, start_lat, start_lng, end_lat, end_lng, distance_m, max_speed_kmh, avg_speed_kmh FROM trips WHERE user_id = ? ORDER BY started_at',
                 [$uid]
@@ -462,28 +482,33 @@ final class AuthController
      * rızası (KVKK m.9). Geri alınırsa tüm cihaz bildirim jetonları silinir.
      * trip_summary: biten yolculukların özetinin (mesafe, süre, hız) çemberlerle paylaşılması. Geri
      * alınırsa saklanan yolculuklar, yarım yolculuk durumu ve akıştaki özetler silinir.
+     * crash_detection: kaza algılama (crash_detection_version ile güncel metin sürümü). Geri alınırsa
+     * kişinin kaza kayıtları ve akıştaki kaza olayları silinir; uygulama algılamayı durdurur.
      */
     public static function updateConsents(Request $req): Response
     {
         $uid = Auth::id();
         $b = $req->body;
-        $types = array_values(array_filter(['push_abroad', 'trip_summary'], static fn ($t) => array_key_exists($t, $b)));
+        $types = array_values(array_filter(['push_abroad', 'trip_summary', Kaza::RIZA], static fn ($t) => array_key_exists($t, $b)));
         if ($types === []) {
-            throw HttpException::badRequest(Dil::t("'push_abroad' ya da 'trip_summary' alanı zorunludur.", "'push_abroad' or 'trip_summary' is required."));
+            throw HttpException::badRequest(Dil::t(
+                "'push_abroad', 'trip_summary' ya da 'crash_detection' alanı zorunludur.",
+                "'push_abroad', 'trip_summary' or 'crash_detection' is required."
+            ));
         }
         $out = [];
         foreach ($types as $type) {
             $out[$type] = V::bool($b, $type);
         }
-        $tripVersion = self::tripVersion($b);
-        Db::transaction(static function () use ($uid, $out, $req, $tripVersion): void {
+        $versions = ['trip_summary' => self::tripVersion($b), Kaza::RIZA => self::crashVersion($b)];
+        Db::transaction(static function () use ($uid, $out, $req, $versions): void {
             // Konum yüklemesiyle aynı kilit (LocationController::upload): yarışta yolculuk yeniden oluşmasın
             Db::one('SELECT id FROM users WHERE id = ? FOR UPDATE', [$uid]);
             foreach ($out as $type => $granted) {
                 Db::insert('consents', [
                     'user_id' => $uid,
                     'type' => $type,
-                    'version' => $type === 'trip_summary' ? $tripVersion : self::CONSENT_VERSION,
+                    'version' => $versions[$type] ?? self::CONSENT_VERSION,
                     'granted' => $granted ? 1 : 0,
                     'ip' => $req->ip,
                 ]);
@@ -499,17 +524,22 @@ final class AuthController
                 Db::run('DELETE FROM trips WHERE user_id = ?', [$uid]);
                 Db::run("DELETE FROM events WHERE actor_id = ? AND type = 'trip_completed'", [$uid]);
             }
+            if (($out[Kaza::RIZA] ?? true) === false) {
+                Db::run('DELETE FROM crash_events WHERE user_id = ?', [$uid]);
+                Db::run("DELETE FROM events WHERE actor_id = ? AND type IN ('crash_detected', 'crash_cancelled')", [$uid]);
+            }
         });
         return new Response(['consents' => [
             'push_abroad' => array_key_exists('push_abroad', $out) ? $out['push_abroad'] : self::hasConsent($uid, 'push_abroad'),
             // Eski metne verilmiş "evet" null döner (yeni metin sorulacak)
             'trip_summary' => self::consentState($uid, 'trip_summary'),
+            'crash_detection' => self::consentState($uid, Kaza::RIZA),
         ]]);
     }
 
     /**
      * Son kararı: true/false, hiç sorulmamışsa null. Yolculuk rızasında eski metin sürümüne verilmiş
-     * "evet" de null sayılır: uygulama güncel metni bir kez sorar.
+     * "evet" de null sayılır: uygulama güncel metni bir kez sorar. Kaza algılama rızasında da aynı.
      */
     public static function consentState(int $userId, string $type): ?bool
     {
@@ -521,6 +551,9 @@ final class AuthController
             return null;
         }
         if ($type === 'trip_summary' && (int) $r['granted'] === 1 && $r['version'] !== self::TRIP_CONSENT_VERSION) {
+            return null;
+        }
+        if ($type === Kaza::RIZA && (int) $r['granted'] === 1 && $r['version'] !== self::CRASH_CONSENT_VERSION) {
             return null;
         }
         return (bool) $r['granted'];

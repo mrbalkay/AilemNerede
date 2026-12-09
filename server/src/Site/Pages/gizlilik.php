@@ -63,6 +63,16 @@ Layout::head('Gizlilik politikası', 'Ailem Nerede? hangi verileri neden toplad�
     <li>"Gold çıkınca haber ver" dersen yalnızca bunu istediğin bilgisi saklanır; istediğin an vazgeçebilirsin.</li>
   </ul>
 
+  <h2>Kaza algılama</h2>
+  <p>Kaza algılama Gold paketin parçasıdır (şimdilik beta erişimiyle de denenebilir) ve yalnızca ayrıca izin verirsen çalışır. Her kazayı algılamaz; 112'nin yerini tutmaz. Acil durumda 112'yi arayın.</p>
+  <ul>
+    <li>Yalnızca araçtayken çalışır: telefonun hareket sensörü ciddi bir darbe ve ardından aracın durduğunu görürse sana "İyi misin?" diye sorulur.</li>
+    <li>"İyiyim" dersen sunucuya hiçbir şey gönderilmez. "Yardım çağır" dersen ya da 30 saniye içinde yanıt vermezsen bütün çemberlerine acil bildirim gider; konum paylaşımın kapalı olsa da o anki konumun eklenir (SOS gibi).</li>
+    <li>Sunucuya yalnızca algılama zamanı, konumun, ölçülen en yüksek darbe (g), hızın ve tetik türü (yanıt yok / yardım istendi) gider. Hareket sensörünün ham verisi telefondan çıkmaz.</li>
+    <li>Kaza kayıtların 90 gün sonra kendiliğinden silinir ve veri indirmeye dahildir. Kaza verilerin sigorta şirketlerine ya da acentelere verilmez, satılmaz.</li>
+    <li>Uygulama 112'yi kendiliğinden aramaz; "112'yi ara" düğmesine sen basarsın. İzni istediğin an geri alabilirsin; algılama durur ve kaza kayıtların silinir.</li>
+  </ul>
+
   <h2>Profil fotoğrafı</h2>
   <p>Profil fotoğrafı eklemek isteğe bağlıdır. Fotoğraf sunucumuzda küçültülüp yeniden kaydedilir; bu sırada fotoğrafın içindeki konum ve cihaz bilgileri (EXIF) silinir. Fotoğrafını yalnızca seninle aynı çemberde olanlar görür, herkese açık bir adresi yoktur. Fotoğrafı istediğin an kaldırabilirsin; hesabını silersen fotoğraf da silinir.</p>
 

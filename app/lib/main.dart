@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import 'app.dart';
 import 'l10n/dil.dart';
+import 'services/kaza_yonlendirme.dart';
 import 'services/notifications.dart';
 import 'services/push.dart';
 import 'services/yasam_dongusu.dart';
@@ -15,7 +16,11 @@ import 'map/harita_turu.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (!kIsWeb) FlutterForegroundTask.initCommunicationPort();
+  if (!kIsWeb) {
+    FlutterForegroundTask.initCommunicationPort();
+    // Android: kaza algılama konum paylaşımının ön plan hizmetinde çalışır; durumu buradan gelir
+    FlutterForegroundTask.addTaskDataCallback(KazaYonlendirme.gorevVerisi);
+  }
   await Dil.yukle();
   await initializeDateFormatting('tr');
   await initializeDateFormatting('en');

@@ -84,6 +84,8 @@ final class View
         'askiya-alindi' => 'Kullanıcı askıya alındı; tüm oturumları kapatıldı.',
         'askidan-cikti' => 'Kullanıcı askıdan çıkarıldı.',
         'silindi' => 'Hesap ve bağlı tüm veriler silindi.',
+        'kaza-beta-acik' => 'Kaza algılama beta erişimi açıldı.',
+        'kaza-beta-kapali' => 'Kaza algılama beta erişimi kapatıldı.',
         'kaydedildi' => 'Kaydedildi.',
         'eklendi' => 'Yönetici eklendi.',
         'sifre' => 'Şifren değişti.',

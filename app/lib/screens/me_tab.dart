@@ -13,6 +13,7 @@ import 'afet_hazirligi_ekrani.dart';
 import 'bildirim_sesleri_ekrani.dart';
 import 'circle_screen.dart';
 import 'hesap_ekrani.dart';
+import 'kaza_algilama_ekrani.dart';
 import 'map_tab.dart';
 import 'onboarding_screens.dart';
 import 'paketler/paketler_ekrani.dart';
@@ -140,6 +141,11 @@ class _MeTabState extends State<MeTab> {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AfetHazirligiEkrani())),
           ),
+        ],
+        // Kaza algılama (Gold ya da beta, bayrak açıkken; erişim kalksa da rıza geri alınabilsin)
+        if (app.kazaAyariGorunur) ...[
+          _Section(tx('Sürüş güvenliği', 'Driving safety')),
+          const KazaAlgilamaSatiri(),
         ],
         if (app.paketlerGorunur) ...[
           _Section(tx('Paketler', 'Plans')),

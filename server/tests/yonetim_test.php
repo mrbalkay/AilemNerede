@@ -710,6 +710,32 @@ $tests['askiya_al_islem'] = static function (): void {
     check('Askıdan çıkarınca giriş 200', $s === 200, $s);
 };
 
+$tests['kaza_beta_anahtari'] = static function (): void {
+    $jar = yonetici_oturumu();
+    $email = tek_eposta('kazabeta');
+    [, $token, $id] = register_user($email);
+    [$s, $b] = http('GET', "/yonetim/kullanicilar/$id", null, [], $jar);
+    check('Detayda kaza algılama beta kapalı görünür', $s === 200 && str_contains($b, 'data-k="kaza-beta">Kapalı<')
+        && str_contains($b, 'action="/yonetim/kullanicilar/' . $id . '/kaza-beta-ac"'), [$s, mb_substr(strip_tags($b), 0, 400)]);
+    [$s] = http('POST', "/yonetim/kullanicilar/$id/kaza-beta-ac", [], ['Content-Type' => 'application/x-www-form-urlencoded'], $jar);
+    $beta = (int) db()->query("SELECT kaza_beta FROM users WHERE id = $id")->fetchColumn();
+    check('CSRF jetonsuz beta açılmaz (400)', $s === 400 && $beta === 0, [$s, $beta]);
+    [$s, , $h] = panel_post("/yonetim/kullanicilar/$id/kaza-beta-ac", [], $jar);
+    $beta = (int) db()->query("SELECT kaza_beta FROM users WHERE id = $id")->fetchColumn();
+    check('Beta açılır, detaya döner', $s === 302 && $beta === 1 && str_contains($h['location'] ?? '', "/yonetim/kullanicilar/$id?m=kaza-beta-acik"), [$s, $beta, $h['location'] ?? '']);
+    $a = (int) db()->query("SELECT COUNT(*) FROM admin_audit WHERE action = 'user.crash_beta_on' AND target = 'user:$id'")->fetchColumn();
+    check('admin_audit user.crash_beta_on', $a === 1, $a);
+    [, $r] = api('GET', '/features', null, $token);
+    check('Uygulama beta erişimini görür', ($r['crash_detection']['beta'] ?? null) === true, $r['crash_detection'] ?? $r);
+    [, $b] = http('GET', "/yonetim/kullanicilar/$id?m=kaza-beta-acik", null, [], $jar);
+    check('Detayda açık ve bildiri', str_contains($b, 'data-k="kaza-beta">Açık<') && str_contains($b, 'Kaza algılama beta erişimi açıldı')
+        && str_contains($b, 'action="/yonetim/kullanicilar/' . $id . '/kaza-beta-kapat"'), mb_substr(strip_tags($b), 0, 400));
+    [$s] = panel_post("/yonetim/kullanicilar/$id/kaza-beta-kapat", [], $jar);
+    $beta = (int) db()->query("SELECT kaza_beta FROM users WHERE id = $id")->fetchColumn();
+    $a = (int) db()->query("SELECT COUNT(*) FROM admin_audit WHERE action = 'user.crash_beta_off' AND target = 'user:$id'")->fetchColumn();
+    check('Beta kapatılır, günlüğe yazılır', $s === 302 && $beta === 0 && $a === 1, [$s, $beta, $a]);
+};
+
 $tests['sil_onaysiz_red'] = static function (): void {
     $jar = yonetici_oturumu();
     $email = tek_eposta('silme');
@@ -998,6 +1024,23 @@ $tests['kvkk_harita_saglayicisi'] = static function (): void {
     check('Aydınlatma metni haritanın sağlayıcısını (OpenFreeMap) adıyla yazar', $s === 200 && str_contains($metin, 'OpenFreeMap'), substr($metin, (int) strpos($metin, 'Harita'), 300));
     check('Eski varsayılan sağlayıcı (OpenStreetMap Vakfı) artık yazılmaz', !str_contains($metin, 'OpenStreetMap Vakfı'), '');
     check('Web sürümündeki kütüphane kaynağı da yazılır', str_contains($metin, 'unpkg.com'), '');
+};
+
+$tests['gizlilik_kaza_algilama'] = static function (): void {
+    $beklenen = [
+        '/gizlilik' => ['Kaza algılama', "112'nin yerini tutmaz", 'ham verisi telefondan çıkmaz', 'sigorta şirketlerine', '90 gün'],
+        '/kvkk' => ['Kaza algılama', "112'nin yerini tutmaz", 'en yüksek darbe', 'sigorta şirketlerine ya da acentelere verilmez', '90 gün'],
+        '/en/privacy' => ['Crash detection', 'does not replace 112', 'never leaves your phone', 'insurance companies', '90 days'],
+        '/en/privacy-notice' => ['Crash detection', 'does not replace 112', 'peak impact', 'never given to insurance companies', '90 days'],
+    ];
+    foreach ($beklenen as $yol => $parcalar) {
+        [$s, $b] = http('GET', $yol);
+        $metin = html_entity_decode(strip_tags($b), ENT_QUOTES);
+        $eksik = array_values(array_filter($parcalar, static fn ($p) => !str_contains($metin, $p)));
+        check("$yol kaza algılamayı anlatır", $s === 200 && $eksik === [], [$s, $eksik]);
+        check("$yol metin sürümü 2026-12-v8", str_contains($metin, '2026-12-v8'), '');
+        check("$yol \"hayat kurtarır\" ya da \"her kazayı algılar\" demez", !preg_match('/hayat kurtar|her kazayı algılar|saves lives|detects every crash/iu', $metin), '');
+    }
 };
 
 $tests['sayfalar_calisir'] = static function (): void {

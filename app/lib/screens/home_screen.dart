@@ -3,13 +3,15 @@ import 'package:provider/provider.dart';
 
 import '../l10n/dil.dart';
 import '../services/bildirim_yonlendirme.dart';
+import '../services/kaza_yonlendirme.dart';
 import '../services/notifications.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'afet_ekrani.dart';
 import 'feed_tab.dart';
-import 'map_tab.dart';
+import 'kaza_ekrani.dart';
+import 'map_tab.dart' show MapTab, haritaOdakIstegi;
 import 'me_tab.dart';
 import 'places_tab.dart';
 import 'sade_ekran.dart';
@@ -31,16 +33,58 @@ class _HomeScreenState extends State<HomeScreen> {
   AppLifecycleListener? _izinDinleyici;
   bool _izinSoruluyor = false;
 
+  /// Tam ekran "İyi misin?" açık
+  bool _kazaEkraniAcik = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _ilkSorular();
-      // Uygulama bir afet bildirimine dokunularak açıldıysa
+      // Uygulama bir afet ya da kaza bildirimine dokunularak açıldıysa
       _afetBildirimi();
+      _uyeBildirimi();
+      _kazaEkrani();
     });
     BildirimYonlendirme.bekleyen.addListener(_afetBildirimi);
+    BildirimYonlendirme.bekleyenUye.addListener(_uyeBildirimi);
+    KazaYonlendirme.ekran.addListener(_kazaEkrani);
   }
+
+  /// Kaza algılandı (bu telefonda): tam ekran "İyi misin?" açılır
+  void _kazaEkrani() {
+    if (KazaYonlendirme.ekran.value == null || _kazaEkraniAcik || !mounted) return;
+    _kazaEkraniAcik = true;
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => const KazaEkrani()))
+        .whenComplete(() => _kazaEkraniAcik = false);
+  }
+
+  /// Kaza bildirimine (crash_detected) dokunuldu: çember seçilir, kişi haritada gösterilir. Kişinin
+  /// konumu görünmüyorsa (paylaşımı kapalı) akış açılır: kazanın yeri oradaki olayda.
+  Future<void> _uyeBildirimi() async {
+    final u = BildirimYonlendirme.bekleyenUye.value;
+    if (u == null || !mounted) return;
+    BildirimYonlendirme.uyeIslendi();
+    final app = context.read<AppState>();
+    if (!app.circles.any((c) => c.id == u.cember)) return;
+    if (app.selectedCircleId != u.cember) {
+      try {
+        await app.selectCircle(u.cember);
+      } catch (e) {
+        debugPrint('Çember seçilemedi: $e');
+      }
+      if (!mounted) return;
+    }
+    final uye = app.detail?.id == u.cember ? app.detail?.members.where((m) => m.id == u.uye).firstOrNull : null;
+    final konumsuz = uye != null && uye.location == null;
+    setState(() => _tab = konumsuz ? _akisSekmesi : 0);
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    if (!konumsuz) haritaOdakIstegi.value = u.uye;
+  }
+
+  /// Sekme sırası: harita, yerler, akış, ben
+  static const _akisSekmesi = 2;
 
   /// Afet bildirimine dokunuldu: ilgili çember seçilir ve afet ekranı açılır
   void _afetBildirimi() {
@@ -102,6 +146,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     BildirimYonlendirme.bekleyen.removeListener(_afetBildirimi);
+    BildirimYonlendirme.bekleyenUye.removeListener(_uyeBildirimi);
+    KazaYonlendirme.ekran.removeListener(_kazaEkrani);
     _izinDinleyici?.dispose();
     super.dispose();
   }

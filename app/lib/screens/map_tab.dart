@@ -25,6 +25,10 @@ const _turkiye = LatLng(39.0, 35.0);
 /// 3B görünümde eğim (derece)
 const _egim = 55.0;
 
+/// Haritada gösterilmesi istenen üye (ör. kaza bildirimine dokunuldu). Harita hazır olup üyenin
+/// konumu gelince ona yakınlaşılır ve istek temizlenir.
+final haritaOdakIstegi = ValueNotifier<int?>(null);
+
 class MapTab extends StatefulWidget {
   const MapTab({super.key});
 
@@ -68,10 +72,12 @@ class _MapTabState extends State<MapTab> {
     // getirdiği yeni konumlarla ikinci bir sığdırma olmasın. Sıradaki veri (AppState öne gelince
     // hemen yeniler) kamerayı bir kez ayarlar.
     _yasamDongusu = AppLifecycleListener(onResume: _takip.yenidenBasla);
+    haritaOdakIstegi.addListener(_odakIstegi);
   }
 
   @override
   void dispose() {
+    haritaOdakIstegi.removeListener(_odakIstegi);
     _yasamDongusu.dispose();
     _c?.onFeatureTapped.remove(_dokunuldu);
     _c?.removeListener(_kameraDinle);
@@ -174,6 +180,18 @@ class _MapTabState extends State<MapTab> {
     noktalaraSigdir(c, [LatLng(l.lat, l.lng)], bosluk: _bosluk, tekNoktaYakinlik: 16.5);
   }
 
+  /// Odak isteği: üye bu çemberde ve konumu varsa ona yakınlaşılır; yoksa veri gelince yeniden denenir
+  void _odakIstegi() {
+    final id = haritaOdakIstegi.value;
+    if (id == null || !mounted || !_hazir) return;
+    final m = context.read<AppState>().detail?.members.where((m) => m.id == id && m.location != null).firstOrNull;
+    if (m == null) return;
+    haritaOdakIstegi.value = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus(m);
+    });
+  }
+
   /// Kameranın sığdırma boşlukları: üst çubuk, sağ düğmeler ve alt panel
   static const _bosluk = EdgeInsets.fromLTRB(60, 140, 100, 320);
   /// Konumlar değişince izleme kararı uygulanır (bir sonraki karede)
@@ -256,6 +274,7 @@ class _MapTabState extends State<MapTab> {
 
     if (d != null && _hazir) _izle(d);
     _senkronla(app);
+    if (haritaOdakIstegi.value != null) _odakIstegi();
     // Uydu bayrağı kapatıldıysa (ör. ücretli pakete taşındı) harita normal görünüme döner
     if (!app.feature('satellite_map') && HaritaTuruSecimi.secili.value != HaritaTuru.harita) {
       WidgetsBinding.instance.addPostFrameCallback((_) => HaritaTuruSecimi.secili.value = HaritaTuru.harita);

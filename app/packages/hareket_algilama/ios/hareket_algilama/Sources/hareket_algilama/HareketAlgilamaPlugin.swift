@@ -14,6 +14,8 @@ public final class HareketAlgilamaPlugin: NSObject, FlutterPlugin {
     let kanal = FlutterMethodChannel(name: "net.balkay/hareket_algilama", binaryMessenger: registrar.messenger())
     let eklenti = HareketAlgilamaPlugin()
     registrar.addMethodCallDelegate(eklenti, channel: kanal)
+    // Kaza algılamanın ivmeölçer örnekleyicisi (ayrı kanallar)
+    KazaOrnekleyici.kaydol(with: registrar)
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {

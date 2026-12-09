@@ -32,6 +32,8 @@ $kanal = static fn (string $tur): string => Events::text($tur, ['name' => 'Can',
 $beklenen = [
     'arrive' => 'varis', 'leave' => 'ayrilis', 'trip_completed' => 'surus',
     'sos' => 'acil', 'crash_detected' => 'acil',
+    // Kaza uyarısının "Aslında iyiyim" ile geri alınması acil değil
+    'crash_cancelled' => 'uyari',
     'sos_resolved' => 'uyari', 'sos_cancelled' => 'uyari', 'battery_low' => 'uyari',
     'member_joined' => 'uyari', 'member_left' => 'uyari', 'sharing_paused' => 'uyari', 'sharing_resumed' => 'uyari',
     // Sade görünüm "İyiyim": sıradan bildirim, acil değil
@@ -52,6 +54,23 @@ check('checkin başlığı (EN)', $baslik === "Ayşe: I'm OK" && $metin === '', 
 check('checkin konumluysa da metin boş (TR)', $metin === '', $metin);
 [, $metin] = Events::text('checkin', ['name' => 'Ayşe', 'lat' => 41.0, 'lng' => 29.0], 'en');
 check('checkin konumluysa da metin boş (EN)', $metin === '', $metin);
+
+echo "Kaza algılama\n";
+check('crash_cancelled Events::TYPES içinde', in_array('crash_cancelled', Events::TYPES, true));
+[$baslik, $metin] = Events::text('crash_detected', ['name' => 'Ayşe', 'trigger' => 'no_response'], 'tr');
+check('kaza (yanıt yok, TR): kesin olmayan ifade', $baslik === '🚑 Ayşe kaza geçirmiş olabilir' && $metin === 'Yanıt vermedi. Hemen kontrol edin.', [$baslik, $metin]);
+[$baslik, $metin] = Events::text('crash_detected', ['name' => 'Ayşe', 'trigger' => 'user_help'], 'tr');
+check('kaza (yardım istedi, TR)', $baslik === '🚑 Ayşe kaza geçirmiş olabilir' && $metin === 'Yardım istedi. Hemen kontrol edin.', [$baslik, $metin]);
+[$baslik, $metin] = Events::text('crash_detected', ['name' => 'Ayşe', 'trigger' => 'no_response'], 'en');
+check('kaza (yanıt yok, EN)', $baslik === '🚑 Ayşe may have been in a crash' && $metin === "They didn't respond. Check on them right away.", [$baslik, $metin]);
+[$baslik, $metin] = Events::text('crash_detected', ['name' => 'Ayşe', 'trigger' => 'user_help'], 'en');
+check('kaza (yardım istedi, EN)', $metin === 'They asked for help. Check on them right away.', [$baslik, $metin]);
+[, $metin] = Events::text('crash_detected', ['name' => 'Ayşe'], 'tr');
+check('kaza (tetiksiz eski kayıt, TR)', $metin === 'Hemen kontrol edin.', $metin);
+[$baslik, $metin, $k] = Events::text('crash_cancelled', ['name' => 'Ayşe'], 'tr');
+check('kaza iptali (TR)', $baslik === '✅ Ayşe iyi olduğunu bildirdi' && $metin === 'Kaza uyarısı yanlış alarmdı.' && $k === 'uyari', [$baslik, $metin, $k]);
+[$baslik, $metin] = Events::text('crash_cancelled', ['name' => 'Ayşe'], 'en');
+check('kaza iptali (EN)', $baslik === "✅ Ayşe says they're OK" && $metin === 'The crash alert was a false alarm.', [$baslik, $metin]);
 
 check('her kanalın sesi var (sohbet hariç)', array_diff(array_unique(array_values($beklenen)), array_keys(Push::SESLER)) === []);
 

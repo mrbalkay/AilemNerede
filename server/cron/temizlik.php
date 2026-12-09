@@ -15,6 +15,7 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 use AilemNerede\Core\Config;
 use AilemNerede\Core\Db;
 use AilemNerede\Services\Events;
+use AilemNerede\Services\Kaza;
 use AilemNerede\Services\Plans;
 use AilemNerede\Services\Visits;
 
@@ -32,6 +33,8 @@ $steps = [
     'konum geçmişi (Pro olmayanlar)' => ["DELETE FROM locations WHERE recorded_at < UTC_TIMESTAMP() - INTERVAL ? DAY AND user_id NOT IN ($proUsers) LIMIT 50000", [$historyDays]],
     'yolculuklar (en uzun süre)' => ['DELETE FROM trips WHERE started_at < UTC_TIMESTAMP() - INTERVAL ? DAY LIMIT 50000', [$proDays]],
     'yolculuklar (Pro olmayanlar)' => ["DELETE FROM trips WHERE started_at < UTC_TIMESTAMP() - INTERVAL ? DAY AND user_id NOT IN ($proUsers) LIMIT 50000", [$historyDays]],
+    // Kaza algılama kayıtları (zaman, konum, tepe g, hız, tetik): 90 gün; sunucunun kaydı aldığı ana göre
+    'kaza kayıtları (' . Kaza::SAKLAMA_GUN . ' gün)' => ['DELETE FROM crash_events WHERE created_at < UTC_TIMESTAMP() - INTERVAL ? DAY LIMIT 50000', [Kaza::SAKLAMA_GUN]],
     'sigorta talepleri (2 yıl)' => ['DELETE FROM insurance_requests WHERE created_at < UTC_TIMESTAMP() - INTERVAL 730 DAY LIMIT 50000', []],
     'süren yolculuk durumu (2 gün hareketsiz)' => ['DELETE FROM trip_progress WHERE updated_at < UTC_TIMESTAMP() - INTERVAL 2 DAY', []],
     'çember akışı' => ['DELETE FROM events WHERE created_at < UTC_TIMESTAMP() - INTERVAL ? DAY LIMIT 50000', [$eventsDays]],

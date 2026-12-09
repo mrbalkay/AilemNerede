@@ -313,6 +313,7 @@ void main() {
       expect(find.text('Satın alımları geri yükle'), findsNothing);
       expect(find.text('Teklif iste'), findsNothing);
       expect(find.text('Sigorta önerilerini gör'), findsOneWidget);
+      expect(find.text('Kaza algılama ve çember uyarısı'), findsOneWidget);
     });
 
     testWidgets('Gold ön gösterimi kapalıysa Gold kartı yok', (t) async {
@@ -395,6 +396,7 @@ void main() {
       expect(find.text('Plans'), findsOneWidget);
       expect(find.text('Coming very soon'), findsOneWidget);
       expect(find.text('Notify me when Gold launches'), findsOneWidget);
+      expect(find.text('Crash detection and circle alert'), findsOneWidget);
     });
 
     testWidgets('teklif talebi açık rıza ister, sonra acenteye iletir', (t) async {
