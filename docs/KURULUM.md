@@ -151,6 +151,7 @@ Depo > Settings > Secrets and variables > Actions.
 | `SITE_BASE` | `https://ailemnerede.com.tr` | aynısı |
 | `MAP_STYLE_URL` | `https://harita.ornek.com/styles/liberty` | OpenFreeMap Liberty |
 | `MAP_ATTRIBUTION` | `Sağlayıcı · OpenStreetMap katkıcıları` | OpenFreeMap · OpenMapTiles · OpenStreetMap katkıcıları |
+| `IOS_RUNNER` | `macos-26` | `macos-latest` (iOS sürümü ve OTA yamaları aynı macOS/Xcode'la derlensin diye sabitlenir, [OTA.md](OTA.md)) |
 
 ### Secrets
 
@@ -162,8 +163,9 @@ Depo > Settings > Secrets and variables > Actions.
 | `IOS_CERTIFICATE_P12_BASE64`, `IOS_CERTIFICATE_PASSWORD`, `IOS_PROVISION_PROFILE_BASE64`, `IOS_TEAM_ID` | iOS imzalı IPA |
 | `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_API_KEY` | TestFlight'a otomatik gönderim |
 | `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_ANDROID_APP_ID`, `FIREBASE_IOS_APP_ID` | Bildirimler |
+| `SHOREBIRD_TOKEN` | Uzaktan küçük güncelleme (OTA, Shorebird API anahtarı). Kurulum ve kullanım: [OTA.md](OTA.md) |
 
-Bir secret tanımlı değilse ilgili adım atlanır, derleme yine çalışır: Android debug anahtarıyla imzalanır, iOS imzasız derlenir, bildirimler yalnızca uygulama açıkken gelir, yayın atlanır.
+Bir secret tanımlı değilse ilgili adım atlanır, derleme yine çalışır: Android debug anahtarıyla imzalanır, iOS imzasız derlenir, bildirimler yalnızca uygulama açıkken gelir, yayın atlanır, `SHOREBIRD_TOKEN` yoksa düz flutter derlemesi alınır (o sürüme uzaktan yama gönderilemez).
 
 ## 3. Firebase (bildirimler)
 

@@ -8,6 +8,7 @@ import '../services/location_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/ota_bildirimi.dart';
 
 /// Çember oluştur veya davet koduyla katıl
 class CircleSetupScreen extends StatefulWidget {
@@ -87,8 +88,11 @@ class _CircleSetupScreenState extends State<CircleSetupScreen> {
 class PermissionIntroScreen extends StatelessWidget {
   const PermissionIntroScreen({super.key});
 
+  // Haritadan açıldığında da (izin sonradan verilecekse) "Minik bir güncelleme var" barı çıkmaz
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => KesintisizAlan(child: _govde(context));
+
+  Widget _govde(BuildContext context) {
     final app = context.read<AppState>();
     final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     return Scaffold(

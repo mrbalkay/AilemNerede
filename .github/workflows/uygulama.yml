@@ -65,12 +65,29 @@ jobs:
     env:
       APP_VERSION: ${{ needs.denetim.outputs.surum }} (${{ github.run_number }})
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      # Uzaktan küçük güncelleme (OTA, docs/OTA.md). Anahtarın kendisi yalnızca shorebird adımına verilir
+      # (yama yayımlayabilen anahtar başka eylemlere açılmasın); burada yalnızca var mı yok mu.
+      SHOREBIRD_VAR: ${{ secrets.SHOREBIRD_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21' }
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      # Shorebird sürümü yalnızca mağazaya gidebilecek (imzalı) derlemede: SHOREBIRD_TOKEN, app/shorebird.yaml
+      # (Shorebird kurulumu iş akışı) ve imza anahtarı varsa. Yoksa bugünkü düz flutter derlemesi.
+      - name: OTA (Shorebird) etkin mi
+        id: ota
+        run: |
+          if [ "$SHOREBIRD_VAR" = true ] && [ -f shorebird.yaml ] && [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "etkin=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "etkin=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Shorebird kapalı (SHOREBIRD_TOKEN, app/shorebird.yaml ya da imza anahtarı yok): düz flutter derlemesi, bu sürüme uzaktan yama gönderilemez."
+          fi
+      - uses: shorebirdtech/setup-shorebird@2735756df02d15fa193960618e941c3d2f22d867 # v1.5.0
+        if: steps.ota.outputs.etkin == 'true'
+        with: { cache: true }
       - name: İmza anahtarı
         if: env.ANDROID_KEYSTORE_BASE64 != ''
         env:
@@ -89,8 +106,31 @@ jobs:
         if: env.ANDROID_KEYSTORE_BASE64 == ''
         run: echo "::warning::ANDROID_KEYSTORE_BASE64 tanımlı değil, sürüm debug anahtarıyla imzalanıyor (mağazaya yüklenemez)."
       - run: ../.github/scripts/dart-defines.sh dart-defines.json
-      - run: flutter build apk --release --build-number ${{ github.run_number }} --dart-define-from-file=dart-defines.json
-      - run: flutter build appbundle --release --build-number ${{ github.run_number }} --dart-define-from-file=dart-defines.json
+      # Tek derleme hem AAB'yi hem APK'yı üretir (yollar düz derlemeyle aynı); ikisi de yamalanabilir
+      - name: Shorebird sürümü (AAB + APK)
+        if: steps.ota.outputs.etkin == 'true'
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: |
+          shorebird release android --artifact apk --flutter-version=${{ env.FLUTTER_VERSION }} --build-number ${{ github.run_number }} --dart-define-from-file=dart-defines.json || {
+            # "Re-run" derleme numarasını değiştirmez; bu numara Shorebird'de zaten sürümse yeniden alınamaz
+            if [ "${GITHUB_RUN_ATTEMPT:-1}" -gt 1 ]; then echo "::error::Yeniden çalıştırma: ${{ github.run_number }} derleme numarası Shorebird'de zaten sürüm olabilir. Yeni bir Run workflow başlatın (docs/OTA.md, bölüm 4)."; fi
+            exit 1
+          }
+      - if: steps.ota.outputs.etkin != 'true'
+        run: flutter build apk --release --build-number ${{ github.run_number }} --dart-define-from-file=dart-defines.json
+      - if: steps.ota.outputs.etkin != 'true'
+        run: flutter build appbundle --release --build-number ${{ github.run_number }} --dart-define-from-file=dart-defines.json
+      - name: Özet
+        run: |
+          {
+            echo "### Android ${{ needs.denetim.outputs.surum }}+${{ github.run_number }}"
+            if [ "${{ steps.ota.outputs.etkin }}" = true ]; then
+              echo "Shorebird sürümü alındı: uzaktan yama için OTA iş akışında release_version = \`${{ needs.denetim.outputs.surum }}+${{ github.run_number }}\`"
+            else
+              echo "Düz flutter derlemesi: bu sürüme uzaktan yama gönderilemez (docs/OTA.md)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: SHA-256 parmak izi (assetlinks.json için)
         if: env.ANDROID_KEYSTORE_BASE64 != ''
         run: keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep -i 'SHA256' || true
@@ -106,18 +146,36 @@ jobs:
     needs: denetim
     # Mağaza derlemesi yalnızca elle (Run workflow) ya da v* etiketiyle alınır; her push'ta değil.
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
-    runs-on: macos-latest
+    # Yamalar sürümle aynı macOS/Xcode'la derlenmeli (OTA iş akışı da bunu kullanır). Sabitlemek için
+    # depo değişkeni IOS_RUNNER (ör. macos-26); boşsa macos-latest.
+    runs-on: ${{ vars.IOS_RUNNER || 'macos-latest' }}
     # Bulut imzası sertifika listesine bakıp kendi ürettiğini iptal eder: iki iOS işi aynı anda çalışmasın
     concurrency: { group: ios-imza, cancel-in-progress: false }
     env:
       APP_VERSION: ${{ needs.denetim.outputs.surum }} (${{ github.run_number }})
       IOS_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
       APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+      # Uzaktan küçük güncelleme (OTA, docs/OTA.md). Anahtar yalnızca shorebird adımlarına verilir.
+      SHOREBIRD_VAR: ${{ secrets.SHOREBIRD_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
       - run: .github/scripts/dart-defines.sh app/dart-defines.json
+      # Shorebird sürümü yalnızca imzalı (mağazaya gidecek) derlemede; imzasız derleme düz flutter kalır
+      - name: OTA (Shorebird) etkin mi
+        id: ota
+        run: |
+          xcodebuild -version | head -1
+          if [ "$SHOREBIRD_VAR" = true ] && [ -f app/shorebird.yaml ] && { [ -n "$IOS_CERTIFICATE_P12_BASE64" ] || [ -n "$APP_STORE_CONNECT_API_KEY" ]; }; then
+            echo "etkin=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "etkin=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Shorebird kapalı (SHOREBIRD_TOKEN, app/shorebird.yaml ya da imza yok): düz flutter derlemesi, bu sürüme uzaktan yama gönderilemez."
+          fi
+      - uses: shorebirdtech/setup-shorebird@2735756df02d15fa193960618e941c3d2f22d867 # v1.5.0
+        if: steps.ota.outputs.etkin == 'true'
+        with: { cache: true }
       # İmza yolu: .p12 + profil varsa elle imza; yoksa API anahtarı varsa Apple bulut imzası; hiçbiri yoksa imzasız
       - name: İmzasız derleme
         if: env.IOS_CERTIFICATE_P12_BASE64 == '' && env.APP_STORE_CONNECT_API_KEY == ''
@@ -133,7 +191,17 @@ jobs:
       - name: İmzalı IPA (.p12)
         if: env.IOS_CERTIFICATE_P12_BASE64 != ''
         working-directory: app
-        run: flutter build ipa --release --build-number ${{ github.run_number }} --dart-define-from-file=dart-defines.json --export-options-plist="$EXPORT_OPTIONS"
+        env:
+          SHOREBIRD_TOKEN: ${{ steps.ota.outputs.etkin == 'true' && secrets.SHOREBIRD_TOKEN || '' }}
+        run: |
+          if [ "${{ steps.ota.outputs.etkin }}" = true ]; then
+            shorebird release ios --flutter-version=${{ env.FLUTTER_VERSION }} --build-number ${{ github.run_number }} --dart-define-from-file=dart-defines.json --export-options-plist="$EXPORT_OPTIONS" || {
+              if [ "${GITHUB_RUN_ATTEMPT:-1}" -gt 1 ]; then echo "::error::Yeniden çalıştırma: ${{ github.run_number }} derleme numarası Shorebird'de zaten sürüm olabilir. Yeni bir Run workflow başlatın (docs/OTA.md, bölüm 4)."; fi
+              exit 1
+            }
+          else
+            flutter build ipa --release --build-number ${{ github.run_number }} --dart-define-from-file=dart-defines.json --export-options-plist="$EXPORT_OPTIONS"
+          fi
       - name: İmzalı IPA (Apple bulut imzası)
         if: env.IOS_CERTIFICATE_P12_BASE64 == '' && env.APP_STORE_CONNECT_API_KEY != ''
         env:
@@ -141,6 +209,10 @@ jobs:
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
           ESKI_SERTIFIKALAR: ${{ inputs.eski_sertifikalari_iptal }}
+          # true: arşivi shorebird release (imzasız) üretir, bulut imzasıyla dışa aktarılır, sonra Shorebird'e yüklenir
+          SHOREBIRD: ${{ steps.ota.outputs.etkin }}
+          SHOREBIRD_TOKEN: ${{ steps.ota.outputs.etkin == 'true' && secrets.SHOREBIRD_TOKEN || '' }}
+          FLUTTER_VERSION: ${{ env.FLUTTER_VERSION }}
         run: .github/scripts/ios-bulut.sh ${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         if: env.IOS_CERTIFICATE_P12_BASE64 != '' || env.APP_STORE_CONNECT_API_KEY != ''
@@ -158,6 +230,17 @@ jobs:
           issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           api-key-id: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           api-private-key: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+      - name: Özet
+        if: env.IOS_CERTIFICATE_P12_BASE64 != '' || env.APP_STORE_CONNECT_API_KEY != ''
+        run: |
+          {
+            echo "### iOS ${{ needs.denetim.outputs.surum }}+${{ github.run_number }} ($(xcodebuild -version | head -1))"
+            if [ "${{ steps.ota.outputs.etkin }}" = true ]; then
+              echo "Shorebird sürümü alındı: uzaktan yama için OTA iş akışında release_version = \`${{ needs.denetim.outputs.surum }}+${{ github.run_number }}\`"
+            else
+              echo "Düz flutter derlemesi: bu sürüme uzaktan yama gönderilemez (docs/OTA.md)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   web:
     name: Web (/app/)

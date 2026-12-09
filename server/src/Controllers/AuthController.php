@@ -41,7 +41,7 @@ final class AuthController
      * Rıza kayıtlarının sürümünden ayrıdır: CONSENT_VERSION yükselirse eski uygulamaların
      * yolculuk rızası yeni sürüm sayılırdı (bkz. tripVersion).
      */
-    public const TEXT_VERSION = '2026-12-v8';
+    public const TEXT_VERSION = '2026-12-v9';
 
     /**
      * Yolculuk rızasının kaydedilecek sürümü: yalnızca istemci güncel metni gösterdiğini

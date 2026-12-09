@@ -64,6 +64,8 @@ dependencies:
   crypto: ^3.0.7
   # Afet çantası hatırlatmaları (flutter_local_notifications zamanlaması; zaten dolaylı bağımlılık)
   timezone: ^0.11.0
+  # Uzaktan küçük güncelleme (Shorebird code push): yalnızca shorebird release derlemesinde çalışır, docs/OTA.md
+  shorebird_code_push: ^2.0.7
 
 dev_dependencies:
   flutter_test:

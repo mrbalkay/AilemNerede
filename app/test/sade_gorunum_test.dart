@@ -1,6 +1,7 @@
 // Sade görünüm: cihazdaki tercih (bilerek çıkışta sıfırlanır, oturum düşünce kalır), bayrak, Ben'deki satır, ana ekran seçimi,
 // sade ekranın öğeleri (durum cümleleri, afet kartı, İyiyim, Yardım çağır, arama, normal görünüme dönüş)
 // ve yazı ölçeği.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:ailemnerede/api/api.dart';
@@ -13,6 +14,7 @@ import 'package:ailemnerede/screens/sade_ekran.dart';
 import 'package:ailemnerede/services/notifications.dart';
 import 'package:ailemnerede/services/sms_yedek.dart';
 import 'package:ailemnerede/state/app_state.dart';
+import 'package:ailemnerede/widgets/ota_bildirimi.dart';
 import 'package:ailemnerede/widgets/sos.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -669,6 +671,28 @@ void main() {
       await t.tap(vazgec);
       await t.pumpAndSettle();
       expect(sunucu.yol('POST', '/sos'), isEmpty);
+    });
+
+    testWidgets('SOS gönderimi sürerken (geri sayım bittikten sonra da) güncelleme bildirimi bastırılır', (t) async {
+      // Önceki testlerde açık kalan pencerelerin sayacı etkilemesin diye göreli bakılır
+      final once = KesintisizAlan.sayac.value;
+      final yanit = Completer<Object?>();
+      sunucu.yanitlar['POST /sos'] = (_) => yanit.future;
+      await olcekliAc(
+        t,
+        _sadeUygulama(sunucu),
+        Builder(builder: (c) => Scaffold(body: Center(child: TextButton(onPressed: () => sosGonder(c, sade: true), child: const Text('aç'))))),
+      );
+      await t.tap(find.text('aç'));
+      await t.pump();
+      await t.pump(const Duration(seconds: 6));
+      await t.pump(const Duration(milliseconds: 500));
+      expect(find.byType(SosGeriSayim), findsNothing, reason: 'geri sayım bitti, pencere kapandı');
+      expect(sunucu.yol('POST', '/sos'), hasLength(1), reason: 'istek gönderildi, yanıt bekleniyor');
+      expect(KesintisizAlan.sayac.value, greaterThan(once), reason: '"Şimdi uygula" SOS gönderimini yarıda kesmesin');
+      yanit.complete({'ok': true});
+      await t.pumpAndSettle();
+      expect(KesintisizAlan.sayac.value, once);
     });
 
     testWidgets('sade harita: büyük yazıda üye kartı taşmaz ve ekranın yarısını aşmaz', (t) async {

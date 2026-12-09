@@ -106,6 +106,9 @@ Layout::head('Privacy policy', 'What data Ailem Nerede? collects, why, and how i
   <h2>Notifications</h2>
   <p>Google Firebase Cloud Messaging and the Apple Push Notification service are used to send notifications to the phone. Only the notification text and the device's notification token are passed to these services; your location history is not. Your consent is requested separately for this transfer and you can withdraw it.</p>
 
+  <h2>App updates</h2>
+  <p>Small bug fixes reach the app without waiting for a store update. To do this, the app asks the Shorebird service (Code Town, Inc., United States) whether a new fix is available after you sign in to your account, when it opens and when it comes to the foreground, and downloads it if there is one; nothing is sent to Shorebird before you sign in. Only the app's identifier and version, your phone's platform (iOS or Android) and processor type, the number of the installed fix and a random install ID created on your phone when you installed the app are sent; if a fix cannot be installed, a short error description is sent as well. Your name, email address, account, your location, location history, circle information and your phone's advertising or device identifiers are not sent. The install ID is not matched to your account and changes if you delete and reinstall the app. Your IP address may appear in the logs of the service's infrastructure providers (Google Cloud, Cloudflare) during the request.</p>
+
   <h2>Website visit statistics</h2>
   <p>We count how many people visit this website and which pages are read, without identifying you:</p>
   <ul>

@@ -1038,7 +1038,7 @@ $tests['gizlilik_kaza_algilama'] = static function (): void {
         $metin = html_entity_decode(strip_tags($b), ENT_QUOTES);
         $eksik = array_values(array_filter($parcalar, static fn ($p) => !str_contains($metin, $p)));
         check("$yol kaza algılamayı anlatır", $s === 200 && $eksik === [], [$s, $eksik]);
-        check("$yol metin sürümü 2026-12-v8", str_contains($metin, '2026-12-v8'), '');
+        check("$yol metin sürümü 2026-12-v9", str_contains($metin, '2026-12-v9'), '');
         check("$yol \"hayat kurtarır\" ya da \"her kazayı algılar\" demez", !preg_match('/hayat kurtar|her kazayı algılar|saves lives|detects every crash/iu', $metin), '');
     }
 };
@@ -1055,6 +1055,23 @@ $tests['sayfalar_calisir'] = static function (): void {
     check('/app derin bağlantı web uygulaması kabuğunu döndürür', $s === 200 && str_contains($b, 'flutter_bootstrap.js'), [$s, substr($b, 0, 200)]);
     [$s] = http('GET', '/yok-boyle-sayfa');
     check('Bilinmeyen sayfa 404', $s === 404, $s);
+};
+
+$tests['gizlilik_uzaktan_guncelleme'] = static function (): void {
+    // Uzaktan küçük güncelleme (Shorebird): ne gittiği, ne gitmediği ve yurt dışı aktarım yazılır
+    $beklenen = [
+        // Sorgu yalnızca giriş yapıldıktan sonra yapılır (giriş yapmamış kişi için yurt dışına bir şey gitmez)
+        '/gizlilik' => ['Uygulama güncellemeleri', 'Shorebird', 'rastgele bir kurulum kimliği', 'konumun', 'ABD', 'giriş yaptıktan sonra'],
+        '/kvkk' => ['Uygulama güncellemeleri', 'Shorebird', 'rastgele bir kurulum kimliği', 'konumunuz', 'ABD', 'KVKK m.9', 'giriş yaptıktan sonra'],
+        '/en/privacy' => ['App updates', 'Shorebird', 'random install ID', 'your location', 'United States', 'after you sign in'],
+        '/en/privacy-notice' => ['App updates', 'Shorebird', 'random install ID', 'your location', 'United States', 'after you sign in'],
+    ];
+    foreach ($beklenen as $yol => $parcalar) {
+        [$s, $b] = http('GET', $yol);
+        $metin = html_entity_decode(strip_tags($b), ENT_QUOTES);
+        $eksik = array_values(array_filter($parcalar, static fn ($p) => !str_contains($metin, $p)));
+        check("$yol uzaktan güncellemeyi (Shorebird) anlatır", $s === 200 && $eksik === [], [$s, $eksik]);
+    }
 };
 
 $only = array_slice($argv, 1);
