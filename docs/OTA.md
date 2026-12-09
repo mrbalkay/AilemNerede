@@ -145,6 +145,7 @@ Telefonun ulaştığı adresler: `api.shorebird.dev` (denetim) ve `cdn.shorebird
 | Belirti | Neden / çözüm |
 |---|---|
 | iOS işi "IPA'da aps-environment yetkisi yok" diye durdu | Bulut imzası imzasız arşivin yetkilerini dışa aktarmada düşürdü. IPA mağazaya gönderilmedi. Günlüğü saklayın. Geçici çözüm: `SHOREBIRD_TOKEN`'ı kaldırıp düz derleme alın (o sürüm yama alamaz) ya da .p12 yoluna geçin. |
+| Android işi `signReleaseBundle` adımında "Location not within channel boundaries" diye durdu | Makinenin diski doldu (Shorebird kendi Flutter'ını ve motorunu indirir). Android işleri önce `.github/scripts/disk-ac.sh` ile kullanılmayan araçları siler; günlükte "Boş disk" satırına bakın. Yeniden denemek için yeni bir Run workflow başlatın (Re-run aynı derleme numarasını kullanır). |
 | Telefonda yama hiç gelmiyor | Mağazadaki derleme Shorebird'ün derlediği mi (Uygulama iş akışı özeti "Shorebird sürümü alındı" demeli)? `release_version` doğru mu? Kanal stable mı? Aylık kurulum sınırı doldu mu? Yama yalnızca mağaza ya da TestFlight sürümünde çalışır; hata ayıklama derlemesinde, simülatörde ve `flutter run`'da çalışmaz. |
 | Yama uyarısı: native fark | Yamada Swift/Kotlin, eklenti ya da iOS proje farkı var. Mağaza sürümü çıkarın. iOS'ta macOS/Xcode sürümü değiştiyse `IOS_RUNNER`'ı sürümdeki sürüme sabitleyin. |
 | Yama uyarısı: dart-define farkı | Bir secret/variable sürümden sonra değişmiş. Eski değeri geri koyun. |
