@@ -34,12 +34,11 @@ Future<void> main() async {
   await HaritaTuruSecimi.yukle();
 
   final state = AppState()..yasamDongusunuIzle();
-  // Uzaktan küçük güncelleme: kişi giriş yapınca (aydınlatma metni kayıtta onaylandı), sonra öne
-  // gelişte sessizce denetlenir; açılışı hiç bekletmez. Giriş yapmamış kişi için Shorebird'e sorulmaz.
+  // Uzaktan küçük güncelleme: yalnızca giriş yapmış ve "Küçük güncellemeleri otomatik al" rızasını
+  // (ota_abroad, yurt dışı aktarım) vermiş kişi için, sonra öne gelişte sessizce denetlenir; açılışı
+  // hiç bekletmez. Rıza yoksa, geri alınınca ya da çıkışta Shorebird'e sorulmaz, bar kalkar.
   final ota = OtaGuncelleme()..izle();
-  state.addListener(() {
-    if (state.status == AppStatus.ready || state.status == AppStatus.needsCircle) ota.izinVer();
-  });
+  state.addListener(() => ota.rizaDurumu(state.otaSorulabilir));
   runApp(ChangeNotifierProvider.value(value: state, child: AilemNeredeApp(ota: ota)));
   await state.bootstrap();
 }

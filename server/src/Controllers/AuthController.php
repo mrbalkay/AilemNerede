@@ -37,11 +37,22 @@ final class AuthController
     public const CRASH_CONSENT_VERSION = '2026-12-v1';
 
     /**
+     * Küçük güncelleme rızası (ota_abroad) metninin sürümü: uygulamanın hata düzeltmelerini almak için
+     * Shorebird'e (ABD) sorması, yani yurt dışına aktarım (KVKK m.9, açık rıza m.5/1). Ayrı ve isteğe
+     * bağlıdır, varsayılan kapalıdır; uygulama yalnızca son kararı "evet" ise Shorebird'e sorar.
+     * CONSENT_VERSION'dan ayrıdır (o yükselirse eski yolculuk rızaları yeni sayılırdı, bkz. tripVersion).
+     */
+    public const OTA_CONSENT_VERSION = '2026-12-v1';
+
+    /** İsteğe bağlı, PUT /me/consents ile değiştirilebilen rızalar */
+    private const OPTIONAL_CONSENTS = ['push_abroad', 'ota_abroad', 'trip_summary', Kaza::RIZA];
+
+    /**
      * Gizlilik politikası, aydınlatma metni ve koşullar sayfalarında görünen metin sürümü.
      * Rıza kayıtlarının sürümünden ayrıdır: CONSENT_VERSION yükselirse eski uygulamaların
      * yolculuk rızası yeni sürüm sayılırdı (bkz. tripVersion).
      */
-    public const TEXT_VERSION = '2026-12-v9';
+    public const TEXT_VERSION = '2026-12-v10';
 
     /**
      * Yolculuk rızasının kaydedilecek sürümü: yalnızca istemci güncel metni gösterdiğini
@@ -104,12 +115,16 @@ final class AuthController
             ]);
             // Ayrı yazılır: migration eksikse (sütun yok) kayıt yine de tamamlanır
             Accounts::setLang($userId, Dil::kod());
-            foreach (['kvkk_notice', 'location', 'guardian', 'age_13_plus', 'push_abroad', 'trip_summary'] as $type) {
+            foreach (['kvkk_notice', 'location', 'guardian', 'age_13_plus', 'push_abroad', 'ota_abroad', 'trip_summary'] as $type) {
                 if (array_key_exists($type, $consents)) {
                     Db::insert('consents', [
                         'user_id' => $userId,
                         'type' => $type,
-                        'version' => $type === 'trip_summary' ? self::tripVersion($consents) : self::CONSENT_VERSION,
+                        'version' => match ($type) {
+                            'trip_summary' => self::tripVersion($consents),
+                            'ota_abroad' => self::OTA_CONSENT_VERSION,
+                            default => self::CONSENT_VERSION,
+                        },
                         'granted' => $consents[$type] === true ? 1 : 0,
                         'ip' => $req->ip,
                     ]);
@@ -231,6 +246,8 @@ final class AuthController
             'user' => self::userOut($u),
             'consents' => [
                 'push_abroad' => self::hasConsent(Auth::id(), 'push_abroad'),
+                // Küçük güncellemeler (Shorebird, ABD): yalnızca true iken uygulama Shorebird'e sorar
+                'ota_abroad' => self::hasConsent(Auth::id(), 'ota_abroad'),
                 // null: hiç sorulmamış (eski hesaplar); uygulama bir kez sorar
                 'trip_summary' => self::consentState(Auth::id(), 'trip_summary'),
                 // null: sorulmamış ya da eski metne verilmiş; uygun olana (GET /features > crash_detection) uygulama sorar
@@ -480,6 +497,9 @@ final class AuthController
      * İsteğe bağlı rızaların güncellenmesi; istekte en az biri bulunmalıdır.
      * push_abroad: bildirimlerin Firebase (Google, ABD) üzerinden iletilmesi için yurt dışına aktarım
      * rızası (KVKK m.9). Geri alınırsa tüm cihaz bildirim jetonları silinir.
+     * ota_abroad: küçük güncellemeler için uygulamanın Shorebird'e (Code Town, Inc., ABD) sorması, yani
+     * yurt dışına aktarım rızası (KVKK m.9). Sunucuda saklanan bir veri yoktur; uygulama rıza geri
+     * alınınca Shorebird'e sormayı hemen bırakır.
      * trip_summary: biten yolculukların özetinin (mesafe, süre, hız) çemberlerle paylaşılması. Geri
      * alınırsa saklanan yolculuklar, yarım yolculuk durumu ve akıştaki özetler silinir.
      * crash_detection: kaza algılama (crash_detection_version ile güncel metin sürümü). Geri alınırsa
@@ -489,18 +509,18 @@ final class AuthController
     {
         $uid = Auth::id();
         $b = $req->body;
-        $types = array_values(array_filter(['push_abroad', 'trip_summary', Kaza::RIZA], static fn ($t) => array_key_exists($t, $b)));
+        $types = array_values(array_filter(self::OPTIONAL_CONSENTS, static fn ($t) => array_key_exists($t, $b)));
         if ($types === []) {
             throw HttpException::badRequest(Dil::t(
-                "'push_abroad', 'trip_summary' ya da 'crash_detection' alanı zorunludur.",
-                "'push_abroad', 'trip_summary' or 'crash_detection' is required."
+                "'push_abroad', 'ota_abroad', 'trip_summary' ya da 'crash_detection' alanı zorunludur.",
+                "'push_abroad', 'ota_abroad', 'trip_summary' or 'crash_detection' is required."
             ));
         }
         $out = [];
         foreach ($types as $type) {
             $out[$type] = V::bool($b, $type);
         }
-        $versions = ['trip_summary' => self::tripVersion($b), Kaza::RIZA => self::crashVersion($b)];
+        $versions = ['trip_summary' => self::tripVersion($b), Kaza::RIZA => self::crashVersion($b), 'ota_abroad' => self::OTA_CONSENT_VERSION];
         Db::transaction(static function () use ($uid, $out, $req, $versions): void {
             // Konum yüklemesiyle aynı kilit (LocationController::upload): yarışta yolculuk yeniden oluşmasın
             Db::one('SELECT id FROM users WHERE id = ? FOR UPDATE', [$uid]);
@@ -531,6 +551,7 @@ final class AuthController
         });
         return new Response(['consents' => [
             'push_abroad' => array_key_exists('push_abroad', $out) ? $out['push_abroad'] : self::hasConsent($uid, 'push_abroad'),
+            'ota_abroad' => array_key_exists('ota_abroad', $out) ? $out['ota_abroad'] : self::hasConsent($uid, 'ota_abroad'),
             // Eski metne verilmiş "evet" null döner (yeni metin sorulacak)
             'trip_summary' => self::consentState($uid, 'trip_summary'),
             'crash_detection' => self::consentState($uid, Kaza::RIZA),

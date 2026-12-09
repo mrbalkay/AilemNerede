@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
 import '../l10n/dil.dart';
+import '../services/ota_guncelleme.dart';
 import '../services/push.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -138,6 +139,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _kvkk = false;
   bool _location = false;
   bool _push = false;
+
+  /// Küçük güncelleme rızası (ota_abroad): isteğe bağlı, varsayılan kapalı
+  bool _ota = false;
   bool _trip = false;
 
   void _open(String path) => launchUrl(Uri.parse('${AppConfig.siteBase}$path'), mode: LaunchMode.externalApplication);
@@ -257,6 +261,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   'Optional: So that notifications can also arrive while the app is closed, I give my explicit consent for the notification texts to be transmitted through the Google Firebase and Apple notification services (abroad, outside Türkiye).',
                 )),
               ),
+            if (otaPlatformu)
+              _Check(
+                value: _ota,
+                onChanged: (v) => setState(() => _ota = v),
+                child: Text.rich(TextSpan(children: [
+                  TextSpan(text: tx('İsteğe bağlı. ', 'Optional. ')),
+                  TextSpan(text: '${otaRizaBasligi()}: ', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  TextSpan(text: otaRizaMetni()),
+                ])),
+              ),
             const SizedBox(height: 20),
             BusyButton(
               label: tx('Hesabı oluştur', 'Create account'),
@@ -270,6 +284,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             minor: minor,
                             guardian: _guardian,
                             pushAbroad: _push,
+                            otaAbroad: _ota,
                             tripSummary: _trip,
                           );
                       if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);

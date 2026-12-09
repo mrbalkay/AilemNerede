@@ -182,6 +182,115 @@ void main() {
     expect(g.mevcutOkuma, 1);
   });
 
+  group('küçük güncelleme rızası (ota_abroad)', () {
+    test('rıza geri alınınca denetim hemen durur ve bar kalkar; yeniden verilince sürer', () async {
+      final g = SahteGuncelleyici(mevcut: 1, sonraki: 2);
+      final ota = kur(g);
+      await ota.denetle();
+      expect(ota.bildirimVar, isTrue);
+      final okuma = g.mevcutOkuma, denetim = g.denetimSayisi;
+
+      var bildirildi = 0;
+      ota.addListener(() => bildirildi++);
+      ota.rizaDurumu(false);
+      expect(ota.bildirimVar, isFalse, reason: 'rıza yokken bar görünmez');
+      expect(bildirildi, 1);
+
+      simdi = simdi.add(const Duration(hours: 9));
+      ota.yasamDurumuDegisti(AppLifecycleState.resumed);
+      await pumpEventQueue();
+      await ota.denetle();
+      expect(ota.bildirimVar, isFalse);
+      expect(g.mevcutOkuma, okuma, reason: "rıza yokken Shorebird'e hiçbir şey sorulmaz");
+      expect(g.denetimSayisi, denetim);
+      await ota.uygula();
+      expect(yenidenBaslatma, 0, reason: 'bar yokken "Şimdi uygula" bir şey yapmaz');
+
+      ota.rizaDurumu(true);
+      await pumpEventQueue();
+      expect(ota.bildirimVar, isTrue, reason: 'rıza yeniden verilince hemen denetlenir');
+    });
+
+    test('rıza durumu aynıysa bir şey değişmez (art arda çağrı zararsız)', () async {
+      final g = SahteGuncelleyici(mevcut: 1, sonraki: 1);
+      final ota = kur(g, izinli: false);
+      ota.rizaDurumu(false);
+      await pumpEventQueue();
+      expect(g.mevcutOkuma, 0);
+      ota
+        ..rizaDurumu(true)
+        ..rizaDurumu(true);
+      await pumpEventQueue();
+      expect(g.mevcutOkuma, 1);
+      expect(g.denetimSayisi, 1);
+    });
+
+    test('denetim sürerken rıza geri alınırsa indirilmez, bar çıkmaz; rıza yeniden verilince baştan denetlenir', () async {
+      final g = SahteGuncelleyici(mevcut: null, sonraki: null, durum: OtaDurumu.yeniVar, indirilecek: 1)..denetimBekle = Completer<void>();
+      final ota = kur(g);
+      final suren = ota.denetle();
+      await pumpEventQueue();
+      expect(g.denetimSayisi, 1);
+
+      ota.rizaDurumu(false);
+      g.denetimBekle!.complete();
+      await suren;
+      expect(g.indirmeSayisi, 0, reason: 'rıza geri alındıktan sonra indirme başlatılmaz');
+      expect(ota.bildirimVar, isFalse);
+      expect(zamanlayicilar, isEmpty);
+
+      g.denetimBekle = null;
+      ota.rizaDurumu(true);
+      await pumpEventQueue();
+      expect(g.denetimSayisi, 2, reason: 'yarıda kalan denetim sınır koymaz, hemen yeniden denetlenir');
+      expect(g.indirmeSayisi, 1);
+      expect(ota.bildirimVar, isTrue);
+    });
+
+    test('rıza geri alınırken süren denetim bitmeden yeniden verilirse denetim yine yapılır', () async {
+      final g = SahteGuncelleyici(mevcut: 1, sonraki: 1, durum: OtaDurumu.yeniVar, indirilecek: 2)..denetimBekle = Completer<void>();
+      final ota = kur(g);
+      final suren = ota.denetle();
+      await pumpEventQueue();
+      ota
+        ..rizaDurumu(false)
+        ..rizaDurumu(true);
+      final bekle = g.denetimBekle!;
+      g.denetimBekle = null;
+      bekle.complete();
+      await suren;
+      await pumpEventQueue();
+      expect(g.denetimSayisi, 2, reason: 'ilk denetim geçersiz sayıldı, rızadan sonra yeniden denetlendi');
+      expect(ota.bildirimVar, isTrue);
+    });
+
+    test('indirmeyi bekleyen yeniden denetim rıza geri alınınca Shorebird\'e sormaz', () async {
+      final g = SahteGuncelleyici(mevcut: null, sonraki: null, durum: OtaDurumu.yeniVar, indirilecek: 1)..indirmeSuruyor = true;
+      final ota = kur(g);
+      await ota.denetle();
+      expect(zamanlayicilar, hasLength(1));
+      final denetim = g.denetimSayisi;
+      ota.rizaDurumu(false);
+      simdi = simdi.add(OtaGuncelleme.indirmeBekleme);
+      zamanlayicilar.single.is_();
+      await pumpEventQueue();
+      expect(g.denetimSayisi, denetim);
+      expect(ota.bildirimVar, isFalse);
+    });
+
+    testWidgets('"Güncelleme uygulandı" de rıza geri alınınca kalkar', (t) async {
+      await SharedPreferencesAsync().setInt(OtaGuncelleme.kSonYama, 1);
+      final g = SahteGuncelleyici(mevcut: 2, sonraki: 2);
+      final ota = kur(g);
+      await ota.denetle();
+      expect(ota.uygulandi, isTrue);
+      ota.rizaDurumu(false);
+      expect(ota.uygulandi, isFalse);
+      await t.pump(OtaGuncelleme.uygulandiSuresi + const Duration(milliseconds: 10));
+      ota.dispose();
+    });
+  });
+
   test('kapatılan bildirim uzun süre sonra öne gelişte yeniden çıkar (yama hâlâ bekliyor)', () async {
     final g = SahteGuncelleyici(mevcut: 1, sonraki: 2);
     final ota = kur(g, android: false);

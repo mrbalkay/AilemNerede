@@ -19,6 +19,7 @@ final class KullaniciDetay
         'kvkk_notice' => 'KVKK aydınlatma metni',
         'location' => 'Konum paylaşımı açık rızası',
         'push_abroad' => 'Bildirimlerin yurt dışı üzerinden iletilmesi',
+        'ota_abroad' => 'Küçük güncellemelerin yurt dışından (Shorebird) alınması',
         'parental' => 'Veli onayı',
         'trip_summary' => 'Hız ve yolculuk özeti paylaşımı',
         'crash_detection' => 'Kaza algılama',

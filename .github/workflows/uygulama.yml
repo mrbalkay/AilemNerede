@@ -80,6 +80,9 @@ jobs:
         id: ota
         run: |
           if [ "$SHOREBIRD_VAR" = true ] && [ -f shorebird.yaml ] && [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            # Motor rızaya bakmadan Shorebird'e sormasın: denetimi yalnızca rıza veren kişi için uygulama yapar
+            # (ota_abroad, docs/OTA.md bölüm 3.2). Satır yoksa Shorebird varsayılanı true'dur.
+            grep -qE '^auto_update:[[:space:]]*false[[:space:]]*$' shorebird.yaml || { echo "::error::app/shorebird.yaml'da 'auto_update: false' yok: motor rızasız Shorebird'e sorardı (docs/OTA.md, bölüm 3.2)."; exit 1; }
             echo "etkin=true" >> "$GITHUB_OUTPUT"
           else
             echo "etkin=false" >> "$GITHUB_OUTPUT"
@@ -168,6 +171,8 @@ jobs:
         run: |
           xcodebuild -version | head -1
           if [ "$SHOREBIRD_VAR" = true ] && [ -f app/shorebird.yaml ] && { [ -n "$IOS_CERTIFICATE_P12_BASE64" ] || [ -n "$APP_STORE_CONNECT_API_KEY" ]; }; then
+            # Motor rızaya bakmadan Shorebird'e sormasın (ota_abroad, docs/OTA.md bölüm 3.2)
+            grep -qE '^auto_update:[[:space:]]*false[[:space:]]*$' app/shorebird.yaml || { echo "::error::app/shorebird.yaml'da 'auto_update: false' yok: motor rızasız Shorebird'e sorardı (docs/OTA.md, bölüm 3.2)."; exit 1; }
             echo "etkin=true" >> "$GITHUB_OUTPUT"
           else
             echo "etkin=false" >> "$GITHUB_OUTPUT"

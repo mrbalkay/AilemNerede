@@ -88,6 +88,14 @@ class AppState extends ChangeNotifier {
   SigortaAyari sigorta = const SigortaAyari();
   bool pushAbroadConsent = false;
 
+  /// "Küçük güncellemeleri otomatik al": hata düzeltmeleri için Shorebird'e (ABD) sorulmasına, yani
+  /// yurt dışı aktarıma ayrıca verilen açık rıza (ota_abroad). Varsayılan kapalı, kayıt için gerekmez.
+  bool otaAbroadConsent = false;
+
+  /// Shorebird'e sorulabilir mi: giriş yapılmış ve küçük güncelleme rızası verilmiş. main bunu her
+  /// değişimde OtaGuncelleme.rizaDurumu'na iletir; false olunca denetim hemen durur, bar kalkar.
+  bool get otaSorulabilir => otaAbroadConsent && (status == AppStatus.ready || status == AppStatus.needsCircle);
+
   /// Yolculuk özeti rızası; null: hiç sorulmamış (eski hesap), ana ekranda bir kez sorulur.
   bool? tripSummaryConsent;
 
@@ -315,10 +323,19 @@ class AppState extends ChangeNotifier {
     required bool minor,
     required bool guardian,
     required bool pushAbroad,
+    required bool otaAbroad,
     required bool tripSummary,
   }) async {
     final r = await api.post('/auth/register', {
-      ...kayitGovdesi(name: name, email: email, password: password, minor: minor, guardian: guardian, pushAbroad: pushAbroad, tripSummary: tripSummary),
+      ...kayitGovdesi(
+          name: name,
+          email: email,
+          password: password,
+          minor: minor,
+          guardian: guardian,
+          pushAbroad: pushAbroad,
+          otaAbroad: otaAbroad,
+          tripSummary: tripSummary),
       'device': await _device(),
     });
     await _afterAuth(r);
@@ -334,6 +351,7 @@ class AppState extends ChangeNotifier {
     required bool minor,
     required bool guardian,
     required bool pushAbroad,
+    required bool otaAbroad,
     required bool tripSummary,
   }) =>
       {
@@ -347,6 +365,7 @@ class AppState extends ChangeNotifier {
           if (minor) 'guardian': guardian,
           if (minor) 'age_13_plus': true,
           'push_abroad': pushAbroad,
+          'ota_abroad': otaAbroad,
           ...yolculukRizasi(tripSummary),
         },
       };
@@ -362,6 +381,8 @@ class AppState extends ChangeNotifier {
     final r = await api.get('/me');
     user = User.fromJson(r['user'] as Map<String, dynamic>);
     pushAbroadConsent = (r['consents'] as Map?)?['push_abroad'] == true;
+    // Başka cihazdan geri alındıysa da buradan öğrenilir (eski sunucu alanı göndermez: kapalı)
+    otaAbroadConsent = (r['consents'] as Map?)?['ota_abroad'] == true;
     final trip = (r['consents'] as Map?)?['trip_summary'];
     tripSummaryConsent = trip is bool ? trip : null;
     kazaRizasi = kazaRizasiOku(r['consents']);
@@ -578,6 +599,8 @@ class AppState extends ChangeNotifier {
       selectedCircleId = null;
       kazaRizasi = null;
       kazaErisimi = false;
+      // Aynı telefonda başka biri giriş yaparsa önceki kişinin güncelleme rızası geçmez
+      otaAbroadConsent = false;
       await KazaAyari.yaz(false);
       // Telefondaki kaza adayları (konumlu) ve süren geri sayımın kopyası hesaba aittir: aynı telefonda
       // başka biri giriş yaparsa kalmaz
@@ -738,6 +761,13 @@ class AppState extends ChangeNotifier {
     tripSummaryConsent = granted;
     // Geri alınınca sunucu akıştaki özetleri siler: akış yeniden yüklensin
     if (!granted) feedVersion++;
+    notifyListeners();
+  }
+
+  /// Küçük güncelleme rızası. Dinleyenlere duyurulur: main OTA denetimini hemen açar ya da durdurur.
+  Future<void> setOtaConsent(bool granted) async {
+    await api.put('/me/consents', {'ota_abroad': granted});
+    otaAbroadConsent = granted;
     notifyListeners();
   }
 

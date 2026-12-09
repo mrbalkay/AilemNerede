@@ -693,6 +693,19 @@ $tests['kullanici_detay_konum_yok'] = static function (): void {
     check('Detayda çember üyeliği görünür (ad, rol)', str_contains($b, 'Ailem') && str_contains($b, 'Yönetici'), substr(strip_tags($b), 0, 400));
 };
 
+$tests['kullanici_detay_guncelleme_rizasi'] = static function (): void {
+    // Küçük güncelleme (Shorebird, yurt dışı) rızası bildirim rızası gibi okunur adıyla görünür
+    $jar = yonetici_oturumu();
+    [, $token, $id] = register_user(tek_eposta('otariza'), 'Güncelleme Kişi');
+    [$s1] = api('PUT', '/me/consents', ['ota_abroad' => true], $token);
+    [$s2] = api('PUT', '/me/consents', ['ota_abroad' => false], $token);
+    check('Kullanıcı güncelleme rızasını verdi ve geri aldı', $s1 === 200 && $s2 === 200, [$s1, $s2]);
+    [$s, $b] = http('GET', "/yonetim/kullanicilar/$id", null, [], $jar);
+    $metin = html_entity_decode(strip_tags($b), ENT_QUOTES);
+    check('Detayda güncelleme rızası okunur adıyla (ham tür adı değil)', $s === 200 && str_contains($metin, 'Küçük güncellemelerin yurt dışından (Shorebird) alınması') && !str_contains($metin, 'ota_abroad'), mb_substr($metin, (int) mb_strpos($metin, 'Rızalar'), 400));
+    check('Detayda verme ve geri alma kayıtları', substr_count($metin, 'Küçük güncellemelerin yurt dışından (Shorebird) alınması') === 2 && str_contains($metin, 'Geri aldı'), '');
+};
+
 $tests['askiya_al_islem'] = static function (): void {
     $jar = yonetici_oturumu();
     $email = tek_eposta('askiislem');
@@ -1038,7 +1051,7 @@ $tests['gizlilik_kaza_algilama'] = static function (): void {
         $metin = html_entity_decode(strip_tags($b), ENT_QUOTES);
         $eksik = array_values(array_filter($parcalar, static fn ($p) => !str_contains($metin, $p)));
         check("$yol kaza algılamayı anlatır", $s === 200 && $eksik === [], [$s, $eksik]);
-        check("$yol metin sürümü 2026-12-v9", str_contains($metin, '2026-12-v9'), '');
+        check("$yol metin sürümü 2026-12-v10", str_contains($metin, '2026-12-v10'), '');
         check("$yol \"hayat kurtarır\" ya da \"her kazayı algılar\" demez", !preg_match('/hayat kurtar|her kazayı algılar|saves lives|detects every crash/iu', $metin), '');
     }
 };
@@ -1058,19 +1071,23 @@ $tests['sayfalar_calisir'] = static function (): void {
 };
 
 $tests['gizlilik_uzaktan_guncelleme'] = static function (): void {
-    // Uzaktan küçük güncelleme (Shorebird): ne gittiği, ne gitmediği ve yurt dışı aktarım yazılır
+    // Uzaktan küçük güncelleme (Shorebird): ne gittiği, ne gitmediği, yurt dışı aktarım ve dayanağı yazılır.
+    // Dayanak ayrı, isteğe bağlı açık rızadır (bildirimlerdeki gibi); sorgu yalnızca rızadan sonra yapılır,
+    // rıza Ben > Hesap ayarları'ndan geri alınır.
     $beklenen = [
-        // Sorgu yalnızca giriş yapıldıktan sonra yapılır (giriş yapmamış kişi için yurt dışına bir şey gitmez)
-        '/gizlilik' => ['Uygulama güncellemeleri', 'Shorebird', 'rastgele bir kurulum kimliği', 'konumun', 'ABD', 'giriş yaptıktan sonra'],
-        '/kvkk' => ['Uygulama güncellemeleri', 'Shorebird', 'rastgele bir kurulum kimliği', 'konumunuz', 'ABD', 'KVKK m.9', 'giriş yaptıktan sonra'],
-        '/en/privacy' => ['App updates', 'Shorebird', 'random install ID', 'your location', 'United States', 'after you sign in'],
-        '/en/privacy-notice' => ['App updates', 'Shorebird', 'random install ID', 'your location', 'United States', 'after you sign in'],
+        '/gizlilik' => ['Uygulama güncellemeleri', 'Shorebird', 'rastgele bir kurulum kimliği', 'konumun', 'ABD', 'açık rıza', 'Küçük güncellemeleri otomatik al', 'Ben > Hesap ayarları', 'varsayılan olarak kapalı'],
+        '/kvkk' => ['Uygulama güncellemeleri', 'Shorebird', 'rastgele bir kurulum kimliği', 'konumunuz', 'ABD', 'KVKK m.9', 'KVKK m.5/1', 'ayrıca verdiğiniz', 'Ben > Hesap ayarları', 'varsayılan olarak kapalı'],
+        '/en/privacy' => ['App updates', 'Shorebird', 'random install ID', 'your location', 'United States', 'explicit consent', 'Get small updates automatically', 'Me > Account settings', 'off by default'],
+        '/en/privacy-notice' => ['App updates', 'Shorebird', 'random install ID', 'your location', 'United States', 'KVKK Art. 9', 'KVKK Art. 5/1', 'separate', 'Me > Account settings', 'off by default'],
     ];
     foreach ($beklenen as $yol => $parcalar) {
         [$s, $b] = http('GET', $yol);
         $metin = html_entity_decode(strip_tags($b), ENT_QUOTES);
         $eksik = array_values(array_filter($parcalar, static fn ($p) => !str_contains($metin, $p)));
         check("$yol uzaktan güncellemeyi (Shorebird) anlatır", $s === 200 && $eksik === [], [$s, $eksik]);
+        // Eski dayanak (meşru menfaat) ve "giriş yapınca sorulur" artık yazılmaz
+        $eski = array_values(array_filter(['hata düzeltmelerini mağaza güncellemesi beklemeden iletmek:', 'bug fixes without waiting for a store update, so that', 'hesabınıza giriş yaptıktan sonra, açıldığında', 'hesabına giriş yaptıktan sonra, açıldığında', 'after you sign in to your account, when it opens'], static fn ($p) => str_contains($metin, $p)));
+        check("$yol güncellemeleri meşru menfaate ya da yalnızca girişe bağlamaz", $eski === [], $eski);
     }
 };
 

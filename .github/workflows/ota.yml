@@ -60,6 +60,7 @@ jobs:
           hata() { echo "::error::$1"; { echo "### OTA yaması gönderilmedi"; echo "$1"; } >> "$GITHUB_STEP_SUMMARY"; exit 1; }
           [ "$SHOREBIRD_VAR" = true ] || hata "SHOREBIRD_TOKEN secret'ı tanımlı değil (docs/OTA.md, bölüm 3.1)."
           [ -f app/shorebird.yaml ] || hata "app/shorebird.yaml yok: önce Shorebird kurulumu iş akışını çalıştırın (docs/OTA.md)."
+          grep -qE '^auto_update:[[:space:]]*false[[:space:]]*$' app/shorebird.yaml || hata "app/shorebird.yaml'da 'auto_update: false' yok: motor rızasız Shorebird'e sorardı (docs/OTA.md, bölüm 3.2)."
           [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]] || hata "release_version sürüm+derleme biçiminde olmalı (ör. 1.2.5+123): '$RELEASE_VERSION'"
           if [ -n "$ROLLOUT" ] && ! [[ "$ROLLOUT" =~ ^([1-9][0-9]?|100)$ ]]; then hata "rollout 1-100 arası bir sayı olmalı: '$ROLLOUT'"; fi
           # Sürümdeki APP_VERSION "1.2.5 (123)" biçimindeydi; yama da aynısını kullanmalı (dart-define özeti tutmalı)

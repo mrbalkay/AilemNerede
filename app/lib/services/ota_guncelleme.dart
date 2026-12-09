@@ -6,12 +6,16 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleSta
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shorebird_code_push/shorebird_code_push.dart';
 
+import '../l10n/dil.dart';
+
 /// Uzaktan küçük güncelleme (OTA, Shorebird code push). Ayrıntılar: docs/OTA.md
 ///
 /// Yalnızca Dart kodundaki küçük düzeltmeler mağaza incelemesi beklemeden gelir. Akış:
-/// 1. Kişi giriş yapınca ([izinVer]; aydınlatma metni kayıtta onaylandı), sonra öne her gelişte
-///    (en çok 30 dakikada bir) yeni yama var mı diye bakılır. Giriş yapmamış kişi için Shorebird'e
-///    hiç sorulmaz (shorebird.yaml'da auto_update: false; motor kendiliğinden sormaz).
+/// 1. Shorebird (ABD) yurt dışı aktarım sayıldığından yalnızca giriş yapmış ve "Küçük güncellemeleri
+///    otomatik al" rızasını (ota_abroad, KVKK m.9; varsayılan kapalı) vermiş kişi için sorulur
+///    ([rizaDurumu]; main AppState.otaSorulabilir'i iletir). Rıza gelince hemen, sonra öne her gelişte
+///    (en çok 30 dakikada bir) yeni yama var mı diye bakılır. Rıza yoksa ya da geri alınınca Shorebird'e
+///    hiç sorulmaz, bar gösterilmez (shorebird.yaml'da auto_update: false; motor kendiliğinden sormaz).
 ///    Uygulamayı hiçbir zaman bekletmez; her hata sessizdir, 5 dakika sonra yeniden denenir.
 /// 2. Yama sessizce indirilir; yalnızca gerçekten indiğinde (sonraki yama çalışandan farklı)
 ///    "Minik bir güncelleme var" bildirimi görünür. Kapatılırsa 8 saat sonra öne gelişte yeniden çıkar.
@@ -98,6 +102,18 @@ class ShorebirdGuncelleyici implements OtaGuncelleyici {
   Future<void> indir() => _u.update();
 }
 
+/// "Küçük güncellemeleri otomatik al" rızasının (ota_abroad) başlığı: kayıtta ve Ben > Hesap ayarları'nda
+String otaRizaBasligi() => tx('Küçük güncellemeleri otomatik al', 'Get small updates automatically');
+
+/// Rızanın açıklaması: ne gittiği, ne gitmediği, kime (aydınlatma metniyle uyumlu)
+String otaRizaMetni() => tx(
+      'Uygulama, hata düzeltmelerini mağazayı beklemeden almak için Shorebird (ABD) hizmetine yeni güncelleme olup olmadığını sorar. Yalnızca rastgele bir kurulum numarası, uygulama sürümü ve hata bilgisi gider; ad, hesap, konum gitmez. İstediğin an kapatabilirsin.',
+      'To get bug fixes without waiting for the store, the app asks the Shorebird service (United States) whether a new update is available. Only a random install number, the app version and error information are sent; not your name, account or location. You can turn this off at any time.',
+    );
+
+/// Güncelleme denetimi yapılabilen platform (web'de Shorebird yok; rıza sorulmaz)
+bool get otaPlatformu => !kIsWeb;
+
 /// Web'de ve sürüm (release) dışı derlemelerde (hata ayıklama, testler) Shorebird hiç kurulmaz;
 /// kurulsa da kullanılamaz ve konsola uzun bir uyarı basar.
 OtaGuncelleyici varsayilanGuncelleyici() => (kIsWeb || !kReleaseMode) ? const YokGuncelleyici() : ShorebirdGuncelleyici();
@@ -164,17 +180,51 @@ class OtaGuncelleme extends ChangeNotifier {
 
   bool get bildirimVar => hazir && !gizli;
 
-  /// Shorebird'e sorulabilir mi: kişi giriş yaptı (aydınlatma metnini kayıtta gördü)
+  /// Shorebird'e sorulabilir mi: kişi giriş yaptı ve küçük güncelleme rızası (ota_abroad) verdi
   bool _izinli;
+
+  /// Rıza her verilip geri alındığında artar: süren denetim eski izne göre devam etmesin
+  int _izinNesli = 0;
   DateTime? _gizlendi;
   Timer? _indirmeZamanlayici;
 
-  /// Kişi giriş yaptı: bundan sonra denetlenir (ilk denetim hemen). Birden çok çağrı zararsızdır.
+  /// Giriş durumu ve küçük güncelleme rızası (AppState.otaSorulabilir) her değiştiğinde main çağırır.
+  /// Art arda aynı değerle çağrılması zararsızdır.
+  void rizaDurumu(bool izinli) => izinli ? izinVer() : izniGeriAl();
+
+  /// Rıza verildi (giriş yapılmış): bundan sonra denetlenir (ilk denetim hemen). Birden çok çağrı zararsızdır.
   void izinVer() {
-    if (_izinli) return;
+    if (_izinli || _kapandi) return;
     _izinli = true;
-    unawaited(denetle());
+    _izinNesli++;
+    // Rıza geri alınırken başlamış bir denetim sürüyorsa geçersizdir: bitince yeniden denetlenir
+    final suren = _suruyor;
+    unawaited(suren == null ? denetle() : suren.whenComplete(denetle));
   }
+
+  /// Rıza geri alındı ya da çıkış yapıldı: Shorebird'e artık sorulmaz (süren denetim indirmeye ya da
+  /// bildirime geçmez), bar ve "uygulandı" hemen kalkar. İndirilmiş yama, uygulama yeniden başlayınca
+  /// yerelde etkinleşebilir (bunun için Shorebird'e sorulmaz).
+  void izniGeriAl() {
+    if (!_izinli) return;
+    _izinli = false;
+    _izinNesli++;
+    _indirmeZamanlayici?.cancel();
+    _indirmeZamanlayici = null;
+    _uygulandiZamanlayici?.cancel();
+    // Rıza yeniden verilince süre sınırı beklenmeden denetlenir
+    _sonrakiDenetim = null;
+    final gorunuyordu = hazir || uygulandi;
+    hazir = false;
+    gizli = false;
+    _gizlendi = null;
+    _bekleyenYama = null;
+    uygulandi = false;
+    if (gorunuyordu && !_kapandi) notifyListeners();
+  }
+
+  /// Denetim başladıktan sonra kapandı ya da rıza değişti: sonucu kullanılmaz, Shorebird'e yeniden sorulmaz
+  bool _gecersiz(int nesil) => _kapandi || !_izinli || nesil != _izinNesli;
 
   /// Android'de bildirim düğmesi uygulamayı hemen yeniden açar
   bool get hemenUygulanabilir => android;
@@ -207,26 +257,34 @@ class OtaGuncelleme extends ChangeNotifier {
   }
 
   Future<void> _denetle() async {
+    final nesil = _izinNesli;
     final simdi = _saat();
     final sinir = _sonrakiDenetim;
     if (sinir != null && simdi.isBefore(sinir)) return;
     try {
       final mevcut = await _g.mevcutYama();
+      if (_gecersiz(nesil)) return;
       if (!_acilisDenetlendi) {
         _acilisDenetlendi = true;
-        await _acilisiIsle(mevcut);
+        await _acilisiIsle(mevcut, nesil);
       }
+      if (_gecersiz(nesil)) return;
       if (hazir) {
         _sonrakiDenetim = simdi.add(denetimAraligi);
         return;
       }
       var sonraki = await _g.sonrakiYama();
+      if (_gecersiz(nesil)) return;
       var yenidenBaslat = _dahaYeni(sonraki, mevcut);
       var indiriliyor = false;
       if (!yenidenBaslat) {
-        switch (await _g.denetle()) {
+        final durum = await _g.denetle();
+        // Rıza denetim sürerken geri alındıysa indirme başlatılmaz, bildirim gösterilmez
+        if (_gecersiz(nesil)) return;
+        switch (durum) {
           case OtaDurumu.yeniVar:
             await _g.indir();
+            if (_gecersiz(nesil)) return;
             sonraki = await _g.sonrakiYama();
             // update() motorun kendi indirmesi sürerken (IN_PROGRESS) beklemeden döner: yama henüz
             // inmediyse bildirim gösterilmez ("Şimdi uygula" indirmeyi yarıda keserdi), az sonra bakılır
@@ -241,16 +299,18 @@ class OtaGuncelleme extends ChangeNotifier {
             break;
         }
       }
+      if (_gecersiz(nesil)) return;
       if (indiriliyor) {
         _sonrakiDenetim = simdi.add(indirmeBekleme);
         _indirmeZamanlayici?.cancel();
-        if (!_kapandi) _indirmeZamanlayici = _zamanlayici(indirmeBekleme, () => unawaited(denetle()));
+        _indirmeZamanlayici = _zamanlayici(indirmeBekleme, () => unawaited(denetle()));
         return;
       }
       _sonrakiDenetim = simdi.add(denetimAraligi);
-      if (!yenidenBaslat || _kapandi) return;
+      if (!yenidenBaslat) return;
       // Bu yama için zaten yeniden başlatıldı ama etkinleşmedi (ör. açılamadı, Shorebird geri aldı)
       final baslatilan = await _prefs.getInt(kYenidenBaslatilanYama);
+      if (_gecersiz(nesil)) return;
       if (sonraki != null && baslatilan == sonraki && mevcut != sonraki) return;
       _bekleyenYama = sonraki;
       hazir = true;
@@ -258,18 +318,18 @@ class OtaGuncelleme extends ChangeNotifier {
     } catch (e) {
       // Ağ yok, indirme yarıda kaldı, Shorebird hatası: kullanıcı görmez, az sonra yeniden denenir
       if (kDebugMode) debugPrint('OTA denetimi başarısız: $e');
-      _sonrakiDenetim = simdi.add(hataSonrasiBekleme);
+      if (!_gecersiz(nesil)) _sonrakiDenetim = simdi.add(hataSonrasiBekleme);
     }
   }
 
   static bool _dahaYeni(int? sonraki, int? mevcut) => sonraki != null && sonraki > (mevcut ?? 0);
 
   /// Açılışta bir kez: önceki açılıştan bu yana yeni bir yama etkinleştiyse kısa süre "uygulandı"
-  Future<void> _acilisiIsle(int? mevcut) async {
+  Future<void> _acilisiIsle(int? mevcut, int nesil) async {
     final simdiki = mevcut ?? 0;
     final onceki = await _prefs.getInt(kSonYama);
     if (onceki != simdiki) await _prefs.setInt(kSonYama, simdiki);
-    if (onceki != null && simdiki > onceki && !_kapandi) {
+    if (onceki != null && simdiki > onceki && !_gecersiz(nesil)) {
       uygulandi = true;
       notifyListeners();
       _uygulandiZamanlayici = Timer(uygulandiSuresi, uygulandiyiKapat);

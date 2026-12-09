@@ -14,6 +14,7 @@ void main() {
         minor: minor,
         guardian: minor,
         pushAbroad: false,
+        otaAbroad: false,
         tripSummary: false,
       );
 

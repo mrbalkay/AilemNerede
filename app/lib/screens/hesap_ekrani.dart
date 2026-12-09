@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../services/location_service.dart';
+import '../services/ota_guncelleme.dart';
 import '../services/push.dart';
 import '../l10n/dil.dart';
 import '../state/app_state.dart';
@@ -312,6 +313,14 @@ class _HesapEkraniState extends State<HesapEkrani> {
           value: app.tripSummaryConsent ?? false,
           onChanged: (v) => _dene(() => app.setTripSummaryConsent(v)),
         ),
+        if (otaPlatformu)
+          SwitchListTile(
+            secondary: const Icon(Icons.system_update_rounded),
+            title: Text(otaRizaBasligi()),
+            subtitle: Text(otaRizaMetni()),
+            value: app.otaAbroadConsent,
+            onChanged: (v) => _dene(() => app.setOtaConsent(v)),
+          ),
         _Bolum(tx('Verilerim', 'My data')),
         ListTile(
           leading: const Icon(Icons.download_rounded),
