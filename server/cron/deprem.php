@@ -160,6 +160,8 @@ if ($dosya !== null) {
 for ($tur = 1; $tur <= TUR; $tur++) {
     if ($tur > 1) {
         sleep(TUR_ARASI_SN);
+        // Beklerken sunucu boşta kalan bağlantıyı kapatmış olabilir (düşük wait_timeout).
+        Db::kapat();
     }
     Features::reset();
     $simdi = time();

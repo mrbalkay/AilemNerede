@@ -30,12 +30,46 @@ final class Db
         return self::$pdo;
     }
 
-    /** @param array<int|string,mixed> $params */
+    /**
+     * Sunucu boşta kalan bağlantıyı kapattıysa (wait_timeout; 2006 "gone away",
+     * 2013 "lost connection") bir kez yeniden bağlanıp dener. İşlem (transaction)
+     * içindeyken denemez: yarım kalan işlem yeni bağlantıda sessizce kaybolurdu.
+     *
+     * @param array<int|string,mixed> $params
+     */
     public static function run(string $sql, array $params = []): PDOStatement
     {
-        $stmt = self::pdo()->prepare($sql);
-        $stmt->execute($params);
-        return $stmt;
+        $pdo = self::pdo();
+        try {
+            // Kopuk bağlantıda mysqlnd ayrıca "Packets out of order" uyarısı basar;
+            // hata zaten istisna olarak geliyor, uyarı yalnızca günlüğü kirletir.
+            $stmt = @$pdo->prepare($sql);
+            @$stmt->execute($params);
+            return $stmt;
+        } catch (\PDOException $e) {
+            if (!self::baglantiKoptu($e) || $pdo->inTransaction()) {
+                throw $e;
+            }
+            self::kapat();
+            $stmt = self::pdo()->prepare($sql);
+            $stmt->execute($params);
+            return $stmt;
+        }
+    }
+
+    /** Bağlantıyı bırakır; sonraki sorgu yeniden bağlanır. */
+    public static function kapat(): void
+    {
+        self::$pdo = null;
+    }
+
+    private static function baglantiKoptu(\PDOException $e): bool
+    {
+        $kod = (int) ($e->errorInfo[1] ?? 0);
+        if ($kod === 0 && preg_match('/General error: (\d+)/', $e->getMessage(), $m) === 1) {
+            $kod = (int) $m[1];
+        }
+        return $kod === 2006 || $kod === 2013;
     }
 
     /** @param array<int|string,mixed> $params @return array<string,mixed>|null */
@@ -76,13 +110,28 @@ final class Db
     public static function transaction(callable $fn): mixed
     {
         $pdo = self::pdo();
-        $pdo->beginTransaction();
+        try {
+            @$pdo->beginTransaction();
+        } catch (\PDOException $e) {
+            if (!self::baglantiKoptu($e)) {
+                throw $e;
+            }
+            self::kapat();
+            $pdo = self::pdo();
+            $pdo->beginTransaction();
+        }
         try {
             $result = $fn();
             $pdo->commit();
             return $result;
         } catch (\Throwable $e) {
-            $pdo->rollBack();
+            try {
+                $pdo->rollBack();
+            } catch (\PDOException $geriAlma) {
+                // Bağlantı koptuysa geri alma da başarısız olur; sunucu işlemi zaten
+                // geri aldı. Asıl hatayı gizlememek için onu fırlat, bağlantıyı yenile.
+                self::kapat();
+            }
             throw $e;
         }
     }

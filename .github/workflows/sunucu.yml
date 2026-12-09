@@ -59,6 +59,8 @@ jobs:
         run: php tests/afet_test.php
       - name: Veritabanı şeması
         run: php database/migrate.php
+      - name: Kopan veritabanı bağlantısı
+        run: php tests/db_test.php
       - name: Uçtan uca API testi
         run: |
           # Birden çok işçi: aynı anda gelen istekler (afet modunu iki üyenin aynı anda başlatması) gerçekten paralel işlenir
