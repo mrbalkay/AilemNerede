@@ -31,7 +31,7 @@ Hestia > **DB** > Veritabanı ekle. Hestia ad ve kullanıcının başına hesap 
 
 ### 1.2 Paketi yükleme
 
-1. `main` dalının son paketi hep aynı adrestedir: `https://github.com/mrbalkay/AilemNerede/releases/download/sunucu-son/public_html.zip` (hangi commit'ten derlendiği yanındaki `SURUM.txt` içinde). Diğer dallar için: GitHub > **Actions** > `Sunucu (PHP + MySQL)` > yeşil çalıştırma > **Artifacts** > `sunucu-paketi`.
+1. `main` dalının son paketi hep aynı adrestedir: `https://github.com/mrbalkay/AilemNerede/releases/download/sunucu-son/public_html.zip` (hangi commit'ten derlendiği yanındaki `SURUM.txt` içinde). Depo gizliyse bu adres yalnızca depoya erişimi olan hesapla GitHub'a giriş yapılmış tarayıcıda açılır. Diğer dallar için: GitHub > **Actions** > `Sunucu (PHP + MySQL)` > yeşil çalıştırma > **Artifacts** > `sunucu-paketi`.
 2. Zip'i açın. İçinde `public_html/` klasörü vardır: sunucu, tanıtım sitesi ve web uygulaması (`/app/`).
 3. Hestia'nın `public_html` içine koyduğu örnek `index.html` dosyasını silin, paketin `public_html/` içeriğini oraya yükleyin (SFTP veya Hestia dosya yöneticisi). Gizli dosyalar da (`.htaccess`) gitmeli.
 4. Dosyaları **Hestia kullanıcısı** olarak yükleyin, root olarak değil. PHP o kullanıcıyla çalışır ve `config/` klasörüne yazabilmelidir. Root ile yüklediyseniz: `chown -R KULLANICI:KULLANICI /home/KULLANICI/web/ailemnerede.balkay.net/public_html`
@@ -191,23 +191,57 @@ Uygulama kapalıyken "Okula vardı", SOS gibi bildirimlerin gelmesi için Fireba
 
 İlk kurulumu bölüm 1'deki gibi elle yapın. Sonraki güncellemeler için iki yol var.
 
-### 4.1 Sunucu kendisi çeker (önerilen, GitHub'a anahtar gerekmez)
+### 4.1 Sunucu kendisi çeker (önerilen)
 
-`main` her güncellendiğinde GitHub Actions paketi sabit adrese yayımlar (`sunucu-son/public_html.zip`). `server/deploy/otomatik-guncelle.sh` betiği sunucuda 5 dakikada bir bu paketin sürümüne bakar. Yeni sürüm varsa paketi indirir, denetler ve `public_html`'e kopyalar; dosya sahibini Hestia kullanıcısı yapar ve migration'ları uygular. `config/config.php`, kurulum kilidi, Firebase ve mağaza anahtarları, `config/*.json` ve Let's Encrypt klasörü korunur. Sunucuya elle eklenmiş kök dosyalar (doğrulama dosyası gibi) silinmez.
+`main` her güncellendiğinde GitHub Actions paketi `sunucu-son` sürümüne yayımlar (`public_html.zip` + `SURUM.txt`). `server/deploy/otomatik-guncelle.sh` betiği sunucuda 5 dakikada bir bu paketin sürümüne bakar. Yeni sürüm varsa paketi indirir, denetler ve `public_html`'e kopyalar; dosya sahibini Hestia kullanıcısı yapar ve migration'ları uygular. `config/config.php`, kurulum kilidi, Firebase ve mağaza anahtarları, `config/*.json` ve Let's Encrypt klasörü korunur. Sunucuya elle eklenmiş kök dosyalar (doğrulama dosyası gibi) silinmez.
 
-Kurulum (root, bir kez):
+Güncelleyici kendini güncellemez. Sunucuda root olarak çalıştığı için paketle gelen yeni sürümü kendiliğinden kurmaz; böylece GitHub'daki paket değiştirilse bile sunucuda root yetkisi elde edilemez (paketin kodu yalnızca Hestia kullanıcısıyla çalışır). Paketteki güncelleyici kurulu olandan farklıysa günlüğe ve `--durum` çıktısına yazılır. Yenilemek için aşağıdaki kurulum adımlarını root olarak yeniden çalıştırın.
+
+Depo herkese açıksa kurulum (root, bir kez):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/mrbalkay/AilemNerede/main/server/deploy/otomatik-guncelle.sh -o /root/otomatik-guncelle.sh && AN_KULLANICI=balkay bash /root/otomatik-guncelle.sh --kur
 ```
 
-Varsayılan hedef `/home/$AN_KULLANICI/web/ailemnerede.balkay.net/public_html`'dir; başka bir klasör için `AN_HEDEF=...` verin. Sonra:
+Depo gizliyse bu adres çalışmaz; aşağıdaki "Gizli depo" adımlarını izleyin.
 
-- Durum: `ailemnerede-guncelle --durum` (kurulu ve GitHub'daki sürüm, son günlük satırları)
+Varsayılan hedef `/home/$AN_KULLANICI/web/ailemnerede.balkay.net/public_html`'dir; başka bir klasör için `AN_HEDEF=...` verin. `--kur` bu ayarları (ve verildiyse `AN_PHP`, `AN_ANAHTAR_DOSYASI`) zamanlanmış göreve yazar; yeniden `--kur` çalıştırıldığında verilmeyen ayarlar önceki görevden alınır. Sonra:
+
+- Durum: `ailemnerede-guncelle --durum` (kurulu ve GitHub'daki sürüm, anahtar var mı, son günlük satırları; anahtarın kendisi gösterilmez)
 - Hemen güncelle: `ailemnerede-guncelle`
 - Aynı paketi yeniden kur: `ailemnerede-guncelle --zorla`
-- Günlük: `/var/log/ailemnerede-guncelle.log`
+- Erişim anahtarını gir ya da yenile: `ailemnerede-guncelle --anahtar` (sil: `--anahtar-sil`)
+- Günlük: `/var/log/ailemnerede-guncelle.log`. Zamanlanmış görev ayrıntıyı yalnızca günlüğe yazar; bir hata ilk kez çıktığında cron root'a bir e-posta gönderir, aynı hata tekrarlandıkça yeniden göndermez.
 - Kapat: `ailemnerede-guncelle --kaldir`
+
+#### Gizli depo
+
+Depo gizliyse paket herkese açık adresten inmez (404). Sunucu, yalnızca bu depoyu okuyabilen bir GitHub erişim anahtarıyla GitHub API'sinden indirir. Anahtar `/etc/ailemnerede-guncelle.anahtar` dosyasında durur (izin 600, yalnızca root okur); ekranda, günlükte ve süreç listesinde görünmez.
+
+1. GitHub > **Settings** > **Developer settings** > **Personal access tokens** > **Fine-grained tokens** > **Generate new token**:
+   - **Repository access:** Only select repositories > `mrbalkay/AilemNerede`
+   - **Permissions:** Repository permissions > **Contents** > **Read-only** (başka izin vermeyin)
+   - **Expiration:** en çok 1 yıl seçilebilir; bitiş tarihinden önce yenilemek için takviminize hatırlatma koyun.
+2. Sunucuda root olarak; ilk kurulum da, güncelleyiciyi yenilemek de aynıdır. Önce **yalnızca bu satırı** yapıştırıp çalıştırın. Anahtarı görünmeden okur: `GitHub anahtarı:` isteminde anahtarı yapıştırıp Enter'a basın.
+
+```bash
+read -rsp 'GitHub anahtarı: ' T; echo
+```
+
+3. Sonra bu bloğu yapıştırın. Adımlar `&&` ile bağlıdır: indirme başarısız olursa (yanlış anahtar, izin eksik, bağlantı) eski bir betik çalıştırılmaz, sonraki adımlar hiç çalışmaz.
+
+```bash
+[ -n "$T" ] && rm -f /root/otomatik-guncelle.sh \
+  && printf 'header = "Authorization: Bearer %s"\n' "$T" | curl -fsSL -K - -H 'Accept: application/vnd.github.raw' -H 'X-GitHub-Api-Version: 2022-11-28' -o /root/otomatik-guncelle.sh https://api.github.com/repos/mrbalkay/AilemNerede/contents/server/deploy/otomatik-guncelle.sh \
+  && printf '%s\n' "$T" | bash /root/otomatik-guncelle.sh --anahtar \
+  && AN_KULLANICI=balkay bash /root/otomatik-guncelle.sh --kur; unset T
+```
+
+Hiçbir şey olmazsa ya da `curl: (22) ... 401/404` görürseniz anahtar yanlış, süresi dolmuş ya da bu depoda Contents okuma izni yok demektir; yeni anahtarla 2. adımdan başlayın. Anahtarı asla komut istemine (`#` işaretinin yanına) yapıştırmayın: komut olarak çalışır ve kabuk geçmişine (`~/.bash_history`) yazılır. Yanlışlıkla yaptıysanız `history -c` çalıştırın, `~/.bash_history` dosyasından o satırı silin ve anahtarı GitHub'da iptal edip yenisini üretin.
+
+Anahtar komut satırına yazılmaz (sunucudaki diğer kullanıcılar süreç listesini görebilir): curl'e standart girdiden verilir. `--anahtar` anahtarı önce dener, GitHub kabul ederse kaydeder; reddederse (401/403/404) kaydetmez ve önceki anahtar yerinde kalır. `--kur` aynı dosyayı kullanır.
+
+Anahtarın süresi dolarsa ya da silinirse güncelleyici günlüğe açık bir hata yazar ("GitHub erişim anahtarı kabul edilmedi", HTTP 401/403/404). Yeni anahtar üretip `ailemnerede-guncelle --anahtar` çalıştırın (anahtarı görünmeden sorar).
 
 ### 4.2 GitHub Actions gönderir (SSH)
 

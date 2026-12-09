@@ -1,0 +1,250 @@
+#!/usr/bin/env bash
+# Sunucu güncelleyicisinin (deploy/otomatik-guncelle.sh) uçtan uca testi: sahte bir GitHub'a karşı çalışır
+# (tests/fixtures/sahte-github.php). Gizli depo (erişim anahtarıyla) ve herkese açık depo (anahtarsız) denenir.
+#   sudo bash tests/guncelleyici_test.sh
+# Root gerekir: betik root denetimi yapar ve dosya sahibini değiştirir. Her şey geçici bir klasörde kalır;
+# sunucudaki gerçek ayar, görev ve günlük dosyalarına dokunulmaz.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+BETIK="$PWD/deploy/otomatik-guncelle.sh"
+
+[ "$(id -u)" -eq 0 ] || { echo "Root olarak çalıştırın: sudo bash tests/guncelleyici_test.sh"; exit 1; }
+[ ! -e /etc/default/ailemnerede-guncelle ] \
+  || { echo "/etc/default/ailemnerede-guncelle var; testin ayarlarını ezer. Bu testi o sunucuda çalıştırmayın."; exit 1; }
+
+T="$(mktemp -d /tmp/guncelleyici-test.XXXXXX)"
+SRV="$T/srv"
+mkdir -p "$SRV" "$T/public_html" "$T/bin" "$T/etc"
+# Anahtarların ayırt edici parçaları: çıktıda, günlükte, süreç listesinde ya da adreste görünmemeli
+ANAHTAR='github_pat_11DOGRU0deneme_abcdefghijklmnopqrstuvwxyz0123456789'
+YANLIS='github_pat_11YANLIS0deneme_zyxwvutsrqponmlkjihgfedcba9876543210'
+printf '%s\n%s\n' DOGRU0deneme YANLIS0deneme > "$T/desenler"
+printf '%s\n' "$ANAHTAR" > "$SRV/anahtar"
+touch "$SRV/gizli"
+
+PORT=$((20000 + RANDOM % 20000))
+SAHTE_KOK="$SRV" SAHTE_GUNLUK="$T/istekler.log" \
+  php -S "127.0.0.1:$PORT" tests/fixtures/sahte-github.php > "$T/sunucu.log" 2>&1 &
+SUNUCU=$!
+IZLEYICI=""
+temizle() {
+  kill "$SUNUCU" 2> /dev/null || true
+  if [ -n "$IZLEYICI" ]; then kill "$IZLEYICI" 2> /dev/null || true; fi
+  rm -rf "$T"
+}
+trap temizle EXIT
+for _ in $(seq 1 40); do
+  curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break
+  sleep 0.25
+done
+
+export AN_DEPO=deneme/depo AN_KULLANICI=root AN_PHP=php
+export AN_HEDEF="$T/public_html" AN_DURUM="$T/durum" AN_GUNLUK="$T/guncelle.log" AN_KILIT="$T/kilit"
+export AN_KOMUT="$T/bin/ailemnerede-guncelle" AN_CRON="$T/cron" AN_ANAHTAR_DOSYASI="$T/etc/anahtar"
+export AN_API="http://127.0.0.1:$PORT" AN_ADRES="http://127.0.0.1:$PORT/deneme/depo/releases/download/sunucu-son"
+
+basarisiz() { echo "BAŞARISIZ: $*"; exit 1; }
+adim() { echo; echo "--- $*"; }
+# calistir BEKLENEN_KOD komut...  (çıktı $CIKTI'da)
+calistir() {
+  local beklenen="$1" kod=0
+  shift
+  CIKTI="$("$@" 2>&1)" || kod=$?
+  printf '%s\n' "$CIKTI" | sed 's/^/    | /'
+  [ "$kod" -eq "$beklenen" ] || basarisiz "çıkış kodu $kod (beklenen $beklenen): $*"
+}
+icerir() { grep -qF -- "$2" <<< "$1" || basarisiz "\"$2\" bulunamadı"; }
+icermez() { ! grep -qF -- "$2" <<< "$1" || basarisiz "\"$2\" olmamalıydı"; }
+anahtar_gorunmez() { ! grep -qF -f "$T/desenler" <<< "$1" || basarisiz "Erişim anahtarı görünüyor ($2)"; }
+olmali() { [ -e "$1" ] || basarisiz "Yok: $1"; }
+olmamali() { [ ! -e "$1" ] || basarisiz "Olmamalı: $1"; }
+kurulu_surum() { head -1 "$AN_DURUM/surum" 2> /dev/null || true; }
+
+# paket SÜRÜM [GÜNCELLEYİCİ]: sahte GitHub'a yeni public_html.zip ve SURUM.txt koyar
+paket() {
+  local p="$T/paket/public_html"
+  rm -rf "$T/paket" && mkdir -p "$p/config" "$p/src" "$p/deploy"
+  echo '<?php echo "ok";' > "$p/index.php"
+  printf "<?php\nreturn ['surum' => '%s'];\n" "$1" > "$p/config/surum.php"
+  echo "<?php // $1" > "$p/src/$1.php"
+  cp "${2:-$BETIK}" "$p/deploy/otomatik-guncelle.sh"
+  rm -f "$SRV/public_html.zip"
+  (cd "$T/paket" && zip -qr "$SRV/public_html.zip" public_html)
+  printf '%s-abc\nSürüm: %s\n' "$1" "$1" > "$SRV/SURUM.txt"
+}
+
+# Süreç listesini (komut satırlarını) arka planda sürekli tarar; anahtar görünürse ps.log'a yazar
+ps_izle() {
+  : > "$T/ps.log"
+  (while [ ! -e "$T/ps-dur" ]; do ps -eww -o args= | grep -F -f "$T/desenler" >> "$T/ps.log" || true; done) &
+  IZLEYICI=$!
+}
+ps_durdur() {
+  touch "$T/ps-dur"
+  wait "$IZLEYICI" 2> /dev/null || true
+  IZLEYICI=""
+  rm -f "$T/ps-dur"
+  [ ! -s "$T/ps.log" ] || { cat "$T/ps.log"; basarisiz "Anahtar süreç listesinde (komut satırında) göründü"; }
+}
+
+adim 'Betikte anahtar komut satırına konmuyor, yetki başlığı başka sunucuya taşınmıyor'
+if grep -nE '(curl|wget)[^#]*\$\{?ANAHTAR([^_A-Za-z0-9]|$)' "$BETIK"; then basarisiz 'curl komut satırında anahtar değişkeni var'; fi
+if grep -nE 'location-trusted|(^|[^.])(echo|yaz|hata)[^#]*\$\{?(ANAHTAR|girilen)([^_A-Za-z0-9]|$)' "$BETIK"; then basarisiz 'Anahtarı sızdırabilecek satır var'; fi
+bash -n "$BETIK"
+
+adim '--anahtar: boş ya da boşluklu anahtar reddedilir'
+calistir 1 bash -c 'printf "\n" | bash "$0" --anahtar' "$BETIK"
+olmamali "$AN_ANAHTAR_DOSYASI"
+calistir 1 bash -c 'printf "abc def\n" | bash "$0" --anahtar' "$BETIK"
+olmamali "$AN_ANAHTAR_DOSYASI"
+
+adim '--anahtar: borudan okunur, 600 izinle kaydedilir, erişim denenir'
+paket deneme1
+calistir 0 bash -c 'printf "%s\n" "$1" | bash "$0" --anahtar' "$BETIK" "$ANAHTAR"
+anahtar_gorunmez "$CIKTI" '--anahtar çıktısı'
+icerir "$CIKTI" 'GitHub erişimi: tamam'
+[ "$(stat -c %a "$AN_ANAHTAR_DOSYASI")" = 600 ] || basarisiz "Anahtar dosyasının izni 600 değil"
+[ "$(cat "$AN_ANAHTAR_DOSYASI")" = "$ANAHTAR" ] || basarisiz 'Anahtar dosyası içeriği yanlış'
+
+adim '--kur: gizli depodan anahtarla kurar; paketteki (farklı) güncelleyici kendiliğinden kurulmaz'
+{ cat "$BETIK"; echo '# deneme: paketteki farklı güncelleyici'; } > "$T/betik-yeni.sh"
+paket deneme1 "$T/betik-yeni.sh"
+touch "$SRV/gecikme"
+: > "$T/istekler.log"
+ps_izle
+calistir 0 bash "$BETIK" --kur
+ps_durdur
+rm -f "$SRV/gecikme"
+anahtar_gorunmez "$CIKTI" '--kur çıktısı'
+olmali "$AN_HEDEF/index.php"
+olmali "$AN_HEDEF/src/deneme1.php"
+[ "$(kurulu_surum)" = deneme1-abc ] || basarisiz "Kurulu sürüm yanlış: $(kurulu_surum)"
+grep -qF "$AN_KOMUT --sessiz" "$AN_CRON" || basarisiz 'Zamanlanmış görev yazılmadı'
+grep -qxF "AN_ANAHTAR_DOSYASI=$AN_ANAHTAR_DOSYASI" "$AN_CRON" || basarisiz 'Zamanlanmış göreve anahtar dosyası yazılmadı'
+grep -qxF 'AN_PHP=php' "$AN_CRON" || basarisiz 'Zamanlanmış göreve verilen PHP komutu yazılmadı'
+# Paket root olarak çalışan güncelleyiciyi değiştiremez: kurulu olan, --kur'un kurduğu betiktir
+cmp -s "$BETIK" "$AN_KOMUT" || basarisiz 'Paketteki güncelleyici kendiliğinden kuruldu'
+[ "$(stat -c %a "$AN_KOMUT")" = 755 ] || basarisiz 'Kurulu güncelleyicinin izni 755 değil'
+grep -qF 'Paketteki güncelleyici kurulu olandan farklı' "$AN_GUNLUK" || basarisiz 'Farklı güncelleyici günlüğe yazılmadı'
+I="$(cat "$T/istekler.log")"
+icerir "$I" "/repos/deneme/depo/releases/tags/sunucu-son yetki=dogru"
+icerir "$I" "/repos/deneme/depo/releases/assets/302 yetki=dogru accept=application/octet-stream"
+icerir "$I" "/repos/deneme/depo/releases/assets/303 yetki=dogru accept=application/octet-stream"
+icerir "$I" "/nesneler/public_html.zip?imza=gecici yetki=yok"
+icermez "$I" 'SIZINTI'
+icermez "$I" '/releases/download/'
+[ "$(grep -c 'releases/tags/sunucu-son' <<< "$I")" -eq 1 ] || basarisiz 'Sürüm bilgisi bir çalıştırmada bir kez alınmalı'
+
+adim 'İkinci çalıştırma (kurulu komutla): paket değişmedi'
+: > "$T/istekler.log"
+calistir 0 "$AN_KOMUT"
+icerir "$CIKTI" 'Güncel'
+icermez "$(cat "$T/istekler.log")" 'assets/303'
+
+adim '--durum: anahtarın varlığını gösterir, kendisini göstermez'
+calistir 0 bash "$BETIK" --durum
+anahtar_gorunmez "$CIKTI" '--durum çıktısı'
+icerir "$CIKTI" "Anahtar:    var ($AN_ANAHTAR_DOSYASI)"
+icerir "$CIKTI" 'Sürüm: deneme1'
+icerir "$CIKTI" 'paketteki sürümden farklı'
+
+adim '--kur yeniden (AN_HEDEF ve AN_PHP verilmeden): önceki görevdeki ayarlar korunur'
+calistir 0 env -u AN_HEDEF -u AN_PHP bash "$BETIK" --kur
+grep -qxF "AN_HEDEF=$AN_HEDEF" "$AN_CRON" || basarisiz 'Yeniden kurulumda AN_HEDEF sıfırlandı'
+grep -qxF 'AN_PHP=php' "$AN_CRON" || basarisiz 'Yeniden kurulumda AN_PHP sıfırlandı'
+
+adim 'Güvenli olmayan AN_API adresine anahtar gönderilmez'
+: > "$T/istekler.log"
+calistir 1 env AN_API="http://127.0.0.2:$PORT" bash "$BETIK" --zorla
+icerir "$CIKTI" 'AN_API'
+anahtar_gorunmez "$CIKTI" 'güvenli olmayan AN_API çıktısı'
+[ ! -s "$T/istekler.log" ] || basarisiz 'Güvenli olmayan adrese istek gitti'
+
+adim 'Yanlış anahtar: kaydedilmez, çalışan eski anahtar yerinde kalır'
+calistir 1 bash -c 'printf "%s\n" "$1" | bash "$0" --anahtar' "$BETIK" "$YANLIS"
+anahtar_gorunmez "$CIKTI" '--anahtar (yanlış) çıktısı'
+icerir "$CIKTI" 'HTTP 401'
+icerir "$CIKTI" 'kaydedilmedi'
+[ "$(cat "$AN_ANAHTAR_DOSYASI")" = "$ANAHTAR" ] || basarisiz 'Yanlış anahtar eski anahtarın üzerine yazıldı'
+[ "$(stat -c %a "$AN_ANAHTAR_DOSYASI")" = 600 ] || basarisiz "Anahtar dosyasının izni 600 değil"
+[ -z "$(find "$(dirname "$AN_ANAHTAR_DOSYASI")" -name "$(basename "$AN_ANAHTAR_DOSYASI").*")" ] || basarisiz 'Geçici anahtar dosyası kaldı'
+
+adim 'Süresi dolmuş anahtar: açık bir hata verilir, hiçbir şey kurulmaz'
+(umask 077 && printf '%s\n' "$YANLIS" > "$AN_ANAHTAR_DOSYASI")
+paket deneme2
+calistir 1 "$AN_KOMUT"
+anahtar_gorunmez "$CIKTI" 'yanlış anahtarla güncelleme çıktısı'
+icerir "$CIKTI" 'HTTP 401'
+icerir "$CIKTI" 'Contents'
+icerir "$CIKTI" "$AN_KOMUT --anahtar"
+olmamali "$AN_HEDEF/src/deneme2.php"
+[ "$(kurulu_surum)" = deneme1-abc ] || basarisiz 'Yanlış anahtarla sürüm değişmemeliydi'
+calistir 0 bash "$BETIK" --durum
+anahtar_gorunmez "$CIKTI" '--durum (yanlış anahtar) çıktısı'
+icerir "$CIKTI" 'okunamadı'
+
+adim '--sessiz (cron): hata günlüğe yazılır; ekrana (cron e-postasına) yalnızca ilk kez'
+ONCE="$(grep -c 'HTTP 401' "$AN_GUNLUK")"
+calistir 1 "$AN_KOMUT" --sessiz
+icerir "$CIKTI" 'HTTP 401'
+anahtar_gorunmez "$CIKTI" '--sessiz çıktısı'
+calistir 1 "$AN_KOMUT" --sessiz
+[ -z "$CIKTI" ] || basarisiz 'Aynı hata cron çıktısında tekrarlandı'
+[ "$(grep -c 'HTTP 401' "$AN_GUNLUK")" -eq $((ONCE + 2)) ] || basarisiz 'Sessiz modda hata günlüğe yazılmadı'
+
+adim '--anahtar: GitHub o an erişilemezse anahtar yine kaydedilir, uyarı verilir'
+calistir 0 env AN_API=http://127.0.0.1:1 bash -c 'printf "%s\n" "$1" | bash "$0" --anahtar' "$BETIK" "$ANAHTAR"
+anahtar_gorunmez "$CIKTI" '--anahtar (ağ hatası) çıktısı'
+icerir "$CIKTI" 'doğrulanamadı'
+[ "$(cat "$AN_ANAHTAR_DOSYASI")" = "$ANAHTAR" ] || basarisiz 'Ağ hatasında anahtar kaydedilmedi'
+
+adim '--anahtar-sil; gizli depo anahtarsız: anahtar gerektiği söylenir'
+calistir 0 bash "$BETIK" --anahtar-sil
+olmamali "$AN_ANAHTAR_DOSYASI"
+calistir 1 "$AN_KOMUT"
+icerir "$CIKTI" '--anahtar'
+olmamali "$AN_HEDEF/src/deneme2.php"
+calistir 0 bash "$BETIK" --durum
+icerir "$CIKTI" 'Anahtar:    yok'
+
+adim 'Herkese açık depo, anahtarsız: eski adresten indirir'
+rm -f "$SRV/gizli"
+: > "$T/istekler.log"
+calistir 0 "$AN_KOMUT"
+olmali "$AN_HEDEF/src/deneme2.php"
+olmamali "$AN_HEDEF/src/deneme1.php"
+[ "$(kurulu_surum)" = deneme2-abc ] || basarisiz 'Anahtarsız kurulum olmadı'
+I="$(cat "$T/istekler.log")"
+icerir "$I" '/deneme/depo/releases/download/sunucu-son/public_html.zip yetki=yok'
+icermez "$I" '/repos/'
+[ ! -e "$AN_DURUM/son-hata" ] || basarisiz 'Başarılı çalıştırmadan sonra son hata kaydı silinmedi'
+
+adim 'İndirme yarıda kesilirse bağlantı hatası denir, paket bozuk denmez'
+paket deneme3
+touch "$SRV/yarim"
+calistir 1 "$AN_KOMUT"
+rm -f "$SRV/yarim"
+icerir "$CIKTI" 'bağlantı'
+icermez "$CIKTI" 'Paket bozuk'
+olmamali "$AN_HEDEF/src/deneme3.php"
+
+adim 'Gizli depo, anahtarla yarıda kesilen indirme de aynı'
+calistir 0 bash -c 'printf "%s\n" "$1" | bash "$0" --anahtar' "$BETIK" "$ANAHTAR"
+touch "$SRV/gizli" "$SRV/yarim"
+calistir 1 "$AN_KOMUT"
+rm -f "$SRV/yarim"
+icerir "$CIKTI" 'bağlantı'
+icermez "$CIKTI" 'Paket bozuk'
+calistir 0 "$AN_KOMUT"
+olmali "$AN_HEDEF/src/deneme3.php"
+cmp -s "$BETIK" "$AN_KOMUT" || basarisiz 'Kurulu güncelleyici değişmemeliydi'
+
+adim 'Günlüklerde ve isteklerde anahtar yok'
+anahtar_gorunmez "$(cat "$AN_GUNLUK")" 'güncelleyici günlüğü'
+anahtar_gorunmez "$(cat "$T/istekler.log" "$T/sunucu.log")" 'sahte GitHub günlüğü (istek adresleri)'
+olmamali "$AN_KOMUT.yeni"
+[ -z "$(find /tmp -maxdepth 1 -name 'ailemnerede-guncelle.*' -newer "$T/desenler" 2> /dev/null)" ] \
+  || basarisiz 'Geçici klasör kaldı'
+
+echo
+echo 'Tüm güncelleyici testleri geçti.'
