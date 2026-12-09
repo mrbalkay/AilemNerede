@@ -10,11 +10,15 @@ import 'package:ailemnerede/screens/paketler/surus_raporu_ekrani.dart';
 import 'package:ailemnerede/screens/paketler/teklif_talebi_ekrani.dart';
 import 'package:ailemnerede/services/magaza.dart';
 import 'package:ailemnerede/state/app_state.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/billing_client_wrappers.dart';
+import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -24,6 +28,10 @@ class SahteMagaza implements MagazaKaynagi {
   final akis = StreamController<List<SatinAlma>>.broadcast();
   final tamamlananlar = <String?>[];
   final satinAlinan = <String>[];
+
+  /// satinAl'a verilen değiştirilecek aboneliğin jeton özeti (her satın almada bir)
+  final degisecekler = <String?>[];
+  Object? satinAlmaHatasi;
   bool hazir = true;
   int geriYuklemeler = 0;
   int bekleyenSorgulari = 0;
@@ -31,17 +39,28 @@ class SahteMagaza implements MagazaKaynagi {
   @override
   Future<bool> hazirMi() async => hazir;
 
+  static const _fiyatlar = {
+    'ailemnerede_pro_yillik': '₺699,99',
+    'ailemnerede_pro_aylik': '₺99,99',
+    'ailemnerede_gold_yillik': '₺999,99',
+    'ailemnerede_gold_aylik': '₺149,99',
+  };
+
   @override
-  Future<List<MagazaUrunu>> urunler(Set<String> kimlikler) async => [
-        const MagazaUrunu(id: 'ailemnerede_pro_yillik', fiyat: '₺499,99', yillik: true),
-        const MagazaUrunu(id: 'ailemnerede_pro_aylik', fiyat: '₺49,99', yillik: false),
+  Future<List<MagazaUrunu>> urunler(Map<String, String> kimlikler) async => [
+        for (final e in _fiyatlar.entries)
+          if (kimlikler.containsKey(e.key)) MagazaUrunu(id: e.key, fiyat: e.value, yillik: e.key.endsWith('yillik'), tier: kimlikler[e.key]!),
       ];
 
   @override
   Stream<List<SatinAlma>> get satinAlmalar => akis.stream;
 
   @override
-  Future<void> satinAl(String urunId) async => satinAlinan.add(urunId);
+  Future<void> satinAl(String urunId, {String? degisecekJetonOzeti}) async {
+    if (satinAlmaHatasi != null) throw satinAlmaHatasi!;
+    satinAlinan.add(urunId);
+    degisecekler.add(degisecekJetonOzeti);
+  }
 
   @override
   Future<void> geriYukle() async => geriYuklemeler++;
@@ -55,6 +74,56 @@ class SahteMagaza implements MagazaKaynagi {
 
 SatinAlma _alim(String ref, [SatinAlmaDurumu d = SatinAlmaDurumu.tamam]) =>
     SatinAlma(urunId: 'ailemnerede_pro_aylik', platform: 'apple', ref: ref, durum: d, tamamlanmali: true);
+
+const _proUrunleri = {'ailemnerede_pro_aylik': 'pro', 'ailemnerede_pro_yillik': 'pro'};
+const _tumUrunler = {..._proUrunleri, 'ailemnerede_gold_aylik': 'gold', 'ailemnerede_gold_yillik': 'gold'};
+
+GooglePlayPurchaseDetails _playAlimi(String urun) => GooglePlayPurchaseDetails.fromPurchase(PurchaseWrapper(
+      orderId: 'GPA.1',
+      packageName: 'net.balkay.ailemnerede',
+      purchaseTime: 0,
+      purchaseToken: 'jeton-$urun',
+      signature: '',
+      products: [urun],
+      isAutoRenewing: true,
+      originalJson: '{}',
+      isAcknowledged: true,
+      purchaseState: PurchaseStateWrapper.purchased,
+    )).single;
+
+String _ozet(String jeton) => sha256.convert(utf8.encode(jeton)).toString();
+
+/// Google Play ürün ayrıntısı: temel plan ve (varsa) ücretsiz deneme teklifi
+List<GooglePlayProductDetails> _playUrunu(String id, {bool denemeli = false}) => GooglePlayProductDetails.fromProductDetails(ProductDetailsWrapper(
+      description: '',
+      name: id,
+      productId: id,
+      productType: ProductType.subs,
+      title: id,
+      subscriptionOfferDetails: [
+        if (denemeli)
+          SubscriptionOfferDetailsWrapper(
+            basePlanId: 'temel',
+            offerId: 'deneme',
+            offerTags: const [],
+            offerIdToken: 'jeton-deneme',
+            pricingPhases: const [
+              PricingPhaseWrapper(billingCycleCount: 1, billingPeriod: 'P1W', formattedPrice: 'Ücretsiz', priceAmountMicros: 0, priceCurrencyCode: 'TRY', recurrenceMode: RecurrenceMode.finiteRecurring),
+              PricingPhaseWrapper(billingCycleCount: 0, billingPeriod: 'P1M', formattedPrice: '₺99,99', priceAmountMicros: 99990000, priceCurrencyCode: 'TRY', recurrenceMode: RecurrenceMode.infiniteRecurring),
+            ],
+          ),
+        SubscriptionOfferDetailsWrapper(
+          basePlanId: 'temel',
+          offerTags: const [],
+          offerIdToken: 'jeton-temel',
+          pricingPhases: const [
+            PricingPhaseWrapper(billingCycleCount: 0, billingPeriod: 'P1M', formattedPrice: '₺99,99', priceAmountMicros: 99990000, priceCurrencyCode: 'TRY', recurrenceMode: RecurrenceMode.infiniteRecurring),
+          ],
+        ),
+      ],
+    ));
+
+ProductDetails _urun(String id) => ProductDetails(id: id, title: id, description: '', price: '₺1', rawPrice: 1, currencyCode: 'TRY');
 
 CircleDetail _cember({Plan plan = Plan.ucretsiz}) => CircleDetail(id: 7, name: 'Aile', myRole: 'admin', mySharingEnabled: true, invite: null, members: const [], plan: plan);
 
@@ -78,6 +147,31 @@ void main() {
       expect(eski.plan.historyDays, 30);
       expect(eski.plan.pro, isFalse);
       expect(const Plan(tier: 'gold', historyDays: 90, maxPlaces: 100, drivingReport: true).pro, isTrue);
+    });
+
+    test('kendi Google aboneliğinin jeton özeti okunur', () {
+      expect(KendiAbonelik.fromJson({'circle_id': 3, 'circle_name': 'İş', 'platform': 'google', 'token_hash': 'abc'})!.jetonOzeti, 'abc');
+      expect(KendiAbonelik.fromJson({'circle_id': 3, 'circle_name': 'İş', 'platform': 'apple'})!.jetonOzeti, isNull);
+    });
+
+    test('kendi aboneliğinin paketi okunur; eski sunucuda Pro', () {
+      expect(KendiAbonelik.fromJson({'circle_id': 3, 'circle_name': 'İş', 'platform': 'apple', 'tier': 'gold'})!.tier, 'gold');
+      expect(KendiAbonelik.fromJson({'circle_id': 3, 'circle_name': 'İş', 'platform': 'apple'})!.tier, 'pro');
+    });
+
+    test('mağaza ürünleri paketleriyle okunur; eski sunucunun listesi Pro sayılır', () {
+      expect(
+          AppState.magazaUrunleriOku({
+            'products': ['ailemnerede_pro_aylik'],
+            'items': [
+              {'id': 'ailemnerede_pro_aylik', 'tier': 'pro'},
+              {'id': 'ailemnerede_gold_yillik', 'tier': 'gold'},
+              {'id': 'bozuk'},
+            ],
+          }),
+          {'ailemnerede_pro_aylik': 'pro', 'ailemnerede_gold_yillik': 'gold'});
+      expect(AppState.magazaUrunleriOku({'products': ['ailemnerede_pro_aylik', 'ailemnerede_pro_yillik']}), _proUrunleri);
+      expect(AppState.magazaUrunleriOku(null), isEmpty);
     });
 
     test('sürüş raporu okunur', () {
@@ -156,9 +250,11 @@ void main() {
     late List<Map<String, dynamic>> istekler;
     late int durum;
     late String aboneDurumu;
+    late String abonePaketi;
     late int yenilemeler;
     late PaketSatinAlma s;
     int? cid;
+    KendiAbonelik? kendi;
 
     setUp(() {
       _kurulum();
@@ -166,27 +262,67 @@ void main() {
       istekler = [];
       durum = 200;
       aboneDurumu = 'active';
+      abonePaketi = 'pro';
       yenilemeler = 0;
       cid = 7;
       final api = Api(client: MockClient((r) async {
         istekler.add({'yol': r.url.path, ...jsonDecode(r.body) as Map<String, dynamic>});
         return http.Response(
           jsonEncode(durum == 200
-              ? {'subscription': {'status': aboneDurumu}, 'plan': {'tier': aboneDurumu == 'active' ? 'pro' : 'free'}}
+              ? {'subscription': {'status': aboneDurumu, 'tier': abonePaketi}, 'plan': {'tier': aboneDurumu == 'active' ? abonePaketi : 'free'}}
               : {'error': {'code': durum == 409 ? 'subscription_in_use' : 'store_unavailable', 'message': 'sunucu iletisi'}}),
           durum,
           headers: {'content-type': 'application/json'},
         );
       }));
-      s = PaketSatinAlma(kaynak: magaza, api: api, cemberId: () => cid, paketYenile: () async => yenilemeler++)..baslat();
+      kendi = null;
+      s = PaketSatinAlma(kaynak: magaza, api: api, cemberId: () => cid, paketYenile: () async => yenilemeler++, kendiAbonelik: () => kendi)..baslat();
     });
 
     Future<void> bekle() => Future<void>.delayed(const Duration(milliseconds: 20));
 
+    test('Google\'daki kendi aboneliğinin jeton özeti mağazaya verilir (yalnızca o değiştirilir)', () async {
+      kendi = const KendiAbonelik(cemberId: 7, cemberAdi: 'Aile', platform: 'google', jetonOzeti: 'h1');
+      await s.satinAl('ailemnerede_gold_aylik');
+      // Apple aboneliği Google'da değiştirilemez; aboneliği olmayanda değiştirilecek yok
+      kendi = const KendiAbonelik(cemberId: 7, cemberAdi: 'Aile', platform: 'apple');
+      await s.satinAl('ailemnerede_gold_aylik');
+      kendi = null;
+      await s.satinAl('ailemnerede_gold_aylik');
+      // Eski sunucu özet vermezse hiçbir Play aboneliğiyle eşleşmez: satın alma durur, ikinci abonelik açılmaz
+      kendi = const KendiAbonelik(cemberId: 7, cemberAdi: 'Aile', platform: 'google');
+      await s.satinAl('ailemnerede_gold_aylik');
+      expect(magaza.degisecekler, ['h1', null, null, '']);
+    });
+
+    test('mağaza hesabı aboneliği taşımıyorsa satın alma durur ve nedeni söylenir', () async {
+      magaza.satinAlmaHatasi = const MagazaHatasi('başka hesap');
+      await s.satinAl('ailemnerede_gold_aylik');
+      expect(s.hata, 'başka hesap');
+      expect(s.isleniyor, isFalse);
+    });
+
     test('ürünler aylık önce sıralanır', () async {
-      await s.urunleriYukle(['ailemnerede_pro_aylik', 'ailemnerede_pro_yillik']);
+      await s.urunleriYukle(_proUrunleri);
       expect(s.hazir, isTrue);
       expect(s.urunler.map((u) => u.id), ['ailemnerede_pro_aylik', 'ailemnerede_pro_yillik']);
+      expect(s.goldUrunleri, isEmpty);
+    });
+
+    test('Pro ve Gold ürünleri paketleri sunucudan gelerek ayrılır', () async {
+      await s.urunleriYukle(_tumUrunler);
+      expect(s.proUrunleri.map((u) => u.id), ['ailemnerede_pro_aylik', 'ailemnerede_pro_yillik']);
+      expect(s.goldUrunleri.map((u) => u.id), ['ailemnerede_gold_aylik', 'ailemnerede_gold_yillik']);
+      expect(s.goldUrunleri.every((u) => u.tier == 'gold'), isTrue);
+    });
+
+    test('Gold satın alımı "Gold etkin" der', () async {
+      abonePaketi = 'gold';
+      await s.satinAl('ailemnerede_gold_aylik');
+      magaza.akis.add([const SatinAlma(urunId: 'ailemnerede_gold_aylik', platform: 'apple', ref: '2000000124', durum: SatinAlmaDurumu.tamam, tamamlanmali: true)]);
+      await bekle();
+      expect(s.bilgi, contains('Gold etkin'));
+      expect(s.bilgi, isNot(contains('Pro etkin')));
     });
 
     test('satın alım sunucuda doğrulanır, sonra mağazada tamamlanır ve çembere taşınır', () async {
@@ -284,6 +420,68 @@ void main() {
     });
   });
 
+  group('Google Play\'de paket değişimi', () {
+    test('yükseltme hemen (kalan süre hesaba katılır), düşürme dönem sonunda', () {
+      expect(degisimModu('pro', 'gold'), ReplacementMode.withTimeProration);
+      expect(degisimModu('pro', 'pro'), ReplacementMode.withTimeProration);
+      expect(degisimModu('gold', 'pro'), ReplacementMode.deferred);
+    });
+
+    test('Android\'de Pro aboneliği olan Gold alınca kendi eski aboneliği yükseltilir', () {
+      // Aynı Play hesabında başka bir uygulama kullanıcısının Gold'u da var: ona dokunulmaz
+      final p = satinAlmaParametresi(_urun('ailemnerede_gold_aylik'),
+          tierler: _tumUrunler,
+          android: true,
+          kendiJetonOzeti: _ozet('jeton-ailemnerede_pro_yillik'),
+          gecmis: [_playAlimi('baska_uygulama_urunu'), _playAlimi('ailemnerede_gold_yillik'), _playAlimi('ailemnerede_pro_yillik')]);
+      expect(p, isA<GooglePlayPurchaseParam>());
+      final d = (p as GooglePlayPurchaseParam).changeSubscriptionParam!;
+      expect(d.oldPurchaseDetails.productID, 'ailemnerede_pro_yillik');
+      expect(d.replacementMode, ReplacementMode.withTimeProration);
+    });
+
+    test('Gold\'dan Pro\'ya düşürme dönem sonunda', () {
+      final p = satinAlmaParametresi(_urun('ailemnerede_pro_aylik'),
+          tierler: _tumUrunler, android: true, kendiJetonOzeti: _ozet('jeton-ailemnerede_gold_aylik'), gecmis: [_playAlimi('ailemnerede_gold_aylik')]);
+      final d = (p as GooglePlayPurchaseParam).changeSubscriptionParam!;
+      expect(d.oldPurchaseDetails.productID, 'ailemnerede_gold_aylik');
+      expect(d.replacementMode, ReplacementMode.deferred);
+    });
+
+    test('kişinin aboneliği yoksa cihazdaki Play hesabının başka aboneliğine dokunulmaz', () {
+      final p = satinAlmaParametresi(_urun('ailemnerede_gold_aylik'), tierler: _tumUrunler, android: true, gecmis: [_playAlimi('ailemnerede_pro_aylik')]);
+      expect(p, isA<GooglePlayPurchaseParam>());
+      expect((p as GooglePlayPurchaseParam).changeSubscriptionParam, isNull);
+    });
+
+    test('kişinin aboneliği bu Play hesabında değilse satın alma durur (iki abonelik ödenmesin)', () {
+      expect(
+          () => satinAlmaParametresi(_urun('ailemnerede_gold_aylik'),
+              tierler: _tumUrunler, android: true, kendiJetonOzeti: _ozet('baska-hesap'), gecmis: [_playAlimi('ailemnerede_pro_aylik')]),
+          throwsA(isA<MagazaHatasi>()));
+      expect(() => satinAlmaParametresi(_urun('ailemnerede_gold_aylik'), tierler: _tumUrunler, android: true, kendiJetonOzeti: 'x'),
+          throwsA(isA<MagazaHatasi>()));
+    });
+
+    test('Play\'de ürün başına temel plan seçilir (deneme teklifi ayrı düğme olmaz)', () {
+      final secilen = temelPlanlar([..._playUrunu('ailemnerede_pro_aylik', denemeli: true), ..._playUrunu('ailemnerede_pro_yillik')]);
+      expect(secilen.map((p) => p.id), ['ailemnerede_pro_aylik', 'ailemnerede_pro_yillik']);
+      expect(secilen.map((p) => (p as GooglePlayProductDetails).offerToken), ['jeton-temel', 'jeton-temel']);
+      expect(secilen.first.price, '₺99,99');
+      // iOS ürünleri olduğu gibi kalır
+      expect(temelPlanlar([_urun('ailemnerede_pro_aylik')]).single.id, 'ailemnerede_pro_aylik');
+    });
+
+    test('eski abonelik yoksa ya da iOS\'taysa değişim parametresi yok', () {
+      final ilk = satinAlmaParametresi(_urun('ailemnerede_gold_aylik'),
+          tierler: _tumUrunler, android: true, kendiJetonOzeti: _ozet('jeton-ailemnerede_gold_aylik'), gecmis: [_playAlimi('ailemnerede_gold_aylik')]);
+      expect(ilk is GooglePlayPurchaseParam && ilk.changeSubscriptionParam != null, isFalse);
+      final ios = satinAlmaParametresi(_urun('ailemnerede_gold_aylik'), tierler: _tumUrunler, gecmis: [_playAlimi('ailemnerede_pro_aylik')]);
+      expect(ios, isNot(isA<GooglePlayPurchaseParam>()));
+      expect(ios.productDetails.id, 'ailemnerede_gold_aylik');
+    });
+  });
+
   group('ekranlar', () {
     setUp(_kurulum);
     tearDown(() {
@@ -296,7 +494,8 @@ void main() {
       final app = AppState(istemci: api)
         ..features = bayraklar
         ..kendiAbonelik = kendi
-        ..magazaUrunleri = const ['ailemnerede_pro_aylik', 'ailemnerede_pro_yillik']
+        // Sunucu Gold ürünlerini yalnızca Gold satışı açıkken bildirir
+        ..magazaUrunleri = bayraklar['gold_sale'] == true ? _tumUrunler : _proUrunleri
         ..sigorta = sigorta ?? const SigortaAyari()
         ..detail = _cember(plan: plan);
       await t.pumpWidget(ChangeNotifierProvider<AppState>.value(value: app, child: MaterialApp(home: ekran)));
@@ -326,12 +525,12 @@ void main() {
       final magaza = SahteMagaza();
       AppState.magazaKaynagi = () => magaza;
       await ac(t, const PaketlerEkrani(), bayraklar: {'premium': true, 'gold_preview': true});
-      expect(find.text('Aylık · ₺49,99'), findsOneWidget);
-      expect(find.text('Yıllık · ₺499,99'), findsOneWidget);
+      expect(find.text('Aylık · ₺99,99'), findsOneWidget);
+      expect(find.text('Yıllık · ₺699,99'), findsOneWidget);
       expect(find.textContaining('kendiliğinden yenilenir'), findsOneWidget);
       expect(find.text('Kullanım koşulları'), findsOneWidget);
       expect(find.text('Gizlilik politikası'), findsOneWidget);
-      await t.tap(find.text('Yıllık · ₺499,99'));
+      await t.tap(find.text('Yıllık · ₺699,99'));
       await t.pump();
       expect(magaza.satinAlinan, ['ailemnerede_pro_yillik']);
       // Satın alma sürerken düğmeler kapalı; kişi vazgeçince açılır
@@ -343,6 +542,124 @@ void main() {
       await t.pump();
       expect(magaza.geriYuklemeler, 1);
       await t.pump(const Duration(seconds: 9));
+    });
+
+    testWidgets('Gold satışı açıkken Gold kartında kendi aylık ve yıllık düğmeleri ve koşulları', (t) async {
+      // İki kart ve ön gösterim: liste tembel kurulur, hepsi görünsün
+      t.view.physicalSize = const Size(800, 4000);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final magaza = SahteMagaza();
+      AppState.magazaKaynagi = () => magaza;
+      await ac(t, const PaketlerEkrani(), bayraklar: {'premium': true, 'gold_preview': true, 'gold_sale': true, 'crash_detection': true});
+      // Pro kartında yalnızca Pro ürünleri
+      expect(find.text('Aylık · ₺99,99'), findsOneWidget);
+      expect(find.text('Yıllık · ₺699,99'), findsOneWidget);
+      expect(find.text('Aylık · ₺149,99'), findsOneWidget);
+      expect(find.text('Yıllık · ₺999,99'), findsOneWidget);
+      // Satın alınabilir Gold kartında "yakında" maddesi ve haber ver yok; sigorta ön gösterimi ayrı kartta
+      expect(find.text('Gold çıkınca haber ver'), findsNothing);
+      // Ön gösterim kartı ücretli Gold'a bağlanmaz ve olmayan özellik vaat etmez
+      expect(find.text("Gold'a gelecekler"), findsNothing);
+      expect(find.text('Ücretsiz ön gösterim'), findsOneWidget);
+      expect(find.text('Yakında'), findsNothing);
+      expect(find.text('7/24 yol yardımı'), findsNothing);
+      expect(find.text('Güvenli sürüşe sigorta indirimi'), findsNothing);
+      expect(find.text('Kaza algılama ve çember uyarısı'), findsOneWidget);
+      expect(find.text('Sigorta önerilerini gör'), findsOneWidget);
+      expect(find.textContaining('kendiliğinden yenilenir'), findsNWidgets(2));
+      expect(find.text('Satın alımları geri yükle'), findsNWidgets(2));
+      await t.ensureVisible(find.text('Yıllık · ₺999,99'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Yıllık · ₺999,99'));
+      await t.pump();
+      expect(magaza.satinAlinan, ['ailemnerede_gold_yillik']);
+      magaza.akis.add([_alim('x', SatinAlmaDurumu.iptal)]);
+      await t.pumpAndSettle();
+    });
+
+    testWidgets('kaza algılama kapalıyken Gold satılmaz (Gold\'un tek ücretli farkı)', (t) async {
+      t.view.physicalSize = const Size(800, 4000);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      AppState.magazaKaynagi = SahteMagaza.new;
+      await ac(t, const PaketlerEkrani(), bayraklar: {'premium': true, 'gold_preview': true, 'gold_sale': true, 'crash_detection': false});
+      expect(find.text('Aylık · ₺99,99'), findsOneWidget);
+      expect(find.text('Aylık · ₺149,99'), findsNothing);
+      expect(find.text('Gold çıkınca haber ver'), findsOneWidget);
+    });
+
+    testWidgets('iOS\'ta yükseltme metni aboneliğin aynı Apple Kimliği ile alınmış olmasını şart koşar', (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      AppState.magazaKaynagi = SahteMagaza.new;
+      await ac(t, const PaketlerEkrani(),
+          bayraklar: {'premium': true, 'gold_sale': true, 'crash_detection': true},
+          plan: const Plan(tier: 'pro', historyDays: 90, maxPlaces: 100, drivingReport: true),
+          kendi: const KendiAbonelik(cemberId: 7, cemberAdi: 'Aile', platform: 'apple'));
+      expect(find.textContaining('bu Apple Kimliği ile aldıysan'), findsOneWidget);
+      expect(find.textContaining('iki abonelik'), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('Gold satışı kapalıyken Gold kartında satın alma yok', (t) async {
+      // İki kart ve ön gösterim: liste tembel kurulur, hepsi görünsün
+      t.view.physicalSize = const Size(800, 4000);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      AppState.magazaKaynagi = SahteMagaza.new;
+      await ac(t, const PaketlerEkrani(), bayraklar: {'premium': true, 'gold_preview': true});
+      expect(find.text('Aylık · ₺149,99'), findsNothing);
+      expect(find.text('Gold çıkınca haber ver'), findsOneWidget);
+      expect(find.text('Satın alımları geri yükle'), findsOneWidget);
+    });
+
+    testWidgets('Pro çemberde Gold\'a yükseltme sunulur', (t) async {
+      final magaza = SahteMagaza();
+      AppState.magazaKaynagi = () => magaza;
+      await ac(t, const PaketlerEkrani(),
+          bayraklar: {'premium': true, 'gold_sale': true, 'crash_detection': true},
+          plan: const Plan(tier: 'pro', historyDays: 90, maxPlaces: 100, drivingReport: true),
+          kendi: const KendiAbonelik(cemberId: 7, cemberAdi: 'Aile', platform: 'google'));
+      expect(find.text('Etkin'), findsOneWidget);
+      expect(find.text('Aylık · ₺99,99'), findsNothing);
+      expect(find.text('Aylık · ₺149,99'), findsOneWidget);
+      expect(find.textContaining("Gold'a yükseltilir"), findsOneWidget);
+    });
+
+    testWidgets('başka çemberdeki Pro Gold\'a yükseltilince bu çembere geçeceği söylenir; Gold aboneliği taşınır', (t) async {
+      t.view.physicalSize = const Size(800, 4000);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      AppState.magazaKaynagi = SahteMagaza.new;
+      await ac(t, const PaketlerEkrani(), bayraklar: {'premium': true, 'gold_sale': true, 'crash_detection': true}, kendi: const KendiAbonelik(cemberId: 3, cemberAdi: 'İş', platform: 'google'));
+      expect(find.textContaining('bu çembere geçer'), findsOneWidget);
+      expect(find.text('Aylık · ₺149,99'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await ac(t, const PaketlerEkrani(),
+          bayraklar: {'premium': true, 'gold_sale': true, 'crash_detection': true}, kendi: const KendiAbonelik(cemberId: 3, cemberAdi: 'İş', platform: 'google', tier: 'gold'));
+      expect(find.textContaining('Gold aboneliğin "İş" çemberinde'), findsNWidgets(2));
+      expect(find.textContaining('Aylık ·'), findsNothing);
+    });
+
+    testWidgets('Gold çemberde "Gold etkin", Pro kartında "Etkin" yok', (t) async {
+      final magaza = SahteMagaza();
+      AppState.magazaKaynagi = () => magaza;
+      await ac(t, const PaketlerEkrani(),
+          bayraklar: {'premium': true, 'gold_sale': true, 'crash_detection': true}, plan: const Plan(tier: 'gold', historyDays: 90, maxPlaces: 100, drivingReport: true));
+      expect(find.text('Gold etkin'), findsOneWidget);
+      expect(find.text('Etkin'), findsNothing);
+      expect(find.text("Gold'a dahil"), findsOneWidget);
+      expect(find.textContaining('Aylık ·'), findsNothing);
+      expect(find.textContaining('çemberi Gold'), findsOneWidget);
+      expect(find.text('Aboneliği yönet'), findsOneWidget);
+    });
+
+    test('Gold satışı açıkken paketler görünür', () {
+      _kurulum();
+      final app = AppState()..features = {'premium': false, 'gold_preview': false, 'gold_sale': true};
+      expect(app.paketlerGorunur, isTrue);
+      app.features = {'premium': false, 'gold_preview': false, 'gold_sale': false};
+      expect(app.paketlerGorunur, isFalse);
     });
 
     testWidgets('mağazaya ulaşılamazsa satın alma düğmesi yok', (t) async {

@@ -105,6 +105,14 @@ function plan(string $token, int $cid): array
 function bayrak(string $k, int $on): void
 {
     q('UPDATE feature_flags SET enabled = ? WHERE flag_key = ?', [$on, $k]);
+    AilemNerede\Services\Features::reset();
+}
+
+/** Test ortamında sunucunun Google Play'de onayladığı (acknowledge) satın alma jetonları */
+function onaylananlar(): array
+{
+    $f = sys_get_temp_dir() . '/ailemnerede-test-onay.jsonl';
+    return is_file($f) ? array_map(static fn ($l) => (string) (json_decode($l, true)['token'] ?? ''), file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES)) : [];
 }
 
 function postalar(string $to): array
@@ -185,6 +193,38 @@ try {
 } catch (HttpException $e) {
     check('Apple: tanımsız ürün reddedilir', $e->status === 400);
 }
+check('Gold ürünleri ürün haritasında Gold paketine bağlı', (Magaza::products()['ailemnerede_gold_aylik'] ?? null) === 'gold'
+    && (Magaza::products()['ailemnerede_gold_yillik'] ?? null) === 'gold' && (Magaza::products()['ailemnerede_pro_aylik'] ?? null) === 'pro', Magaza::products());
+$eskiUrunler = Config::get('store.products');
+Config::set('store.products', ['ailemnerede_pro_aylik' => 'pro', 'ailemnerede_pro_yillik' => 'pro']);
+check('config yalnızca Pro ürünlerini listelese de Gold ürünleri tanınır (varsayılan listeyle birleşir)',
+    (Magaza::products()['ailemnerede_gold_yillik'] ?? null) === 'gold' && (Magaza::products()['ailemnerede_pro_aylik'] ?? null) === 'pro', Magaza::products());
+try {
+    $yukselen = Magaza::appleParse(['data' => [['lastTransactions' => [
+        ['originalTransactionId' => '3000000999', 'status' => 1, 'signedTransactionInfo' => jws(['productId' => 'ailemnerede_gold_aylik', 'expiresDate' => $ms])],
+    ]]]], '3000000999', 'Production');
+    check('Apple: Pro\'dan Gold\'a yükseltme (yalnız Gold işlemi) eski config ile de Gold doğrulanır', $yukselen['tier'] === 'gold', $yukselen);
+} catch (HttpException $e) {
+    check('Apple: Pro\'dan Gold\'a yükseltme (yalnız Gold işlemi) eski config ile de Gold doğrulanır', false, $e->errorCode);
+}
+Config::set('store.products', $eskiUrunler);
+try {
+    Magaza::appleParse(['data' => [['lastTransactions' => [['status' => 1, 'signedTransactionInfo' => jws(['productId' => 'ailemnerede_platin_aylik'])]]]]], '1', 'Production');
+    check('Apple: tanınmayan ürün ayrı bir hata koduyla reddedilir', false);
+} catch (HttpException $e) {
+    check('Apple: tanınmayan ürün ayrı bir hata koduyla reddedilir', $e->status === 400 && $e->errorCode === 'unknown_product', $e->errorCode);
+}
+$ikiPaket = Magaza::appleParse(['data' => [['lastTransactions' => [
+    ['originalTransactionId' => '3000000111', 'status' => 1, 'signedTransactionInfo' => jws(['productId' => 'ailemnerede_pro_yillik', 'expiresDate' => $ms + 300 * 86400000])],
+    ['originalTransactionId' => '3000000222', 'status' => 1, 'signedTransactionInfo' => jws(['productId' => 'ailemnerede_gold_aylik', 'expiresDate' => $ms])],
+    ['originalTransactionId' => '3000000333', 'status' => 2, 'signedTransactionInfo' => jws(['productId' => 'ailemnerede_gold_yillik', 'expiresDate' => $ms - 9 * 86400000])],
+]]]], '3000000111', 'Production');
+check('Apple: etkin kayıtlar arasında Gold, daha geç biten Pro\'nun önüne geçer', $ikiPaket['original_id'] === '3000000222' && $ikiPaket['tier'] === 'gold', $ikiPaket);
+$bitmisGold = Magaza::appleParse(['data' => [['lastTransactions' => [
+    ['originalTransactionId' => '3000000444', 'status' => 2, 'signedTransactionInfo' => jws(['productId' => 'ailemnerede_gold_yillik', 'expiresDate' => $ms - 9 * 86400000])],
+    ['originalTransactionId' => '3000000555', 'status' => 1, 'signedTransactionInfo' => jws(['productId' => 'ailemnerede_pro_aylik', 'expiresDate' => $ms])],
+]]]], '3000000444', 'Production');
+check('Apple: süresi dolmuş Gold etkin Pro\'nun önüne geçmez', $bitmisGold['original_id'] === '3000000555' && $bitmisGold['tier'] === 'pro', $bitmisGold);
 $g = Magaza::googleParse(['subscriptionState' => 'SUBSCRIPTION_STATE_CANCELED', 'latestOrderId' => 'GPA.3344-5566-7788-99001..3', 'testPurchase' => [],
     'lineItems' => [['productId' => 'ailemnerede_pro_aylik', 'expiryTime' => '2027-01-05T10:00:00.123Z', 'autoRenewingPlan' => ['autoRenewEnabled' => false]]]], 'jeton');
 check('Google: iptal edilen abonelik dönem sonuna kadar etkin', $g['status'] === 'active' && $g['auto_renew'] === 0
@@ -208,6 +248,8 @@ $p = plan($B, $aile);
 check('çember ücretsiz: 30 gün geçmiş, 30 yer, sürüş raporu yok', $p === ['tier' => 'free', 'history_days' => 30, 'max_places' => 30, 'driving_report' => false], $p);
 [$s, $r] = call('GET', '/features', null, $B);
 check('özellikler: ürünler, Gold ve sigorta bilgisi', $s === 200 && $r['store']['products'] === ['ailemnerede_pro_aylik', 'ailemnerede_pro_yillik']
+    && $r['store']['items'] === [['id' => 'ailemnerede_pro_aylik', 'tier' => 'pro'], ['id' => 'ailemnerede_pro_yillik', 'tier' => 'pro']]
+    && $r['flags']['gold_sale'] === false
     && $r['gold']['interested'] === false && $r['insurance']['available'] === true && $r['insurance']['agency_name'] === 'Test Sigorta'
     && $r['flags']['gold_preview'] === true && $r['flags']['driving'] === true && $r['premium']['active'] === false, $r);
 
@@ -237,7 +279,7 @@ check('başka hesaba bağlı abonelik taşınamaz', $s === 409 && ($r['error']['
 [$s, $r] = call('POST', '/subscriptions/verify', ['circle_id' => $cemin, 'platform' => 'apple', 'transaction_id' => "test-expired-$run"], $C);
 check('süresi dolmuş satın alım Pro açmaz', $s === 200 && $r['subscription']['status'] === 'expired' && $r['plan']['tier'] === 'free', $r);
 [$s, $r] = call('POST', '/subscriptions/verify', ['circle_id' => $cemin, 'platform' => 'apple', 'transaction_id' => "test-active-$run-baska_urun"], $C);
-check('tanımsız ürün reddedilir', $s === 400 && ($r['error']['code'] ?? '') === 'invalid_receipt', $r);
+check('tanımsız ürün reddedilir', $s === 400 && ($r['error']['code'] ?? '') === 'unknown_product', $r);
 [$s, $r] = call('POST', '/subscriptions/verify', ['circle_id' => $cemin, 'platform' => 'apple', 'transaction_id' => '2000000999'], $C);
 check('mağaza anahtarı yokken gerçek makbuz 503', $s === 503 && ($r['error']['code'] ?? '') === 'store_not_configured', $r);
 [$s, $r] = call('GET', '/subscriptions/status', null, $B);
@@ -389,6 +431,112 @@ call('POST', '/gold/interest', [], $B);
 check('iki kez basmak tek kayıt', (int) q('SELECT COUNT(*) FROM gold_interest WHERE user_id = ?', [$bId])->fetchColumn() === 1);
 [$s, $r] = call('DELETE', '/gold/interest', null, $B);
 check('Gold ilgisi geri alınır', $s === 200 && $r['interested'] === false && call('GET', '/features', null, $B)[1]['gold']['interested'] === false);
+
+echo "Gold satın alma\n";
+[$D, $dId] = kaydol('Deniz', "paket-d+$run@example.com");
+[$E, $eId] = kaydol('Ece', "paket-e+$run@example.com");
+[$F, $fId] = kaydol('Filiz', "paket-f+$run@example.com");
+$denizin = cember($D, 'Deniz');
+$ecenin = cember($E, 'Ece');
+$filizin = cember($F, 'Filiz');
+$eskiKaza = (int) (q("SELECT enabled FROM feature_flags WHERE flag_key = 'crash_detection'")->fetchColumn() ?: 0);
+bayrak('crash_detection', 1);
+@unlink(sys_get_temp_dir() . '/ailemnerede-test-onay.jsonl');
+q('UPDATE feature_flags SET enabled = 0, premium_only = 1 WHERE flag_key = ?', ['gold_sale']);
+[$s, $r] = call('GET', '/features', null, $D);
+check('Gold satışı kapalıyken Gold ürünleri uygulamaya bildirilmez', $s === 200 && $r['flags']['gold_sale'] === false
+    && array_column($r['store']['items'], 'id') === ['ailemnerede_pro_aylik', 'ailemnerede_pro_yillik'], $r['store'] ?? $r);
+[$s, $r] = call('POST', '/subscriptions/verify', ['circle_id' => $denizin, 'platform' => 'apple', 'transaction_id' => "test-active-gd$run-ailemnerede_gold_aylik"], $D);
+check('Gold satışı kapalıyken Gold satın alımı doğrulanmaz', $s === 403 && ($r['error']['code'] ?? '') === 'feature_disabled'
+    && ($r['error']['details']['feature'] ?? '') === 'gold_sale' && plan($D, $denizin)['tier'] === 'free', $r);
+
+$proJeton = "test-active-gp$run-ailemnerede_pro_aylik";
+[$s, $r] = call('POST', '/subscriptions/verify', ['circle_id' => $ecenin, 'platform' => 'google', 'purchase_token' => $proJeton], $E);
+check('Google Pro aboneliği (sunucu mağazada onaylar)', $s === 200 && $r['plan']['tier'] === 'pro' && in_array($proJeton, onaylananlar(), true), $r);
+[, $r] = call('GET', '/features', null, $E);
+check('kişinin kendi Google aboneliği jeton özetiyle bildirilir (uygulama Play\'de değiştireceği aboneliği eşleştirir)',
+    ($r['premium']['own']['token_hash'] ?? null) === hash('sha256', $proJeton) && ($r['premium']['own']['platform'] ?? null) === 'google', $r['premium']);
+$kapaliGold = "test-active-gk$run-ailemnerede_gold_aylik";
+[$s, $r] = call('POST', '/subscriptions/verify', ['circle_id' => $filizin, 'platform' => 'google', 'purchase_token' => $kapaliGold], $F);
+check('Gold satışı kapalıyken Google Gold satın alımı mağazada onaylanmaz (Play kendisi iade eder)', $s === 403
+    && !in_array($kapaliGold, onaylananlar(), true) && plan($F, $filizin)['tier'] === 'free', [$r, onaylananlar()]);
+$rtdnGold = "test-active-gr$run-ailemnerede_gold_yillik@$proJeton";
+$msg = base64_encode((string) json_encode(['packageName' => 'net.balkay.ailemnerede', 'subscriptionNotification' => ['notificationType' => 4, 'purchaseToken' => $rtdnGold]]));
+[$s, $r] = call('POST', '/subscriptions/webhook/google', ['message' => ['data' => $msg]]);
+check('Gold satışı kapalıyken Pro\'dan Gold\'a geçiş bildirimi Gold\'u açmaz, onaylanmaz', $s === 200 && $r['refreshed'] === null
+    && !q('SELECT 1 FROM subscriptions WHERE token_hash = ?', [hash('sha256', $rtdnGold)])->fetchColumn()
+    && !in_array($rtdnGold, onaylananlar(), true) && plan($E, $ecenin)['tier'] === 'pro', [$r, plan($E, $ecenin)]);
+
+// Gold'un Pro'dan tek ücretli farkı kaza algılama: o kapalıyken Gold satılmaz
+bayrak('gold_sale', 1);
+bayrak('crash_detection', 0);
+[$s, $r] = call('GET', '/features', null, $D);
+check('kaza algılama kapalıyken Gold satışı açık olsa da Gold ürünleri bildirilmez', $s === 200
+    && array_column($r['store']['items'], 'id') === ['ailemnerede_pro_aylik', 'ailemnerede_pro_yillik'], $r['store'] ?? $r);
+[$s, $r] = call('POST', '/subscriptions/verify', ['circle_id' => $denizin, 'platform' => 'apple', 'transaction_id' => "test-active-gd$run-ailemnerede_gold_aylik"], $D);
+check('kaza algılama kapalıyken Gold satın alımı doğrulanmaz', $s === 403 && ($r['error']['code'] ?? '') === 'feature_disabled'
+    && plan($D, $denizin)['tier'] === 'free', $r);
+bayrak('crash_detection', 1);
+
+[$s, $r] = call('GET', '/features', null, $D);
+check('Gold satışı açıkken Gold ürünleri paketleriyle bildirilir (eski uygulamaların listesi Pro kalır)', $s === 200 && $r['flags']['gold_sale'] === true
+    && $r['store']['products'] === ['ailemnerede_pro_aylik', 'ailemnerede_pro_yillik']
+    && $r['store']['items'] === [['id' => 'ailemnerede_pro_aylik', 'tier' => 'pro'], ['id' => 'ailemnerede_pro_yillik', 'tier' => 'pro'],
+        ['id' => 'ailemnerede_gold_aylik', 'tier' => 'gold'], ['id' => 'ailemnerede_gold_yillik', 'tier' => 'gold']], $r['store'] ?? $r);
+check('Gold satışı bayrağı Pro\'ya bağlanamaz (premium_only yok sayılır)', $r['flags']['gold_sale'] === true
+    && AilemNerede\Services\Features::all()['gold_sale']['premium_only'] === false
+    && call('POST', '/subscriptions/verify', ['circle_id' => $denizin, 'platform' => 'apple', 'transaction_id' => "test-active-gd$run-ailemnerede_gold_aylik"], $D)[0] === 200);
+check('Gold satın alımı doğrulanır, çember Gold olur', plan($D, $denizin)['tier'] === 'gold' && plan($D, $denizin)['driving_report'] === true);
+q("INSERT INTO subscriptions (user_id, circle_id, platform, product_id, tier, environment, original_transaction_id, status, expires_at)
+   VALUES (?, ?, 'apple', 'ailemnerede_pro_yillik', 'pro', 'sandbox', ?, 'active', UTC_TIMESTAMP() + INTERVAL 300 DAY)", [$dId, $denizin, "pro-eski-$run"]);
+[, $r] = call('GET', '/features', null, $D);
+check('kişinin kendi aboneliği: Gold, daha geç biten Pro\'nun önüne geçer', ($r['premium']['own']['tier'] ?? null) === 'gold', $r['premium']);
+
+$goldJeton = "test-active-gg$run-ailemnerede_gold_aylik@$proJeton";
+[$s, $r] = call('POST', '/subscriptions/verify', ['circle_id' => $ecenin, 'platform' => 'google', 'purchase_token' => $goldJeton], $E);
+$eski = q('SELECT status FROM subscriptions WHERE token_hash = ?', [hash('sha256', $proJeton)])->fetchColumn();
+check('Google\'da Gold\'a yükseltince eski Pro kaydı kapanır, çember Gold olur, satın alım onaylanır', $s === 200 && $r['plan']['tier'] === 'gold'
+    && $r['subscription']['tier'] === 'gold' && $eski === 'expired' && in_array($goldJeton, onaylananlar(), true), [$r, $eski]);
+$proyaDonus = "test-active-gq$run-ailemnerede_pro_yillik@$goldJeton";
+[$s, $r] = call('POST', '/subscriptions/verify', ['circle_id' => $ecenin, 'platform' => 'google', 'purchase_token' => $proyaDonus], $E);
+$gold = q('SELECT status FROM subscriptions WHERE token_hash = ?', [hash('sha256', $goldJeton)])->fetchColumn();
+check('Google\'da Pro\'ya düşürmede Gold dönem sonuna kadar sürer', $s === 200 && $gold === 'active' && $r['plan']['tier'] === 'gold', [$r, $gold]);
+[$s, $r] = call('POST', '/subscriptions/verify', ['circle_id' => $denizin, 'platform' => 'google', 'purchase_token' => "test-active-gx$run-ailemnerede_gold_yillik@$proyaDonus"], $D);
+$ecePro = q('SELECT status FROM subscriptions WHERE token_hash = ?', [hash('sha256', $proyaDonus)])->fetchColumn();
+check('başka hesabın jetonuna bağlı yeni abonelik o hesabın kaydını kapatmaz', $s === 200 && $ecePro === 'active', [$r, $ecePro]);
+
+bayrak('gold_sale', 0);
+[$s, $r] = call('POST', '/subscriptions/verify', ['circle_id' => $denizin, 'platform' => 'apple', 'transaction_id' => "test-active-gd$run-ailemnerede_gold_aylik", 'move' => false], $D);
+check('Gold satışı kapansa da kayıtlı Gold aboneliğinin yenilemesi doğrulanır', $s === 200 && $r['plan']['tier'] === 'gold', $r);
+
+// Apple'da Pro → Gold yükseltmesi aynı originalTransactionId'yi taşır: kayıtlı Pro satırı Gold'a kapı açmaz
+$yukseltme = "test-active-gu$run-ailemnerede_gold_aylik";
+q("INSERT INTO subscriptions (user_id, circle_id, platform, product_id, tier, environment, original_transaction_id, status, expires_at)
+   VALUES (?, ?, 'apple', 'ailemnerede_pro_aylik', 'pro', 'sandbox', ?, 'active', UTC_TIMESTAMP() + INTERVAL 20 DAY)", [$fId, $filizin, $yukseltme]);
+[$s, $r] = call('POST', '/subscriptions/verify', ['circle_id' => $filizin, 'platform' => 'apple', 'transaction_id' => $yukseltme, 'move' => false], $F);
+check('Gold satışı kapalıyken Apple\'da Pro\'dan Gold\'a yükseltme doğrulanmaz (aynı asıl işlem kimliği)', $s === 403
+    && plan($F, $filizin)['tier'] === 'pro', [$s, $r]);
+$satir = q('SELECT * FROM subscriptions WHERE original_transaction_id = ?', [$yukseltme])->fetch(PDO::FETCH_ASSOC);
+$sonuc = AilemNerede\Services\Abonelik::refresh($satir);
+$satir = q('SELECT tier, status FROM subscriptions WHERE original_transaction_id = ?', [$yukseltme])->fetch(PDO::FETCH_ASSOC);
+check('Gold satışı kapalıyken yenileme sorgusu da Pro kaydını Gold yapmaz, Pro sürer', $sonuc === 'active' && $satir['tier'] === 'pro' && $satir['status'] === 'active', $satir);
+bayrak('gold_sale', 1);
+$satir = q('SELECT * FROM subscriptions WHERE original_transaction_id = ?', [$yukseltme])->fetch(PDO::FETCH_ASSOC);
+AilemNerede\Services\Abonelik::refresh($satir);
+check('Gold satışı açılınca yenileme sorgusu yükseltilmiş aboneliği Gold yapar',
+    q('SELECT tier FROM subscriptions WHERE original_transaction_id = ?', [$yukseltme])->fetchColumn() === 'gold');
+bayrak('gold_sale', 0);
+
+// Mağazanın döndürdüğü ürün tanınmıyorsa (config eksik) var olan erişim kapatılmaz
+$tanimsiz = "test-active-pl$run-ailemnerede_platin_aylik";
+q("INSERT INTO subscriptions (user_id, circle_id, platform, product_id, tier, environment, original_transaction_id, status, expires_at)
+   VALUES (?, ?, 'apple', 'ailemnerede_pro_aylik', 'pro', 'sandbox', ?, 'active', UTC_TIMESTAMP() + INTERVAL 20 DAY)", [$eId, $ecenin, $tanimsiz]);
+$satir = q('SELECT * FROM subscriptions WHERE original_transaction_id = ?', [$tanimsiz])->fetch(PDO::FETCH_ASSOC);
+$sonuc = AilemNerede\Services\Abonelik::refresh($satir);
+check('tanınmayan ürün dönen yenileme sorgusu kaydı süresi dolmuş saymaz', $sonuc === null
+    && q('SELECT status FROM subscriptions WHERE original_transaction_id = ?', [$tanimsiz])->fetchColumn() === 'active', $sonuc);
+q('UPDATE feature_flags SET premium_only = 0 WHERE flag_key = ?', ['gold_sale']);
+bayrak('crash_detection', $eskiKaza);
 
 echo "Veri dışa aktarımı\n";
 [$s, $r] = call('GET', '/me/export', null, $B);

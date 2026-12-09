@@ -34,3 +34,5 @@ Yer bildirimlerinin uygulama kapalıyken de çalışması için konum izninin "H
 SOS düğmesi ve afet modu acil durum hizmetlerinin yerini tutmaz. Hayati tehlikede önce 112'yi ara. Afet modu bir erken uyarı sistemi değildir; deprem bilgisi AFAD Deprem Dairesi Başkanlığı'nın yayımladığı veridir. Ailem Nerede? bir kamu kurumu uygulaması değildir.
 
 Uygulama Türkçe ve İngilizce kullanılabilir.
+
+Kullanım koşulları (EULA): https://ailemnerede.com.tr/kosullar

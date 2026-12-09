@@ -151,10 +151,19 @@ class _MeTabState extends State<MeTab> {
           _Section(tx('Paketler', 'Plans')),
           ListTile(
             leading: const Icon(Icons.workspace_premium_rounded, color: Renk.simit),
-            title: Text(app.plan.pro ? tx('Pro etkin', 'Pro is active') : tx('Pro ve Gold', 'Pro and Gold')),
-            subtitle: Text(app.plan.pro
-                ? tx('90 gün geçmiş, 100 yer, sürüş raporu', '90 days of history, 100 places, driving report')
-                : tx('Daha uzun geçmiş, sürüş raporu, sigorta önerileri', 'Longer history, driving report, insurance suggestions')),
+            title: Text(switch (app.plan.tier) {
+              'gold' => tx('Gold etkin', 'Gold is active'),
+              'pro' => tx('Pro etkin', 'Pro is active'),
+              _ => tx('Pro ve Gold', 'Pro and Gold'),
+            }),
+            subtitle: Text(switch (app.plan.tier) {
+              // Kaza algılama yalnızca özelliği açıkken vaat edilir
+              'gold' when app.feature('crash_detection') =>
+                tx('90 gün geçmiş, 100 yer, sürüş raporu, kaza algılama', '90 days of history, 100 places, driving report, crash detection'),
+              'gold' => tx('90 gün geçmiş, 100 yer, sürüş raporu', '90 days of history, 100 places, driving report'),
+              'pro' => tx('90 gün geçmiş, 100 yer, sürüş raporu', '90 days of history, 100 places, driving report'),
+              _ => tx('Daha uzun geçmiş, sürüş raporu, sigorta önerileri', 'Longer history, driving report, insurance suggestions'),
+            }),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PaketlerEkrani())),
           ),

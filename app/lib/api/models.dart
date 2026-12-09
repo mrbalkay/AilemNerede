@@ -270,9 +270,10 @@ class Plan {
       );
 }
 
-/// Kişinin kendi satın aldığı, hâlâ geçerli Pro aboneliği hangi çemberde (GET /features premium.own)
+/// Kişinin kendi satın aldığı, hâlâ geçerli aboneliği hangi çemberde (GET /features premium.own).
+/// Birden çoksa sunucu üst paketi (Gold) verir.
 class KendiAbonelik {
-  const KendiAbonelik({required this.cemberId, required this.cemberAdi, required this.platform});
+  const KendiAbonelik({required this.cemberId, required this.cemberAdi, required this.platform, this.tier = 'pro', this.jetonOzeti});
 
   final int cemberId;
   final String cemberAdi;
@@ -280,8 +281,21 @@ class KendiAbonelik {
   /// apple | google
   final String platform;
 
+  /// pro | gold
+  final String tier;
+
+  /// Google Play satın alma jetonunun SHA-256 özeti (sunucudaki token_hash). Pro → Gold geçişinde yalnızca
+  /// cihazdaki Play hesabında bu jetonla eşleşen abonelik değiştirilir.
+  final String? jetonOzeti;
+
   static KendiAbonelik? fromJson(Object? j) => j is Map<String, dynamic>
-      ? KendiAbonelik(cemberId: (j['circle_id'] as num).toInt(), cemberAdi: j['circle_name'] as String? ?? '', platform: j['platform'] as String? ?? '')
+      ? KendiAbonelik(
+          cemberId: (j['circle_id'] as num).toInt(),
+          cemberAdi: j['circle_name'] as String? ?? '',
+          platform: j['platform'] as String? ?? '',
+          tier: j['tier'] as String? ?? 'pro',
+          jetonOzeti: j['token_hash'] as String?,
+        )
       : null;
 }
 

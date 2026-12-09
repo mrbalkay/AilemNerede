@@ -1,5 +1,5 @@
-// Paketler: Pro (satın alınabilir) ve Gold (yakında; sigorta önerileri ve teklif talebi ön gösterimde).
-// Bir abonelik bütün çemberi kapsar. Fiyatlar mağazadan okunur.
+// Paketler: Pro ve Gold. Gold, sunucu Gold satışını (gold_sale, kaza algılama da açıkken) açana kadar "yakında"
+// görünür; sigorta önerileri ve teklif talebi ücretsiz ön gösterimde kalır. Bir abonelik bütün çemberi kapsar. Fiyatlar mağazadan okunur.
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,7 +28,8 @@ class _PaketlerEkraniState extends State<PaketlerEkrani> {
   void initState() {
     super.initState();
     final app = context.read<AppState>();
-    if (app.feature('premium') && !app.plan.pro) {
+    // Pro çember Gold'a yükseltilebilir; Gold çemberde satılacak bir şey yok
+    if (app.feature('premium') && app.plan.tier != 'gold') {
       app.satinAlma.urunleriYukle(app.magazaUrunleri);
     }
   }
@@ -46,7 +47,15 @@ class _PaketlerEkraniState extends State<PaketlerEkrani> {
         ),
         const SizedBox(height: 16),
         const _ProKarti(),
-        if (app.feature('gold_preview')) ...[
+        // Gold satışta (ya da çember zaten Gold): satın alınabilir kart; sigorta ön gösterimi ayrı kartta
+        if (_goldSatista(app) || app.plan.tier == 'gold') ...[
+          const SizedBox(height: 16),
+          const _GoldSatisKarti(),
+          if (app.feature('gold_preview')) ...[
+            const SizedBox(height: 16),
+            const _GoldKarti(satisYaninda: true),
+          ],
+        ] else if (app.feature('gold_preview')) ...[
           const SizedBox(height: 16),
           const _GoldKarti(),
         ],
@@ -54,6 +63,10 @@ class _PaketlerEkraniState extends State<PaketlerEkrani> {
     );
   }
 }
+
+/// Gold satın alınabilir: satın alma (premium), Gold satışı (gold_sale) ve Gold'un Pro'dan tek ücretli farkı olan
+/// kaza algılama (crash_detection) açık. Sunucu da yalnızca bu durumda Gold ürünlerini bildirir ve doğrular.
+bool _goldSatista(AppState app) => app.feature('premium') && app.feature('gold_sale') && app.feature('crash_detection');
 
 class _Kart extends StatelessWidget {
   const _Kart({required this.baslik, required this.renk, required this.rozet, required this.children});
@@ -135,14 +148,17 @@ class _ProKarti extends StatelessWidget {
     final app = context.watch<AppState>();
     final plan = app.plan;
     final satilik = app.feature('premium');
+    final gold = plan.tier == 'gold';
     return _Kart(
       baslik: 'Pro',
       renk: Renk.turkuaz,
-      rozet: plan.pro
-          ? _Rozet(tx('Etkin', 'Active'), renk: Renk.turkuaz, yazi: Colors.white)
-          : satilik
-              ? const SizedBox.shrink()
-              : _Rozet(tx('Çok yakında', 'Coming very soon')),
+      rozet: gold
+          ? _Rozet(tx("Gold'a dahil", 'Included in Gold'))
+          : plan.pro
+              ? _Rozet(tx('Etkin', 'Active'), renk: Renk.turkuaz, yazi: Colors.white)
+              : satilik
+                  ? const SizedBox.shrink()
+                  : _Rozet(tx('Çok yakında', 'Coming very soon')),
       children: [
         _Madde(tx('90 günlük konum geçmişi', '90 days of location history'), alt: tx('Ücretsiz pakette 30 gün', '30 days on the free plan')),
         _Madde(tx('Çember başına 100 yer', '100 places per circle'), alt: tx('Ücretsiz pakette 30 yer', '30 places on the free plan')),
@@ -151,12 +167,16 @@ class _ProKarti extends StatelessWidget {
         _Madde(tx('Tek abonelik bütün çemberi kapsar', 'One subscription covers your whole circle'),
             alt: tx('Satın alan kişi çemberde kaldıkça herkes yararlanır', 'Everyone benefits as long as the person who bought it stays in the circle')),
         const SizedBox(height: 6),
-        if (plan.pro)
-          _ProEtkin(cemberAdi: app.detail?.name ?? '')
+        // Gold çemberde abonelik Gold kartında yönetilir
+        if (gold)
+          const SizedBox.shrink()
+        else if (plan.pro)
+          _Etkin(tier: 'pro', cemberAdi: app.detail?.name ?? '')
         else if (satilik)
           ChangeNotifierProvider<PaketSatinAlma>.value(
             value: app.satinAlma,
-            child: _ProSatinAl(
+            child: _SatinAl(
+              tier: 'pro',
               cemberAdi: app.detail?.name ?? '',
               // Kişinin aboneliği başka çemberdeyse ikinci abonelik satılmaz, taşıma önerilir
               baskaCember: app.kendiAbonelik != null && app.kendiAbonelik!.cemberId != app.detail?.id ? app.kendiAbonelik : null,
@@ -170,14 +190,17 @@ class _ProKarti extends StatelessWidget {
   }
 }
 
-class _ProEtkin extends StatelessWidget {
-  const _ProEtkin({required this.cemberAdi});
+class _Etkin extends StatelessWidget {
+  const _Etkin({required this.tier, required this.cemberAdi});
 
+  final String tier;
   final String cemberAdi;
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(tx('"$cemberAdi" çemberi Pro. Çemberdeki herkes yararlanıyor.', 'The "$cemberAdi" circle has Pro. Everyone in it benefits.'),
+        Text(
+            tx('"$cemberAdi" çemberi ${paketAdi(tier)}. Çemberdeki herkes yararlanıyor.',
+                'The "$cemberAdi" circle has ${paketAdi(tier)}. Everyone in it benefits.'),
             style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.deniz)),
         const SizedBox(height: 4),
         Text(tx('Aboneliği satın alan kişi mağaza hesabından yönetir ya da iptal eder.', 'The person who bought the subscription manages or cancels it in their store account.'),
@@ -199,11 +222,20 @@ Future<void> aboneligiYonet() => launchUrl(
       mode: LaunchMode.externalApplication,
     );
 
-class _ProSatinAl extends StatelessWidget {
-  const _ProSatinAl({required this.cemberAdi, this.baskaCember});
+/// Bir paketin satın alma bölümü: mağaza fiyatlarıyla aylık ve yıllık düğmeler, yasal metin, geri yükleme.
+class _SatinAl extends StatelessWidget {
+  const _SatinAl({required this.tier, required this.cemberAdi, this.cemberId, this.baskaCember, this.kendi});
 
+  /// pro | gold
+  final String tier;
   final String cemberAdi;
+  final int? cemberId;
+
+  /// Kişinin bu paketi (ya da üstünü) kapsayan aboneliği başka çemberde: ikinci abonelik yerine taşıma önerilir
   final KendiAbonelik? baskaCember;
+
+  /// Kişinin yükseltilecek aboneliği (Gold kartında, Pro aboneliği olan için)
+  final KendiAbonelik? kendi;
 
   void _ac(String yol) => launchUrl(Uri.parse('${AppConfig.siteBase}$yol'), mode: LaunchMode.externalApplication);
 
@@ -211,13 +243,17 @@ class _ProSatinAl extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.watch<PaketSatinAlma>();
     final ios = defaultTargetPlatform == TargetPlatform.iOS;
+    final magaza = ios ? 'apple' : 'google';
+    final ad = paketAdi(tier);
     final baska = baskaCember;
-    final buMagaza = baska != null && baska.platform == (ios ? 'apple' : 'google');
+    final buMagaza = baska != null && baska.platform == magaza;
+    final yukseltilecek = kendi;
+    final urunler = tier == 'gold' ? s.goldUrunleri : s.proUrunleri;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (baska != null) ...[
         Text(
-          tx('Pro aboneliğin "${baska.cemberAdi}" çemberinde. Bir abonelik tek çemberi kapsar; ikinci bir abonelik almak yerine onu bu çembere taşıyabilirsin. "${baska.cemberAdi}" çemberi o zaman ücretsiz pakete döner.',
-              'Your Pro subscription is on the "${baska.cemberAdi}" circle. One subscription covers one circle; instead of buying a second one you can move it to this circle. The "${baska.cemberAdi}" circle then goes back to the free plan.'),
+          tx('${paketAdi(baska.tier)} aboneliğin "${baska.cemberAdi}" çemberinde. Bir abonelik tek çemberi kapsar; ikinci bir abonelik almak yerine onu bu çembere taşıyabilirsin. "${baska.cemberAdi}" çemberi o zaman ücretsiz pakete döner.',
+              'Your ${paketAdi(baska.tier)} subscription is on the "${baska.cemberAdi}" circle. One subscription covers one circle; instead of buying a second one you can move it to this circle. The "${baska.cemberAdi}" circle then goes back to the free plan.'),
           style: const TextStyle(height: 1.4),
         ),
         const SizedBox(height: 8),
@@ -230,13 +266,42 @@ class _ProSatinAl extends StatelessWidget {
                 : tx('Aboneliğin Google Play\'de. Taşımak için bu ekranı Android telefonunda aç.', 'Your subscription is on Google Play. Open this screen on your Android phone to move it.'),
             style: const TextStyle(color: Renk.gri),
           ),
-      ] else if (s.yukleniyor)
+      ] else if (yukseltilecek != null && yukseltilecek.platform != magaza)
+        // Başka mağazadaki abonelik buradan yükseltilemez; burada alınan ikinci bir abonelik olur
+        Text(
+          yukseltilecek.platform == 'apple'
+              ? tx("${paketAdi(yukseltilecek.tier)} aboneliğin App Store'da. $ad'a geçmek için bu ekranı iPhone'unda aç.",
+                  'Your ${paketAdi(yukseltilecek.tier)} subscription is on the App Store. Open this screen on your iPhone to switch to $ad.')
+              : tx("${paketAdi(yukseltilecek.tier)} aboneliğin Google Play'de. $ad'a geçmek için bu ekranı Android telefonunda aç.",
+                  'Your ${paketAdi(yukseltilecek.tier)} subscription is on Google Play. Open this screen on your Android phone to switch to $ad.'),
+          style: const TextStyle(color: Renk.gri),
+        )
+      else if (s.yukleniyor)
         const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()))
-      else if (!s.hazir || s.urunler.isEmpty)
+      else if (!s.hazir || urunler.isEmpty)
         Text(tx('Mağazaya şu an ulaşılamıyor. Biraz sonra tekrar dene.', "The store can't be reached right now. Please try again later."),
             style: const TextStyle(color: Renk.gri))
-      else
-        for (final u in s.urunler)
+      else ...[
+        if (yukseltilecek != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              [
+                yukseltilecek.cemberId == cemberId
+                    ? tx("${paketAdi(yukseltilecek.tier)} aboneliğin $ad'a yükseltilir; kalan süresi mağazada hesaba katılır.",
+                        'Your ${paketAdi(yukseltilecek.tier)} subscription is upgraded to $ad; its remaining time is credited by the store.')
+                    : tx('${paketAdi(yukseltilecek.tier)} aboneliğin $ad\'a yükseltilir ve bu çembere geçer; "${yukseltilecek.cemberAdi}" çemberi ücretsiz pakete döner.',
+                        'Your ${paketAdi(yukseltilecek.tier)} subscription is upgraded to $ad and moves to this circle; the "${yukseltilecek.cemberAdi}" circle goes back to the free plan.'),
+                // iOS'ta geçişi App Store yapar ve uygulama hangi Apple Kimliği'nin abone olduğunu bilemez;
+                // Android'de eşleşme denetlenir (satinAlmaParametresi), eşleşmezse satın alma durur
+                if (ios)
+                  tx('Bu, ${paketAdi(yukseltilecek.tier)} aboneliğini bu Apple Kimliği ile aldıysan geçerlidir; başka bir Apple Kimliği ile aldıysan önce onu iptal et, yoksa iki abonelik ücretlendirilir.',
+                      'This applies if you bought ${paketAdi(yukseltilecek.tier)} with this Apple Account; if you used another Apple Account, cancel that one first, otherwise two subscriptions are charged.'),
+              ].join(' '),
+              style: const TextStyle(height: 1.4),
+            ),
+          ),
+        for (final u in urunler)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: FilledButton(
@@ -244,6 +309,7 @@ class _ProSatinAl extends StatelessWidget {
               child: Text(u.yillik ? tx('Yıllık · ${u.fiyat}', 'Yearly · ${u.fiyat}') : tx('Aylık · ${u.fiyat}', 'Monthly · ${u.fiyat}')),
             ),
           ),
+      ],
       if (s.isleniyor) const LinearProgressIndicator(),
       if (s.hata != null)
         Padding(padding: const EdgeInsets.only(top: 8), child: Text(s.hata!, style: const TextStyle(color: Renk.sos, fontWeight: FontWeight.w600))),
@@ -252,10 +318,10 @@ class _ProSatinAl extends StatelessWidget {
       const SizedBox(height: 8),
       Text(
         tx(
-          'Pro, "$cemberAdi" çemberinin tüm üyeleri için geçerlidir. Ödeme, onayınla ${ios ? 'Apple Kimliği' : 'Google Play'} hesabından alınır. '
+          '$ad, "$cemberAdi" çemberinin tüm üyeleri için geçerlidir. Ödeme, onayınla ${ios ? 'Apple Kimliği' : 'Google Play'} hesabından alınır. '
               'Abonelik, dönem bitiminden en az 24 saat önce iptal edilmezse aynı süre ve fiyatla kendiliğinden yenilenir; yenileme ücreti dönem bitmeden önceki 24 saat içinde alınır. '
               'Aboneliği mağaza hesabının ayarlarından yönetebilir ve iptal edebilirsin.',
-          'Pro applies to everyone in the "$cemberAdi" circle. Payment is charged to your ${ios ? 'Apple Account' : 'Google Play account'} when you confirm. '
+          '$ad applies to everyone in the "$cemberAdi" circle. Payment is charged to your ${ios ? 'Apple Account' : 'Google Play account'} when you confirm. '
               'The subscription renews automatically for the same period and price unless cancelled at least 24 hours before the end of the current period; renewal is charged within 24 hours before the period ends. '
               'You can manage and cancel it in your store account settings.',
         ),
@@ -272,8 +338,62 @@ class _ProSatinAl extends StatelessWidget {
 
 // ---------------- Gold ----------------
 
+/// Satın alınabilir Gold: Pro'daki her şey ve kaza algılama. "Yakında" maddeleri burada değil,
+/// ön gösterim kartında durur (ücretli kart yalnızca bugün çalışanı vaat eder).
+class _GoldSatisKarti extends StatelessWidget {
+  const _GoldSatisKarti();
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final gold = app.plan.tier == 'gold';
+    final cemberAdi = app.detail?.name ?? '';
+    final kendi = app.kendiAbonelik;
+    final cemberId = app.detail?.id;
+    return _Kart(
+      baslik: 'Gold',
+      renk: Renk.simit,
+      rozet: gold ? _Rozet(tx('Gold etkin', 'Gold active'), renk: Renk.simit) : const SizedBox.shrink(),
+      children: [
+        _Madde(tx("Pro'daki her şey", 'Everything in Pro'),
+            alt: tx('90 günlük geçmiş, 100 yer, sürüş raporu', '90 days of history, 100 places, driving report'), renk: Renk.simit),
+        _Madde(tx('Kaza algılama ve çember uyarısı', 'Crash detection and circle alert'),
+            alt: tx('Telefonun olası bir kazayı algılar; geri sayımı durdurmazsan çemberine konumunla haber verilir. 112\'nin yerini tutmaz.',
+                "Your phone detects a likely crash; if you don't stop the countdown, your circle is alerted with your location. It doesn't replace 112."),
+            ikon: Icons.car_crash_outlined, renk: Renk.simit),
+        _Madde(tx('Tek abonelik bütün çemberi kapsar', 'One subscription covers your whole circle'),
+            alt: tx('Satın alan kişi çemberde kaldıkça herkes yararlanır', 'Everyone benefits as long as the person who bought it stays in the circle'),
+            renk: Renk.simit),
+        const SizedBox(height: 6),
+        if (gold)
+          _Etkin(tier: 'gold', cemberAdi: cemberAdi)
+        else if (_goldSatista(app))
+          ChangeNotifierProvider<PaketSatinAlma>.value(
+            value: app.satinAlma,
+            child: _SatinAl(
+              tier: 'gold',
+              cemberAdi: cemberAdi,
+              cemberId: cemberId,
+              // Gold aboneliği başka çemberdeyse taşıma; Pro aboneliği varsa (burada ya da başka çemberde) yükseltme
+              baskaCember: kendi != null && kendi.tier == 'gold' && kendi.cemberId != cemberId ? kendi : null,
+              kendi: kendi != null && kendi.tier == 'pro' ? kendi : null,
+            ),
+          )
+        else
+          Text(tx('Gold mağazalarda çok yakında.', 'Gold is coming to the stores very soon.'), style: const TextStyle(color: Renk.gri)),
+      ],
+    );
+  }
+}
+
+/// Gold ön gösterimi: sigorta önerileri, teklif talebi ve "yakında" gelecekler. Gold satışa çıkınca
+/// (satisYaninda) ücretli karttan ayrı, Gold'a bağlanmayan "Ücretsiz ön gösterim" kartı olur: yalnızca bugün
+/// herkese ücretsiz çalışanlar (sigorta önerileri, varsa teklif talebi); "yakında" maddeleri, kaza algılama ve
+/// "haber ver" yer almaz (ücretli ürün olmayan özellik vaat etmesin).
 class _GoldKarti extends StatelessWidget {
-  const _GoldKarti();
+  const _GoldKarti({this.satisYaninda = false});
+
+  final bool satisYaninda;
 
   @override
   Widget build(BuildContext context) {
@@ -283,26 +403,33 @@ class _GoldKarti extends StatelessWidget {
     final yakinda = _Rozet(tx('Yakında', 'Soon'), renk: Renk.kagit, yazi: Renk.gri);
     void ac(Widget w) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
     return _Kart(
-      baslik: 'Gold',
+      baslik: satisYaninda ? tx('Ücretsiz ön gösterim', 'Free preview') : 'Gold',
       renk: Renk.simit,
-      rozet: _Rozet(tx('Yakında', 'Coming soon'), renk: Renk.simit),
+      rozet: _Rozet(satisYaninda ? tx('Herkese ücretsiz', 'Free for everyone') : tx('Yakında', 'Coming soon'), renk: Renk.simit),
       children: [
-        Text(tx("Pro'daki her şey, artı ailene özel sigorta ve güvenlik hizmetleri.", 'Everything in Pro, plus insurance and safety services for your family.'),
+        Text(
+            satisYaninda
+                ? tx('Ailene uygun sigortaları gör. Herkese ücretsizdir, Gold aboneliğine dahil değildir.',
+                    'See which insurance suits your family. Free for everyone; not part of the Gold subscription.')
+                : tx("Pro'daki her şey, artı ailene özel sigorta ve güvenlik hizmetleri.", 'Everything in Pro, plus insurance and safety services for your family.'),
             style: const TextStyle(color: Renk.gri, height: 1.4)),
         const SizedBox(height: 12),
         _Madde(tx('Sana özel sigorta önerileri', 'Insurance suggestions for you'),
             alt: tx('Beş kısa soru; yanıtların telefonunda kalır', 'Five short questions; your answers stay on your phone'),
             ikon: Icons.shield_outlined, renk: Renk.simit, sag: onGosterim),
-        _Madde(tx('Sigorta teklifi iste', 'Request an insurance quote'),
-            alt: sigorta.available && sigorta.agencyName != null
-                ? tx('${sigorta.agencyName} seni arar', '${sigorta.agencyName} will call you')
-                : tx('Lisanslı acentemiz seni arar', 'Our licensed agency will call you'),
-            ikon: Icons.request_quote_outlined, renk: Renk.simit, sag: sigorta.available ? onGosterim : yakinda),
-        _Madde(tx('Kaza algılama ve çember uyarısı', 'Crash detection and circle alert'), ikon: Icons.car_crash_outlined, renk: Renk.gri, sag: yakinda),
-        _Madde(tx('7/24 yol yardımı', '24/7 roadside assistance'), ikon: Icons.support_agent_rounded, renk: Renk.gri, sag: yakinda),
-        _Madde(tx('Güvenli sürüşe sigorta indirimi', 'Insurance discount for safe driving'),
-            alt: tx('Yalnızca açık rızanla; konum verin asla satılmaz', 'Only with your explicit consent; your location is never sold'),
-            ikon: Icons.savings_outlined, renk: Renk.gri, sag: yakinda),
+        if (sigorta.available || !satisYaninda)
+          _Madde(tx('Sigorta teklifi iste', 'Request an insurance quote'),
+              alt: sigorta.available && sigorta.agencyName != null
+                  ? tx('${sigorta.agencyName} seni arar', '${sigorta.agencyName} will call you')
+                  : tx('Lisanslı acentemiz seni arar', 'Our licensed agency will call you'),
+              ikon: Icons.request_quote_outlined, renk: Renk.simit, sag: sigorta.available ? onGosterim : yakinda),
+        if (!satisYaninda) ...[
+          _Madde(tx('Kaza algılama ve çember uyarısı', 'Crash detection and circle alert'), ikon: Icons.car_crash_outlined, renk: Renk.gri, sag: yakinda),
+          _Madde(tx('7/24 yol yardımı', '24/7 roadside assistance'), ikon: Icons.support_agent_rounded, renk: Renk.gri, sag: yakinda),
+          _Madde(tx('Güvenli sürüşe sigorta indirimi', 'Insurance discount for safe driving'),
+              alt: tx('Yalnızca açık rızanla; konum verin asla satılmaz', 'Only with your explicit consent; your location is never sold'),
+              ikon: Icons.savings_outlined, renk: Renk.gri, sag: yakinda),
+        ],
         const SizedBox(height: 8),
         FilledButton.icon(
           style: FilledButton.styleFrom(backgroundColor: Renk.simit, foregroundColor: Renk.murekkep),
@@ -312,12 +439,14 @@ class _GoldKarti extends StatelessWidget {
         ),
         if (sigorta.available)
           OutlinedButton(onPressed: () => ac(const TeklifTalebiEkrani()), child: Text(tx('Teklif iste', 'Request a quote'))),
-        const SizedBox(height: 4),
-        BusyButton(
-          outlined: true,
-          label: app.goldIlgi ? tx('Haber vereceğiz ✓ (vazgeç)', "We'll let you know ✓ (undo)") : tx('Gold çıkınca haber ver', 'Notify me when Gold launches'),
-          onPressed: () => app.goldIlgiAyarla(!app.goldIlgi),
-        ),
+        if (!satisYaninda) ...[
+          const SizedBox(height: 4),
+          BusyButton(
+            outlined: true,
+            label: app.goldIlgi ? tx('Haber vereceğiz ✓ (vazgeç)', "We'll let you know ✓ (undo)") : tx('Gold çıkınca haber ver', 'Notify me when Gold launches'),
+            onPressed: () => app.goldIlgiAyarla(!app.goldIlgi),
+          ),
+        ],
         if (sigorta.available && sigorta.agencyName != null) ...[
           const SizedBox(height: 10),
           Text(

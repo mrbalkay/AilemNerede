@@ -34,3 +34,5 @@ For place alerts to work while the app is closed, location permission must be se
 The SOS button and emergency mode do not replace emergency services. If your life is in danger, call your local emergency number first. Emergency mode is not an early warning system; earthquake information is data published by AFAD's Earthquake Department. Ailem Nerede? is not a government app.
 
 The app is available in Turkish and English.
+
+Terms of Use (EULA): https://ailemnerede.com.tr/en/terms

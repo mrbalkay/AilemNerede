@@ -2,16 +2,30 @@
 
 Paketlerin tasarımı: [superpowers/specs/2026-12-08-paketler-design.md](superpowers/specs/2026-12-08-paketler-design.md).
 
-| | Ücretsiz | Pro | Gold (yakında) |
+| | Ücretsiz | Pro | Gold (`gold_sale` açılınca satışta) |
 |---|---|---|---|
 | Harita, hareket durumu, yerler, SOS, günlük geçmiş | ✓ | ✓ | ✓ |
 | Konum geçmişi | 30 gün | 90 gün | 90 gün |
 | Yer sayısı (çember başına) | 30 | 100 | 100 |
 | Sürüş raporu (üye başına yolculuklar, toplam km, en yüksek hız) | | ✓ | ✓ |
-| Sigorta önerileri, sigorta teklif talebi | | | ön gösterimde açık |
-| Kaza algılama, 7/24 yol yardımı, güvenli sürüş indirimi | | | yakında |
+| Kaza algılama ve çember uyarısı (`crash_detection` bayrağı da açık olmalı) | | | ✓ |
+| Sigorta önerileri, sigorta teklif talebi | herkese ön gösterimde | | |
+| 7/24 yol yardımı, güvenli sürüş indirimi | | | yakında (ücretli kartta yer almaz) |
 
-Bir abonelik bütün çemberi kapsar; satın alan kişi çemberde kaldıkça herkes yararlanır.
+Bir abonelik bütün çemberi kapsar; satın alan kişi çemberde kaldıkça herkes yararlanır. Gold, Pro'nun her şeyini kapsar.
+
+### Mağaza ürünleri
+
+Dört ürün de tek abonelik grubundadır (grup adı "AilemNerede Paketler"; müşterinin gördüğü ad tr "Ailem Nerede? Paketler", en-US "Ailem Nerede? Plans"). Aynı Apple kimliği gruptan aynı anda tek abonelik tutabilir; Pro'dan Gold'a geçiş hemen (kalan süre iade edilir), Gold'dan Pro'ya geçiş dönem sonunda olur. Aile Paylaşımı kapalı (çember paylaşımı sunucuda).
+
+| Ürün kimliği | Paket | Seviye (1 = en üst) | Süre | Türkiye fiyatı (onaylandı, 2026-12-09) |
+|---|---|---|---|---|
+| `ailemnerede_gold_aylik` | gold | 1 | 1 ay | ₺149,99 |
+| `ailemnerede_gold_yillik` | gold | 1 | 1 yıl | ₺999,99 |
+| `ailemnerede_pro_aylik` | pro | 2 | 1 ay | ₺99,99 |
+| `ailemnerede_pro_yillik` | pro | 2 | 1 yıl | ₺699,99 |
+
+Diğer ülkeler için ABD taban fiyatları (onaylandı): Pro $2.99 / $19.99, Gold $4.99 / $34.99. Ücretsiz deneme şimdilik yok: uygulama denemenin süresini ve sonraki ücretini ödeme ekranında göstermeden kurulmaz (Apple 3.1.2; bkz. MAGAZA.md). Ürün kimlikleri sonradan değiştirilemez ve yeniden kullanılamaz; sunucudaki `Magaza::PRODUCTS` ve `config.php` > `store.products` ile aynı olmalı.
 
 ## Özellik bayrakları
 
@@ -20,12 +34,13 @@ Yönetim paneli > Özellikler'den açılıp kapanır. Kapalıyken API `403 featu
 | Bayrak | Varsayılan | Ne açar |
 |---|---|---|
 | `premium` | kapalı | Pro satın alma (mağaza ürünleri onaylanıp anahtarlar girilince açın). Kapalıyken Pro kartı "Çok yakında" der |
+| `gold_sale` | kapalı | Gold satışı: `GET /features` > `store.items` Gold ürünlerini de verir, Paketler'de Gold kartında aylık/yıllık düğmeler çıkar ve yeni Gold satın alımı doğrulanır (kapalıyken `403 feature_disabled`; önceden Gold olarak kayıtlı aboneliğin yenilemesi sürer, kayıtlı Pro'nun Gold'a yükseltmesi sürmez). Google'da kapı satın alım mağazada onaylanmadan önce uygulanır: reddedilen Gold onaylanmaz, Play 3 gün içinde iade eder; aynı kapı Play bildirimi (RTDN) yolunda da var. Apple'da Pro'dan Gold'a geçiş (iOS Ayarlar'dan da yapılabilir) satış kapalıyken kaydı Pro bırakır; satış açılınca bir sonraki sorguda Gold olur. `premium` ve `crash_detection` de açık olmalı (ikisinden biri kapalıysa Gold bildirilmez ve doğrulanmaz). Pro'ya bağlanamaz (herkese açık bayrak). Gold mağazada onaylanınca açın |
 | `driving` | açık | Sürüş raporu; erişimi çemberin paketi belirler (Pro değilse `402 plan_required`) |
-| `gold_preview` | açık | Paketler ekranındaki Gold kartı, sigorta önerileri, "Gold çıkınca haber ver" |
+| `gold_preview` | açık | Paketler ekranındaki Gold kartı, sigorta önerileri, "Gold çıkınca haber ver" (Gold satıştayken ayrı "Gold'a gelecekler" kartı, "haber ver" olmadan) |
 | `insurance_requests` | açık | Sigorta teklif talebi; `config.php` > `insurance.agency_name` ve `agency_email` de dolu olmalı, yoksa uygulama "yakında" der |
 | `driving_score` | kapalı | Cihazdan ayrıntılı yolculuk (`POST /trips`: fren, hızlanma, telefon kullanımı); Gold yakında |
 | `chat` | kapalı | Çember sohbeti |
-| `crash_detection` | kapalı | Kaza olayı uçları; Gold yakında |
+| `crash_detection` | kapalı | Kaza algılama; Gold çemberindekilere (ya da yönetim panelinden beta erişimi verilenlere) açılır. Gold satışa çıkarken açın |
 
 ## Güvenli sürüş puanı (Gold, yakında)
 
@@ -41,9 +56,9 @@ Yönetim paneli > Özellikler'den açılıp kapanır. Kapalıyken API `403 featu
 3. Yanlış alarm `POST /crash-events/{id}/status` ile `false_alarm` olarak işaretlenir.
 4. **Uyarı:** Bu özellik tıbbi veya acil durum hizmeti değildir; mağaza metinlerinde ve uygulamada "112'yi aramanın yerini tutmaz" açıklaması zorunlu tutulmalı.
 
-## Pro aboneliğini açma
+## Pro ve Gold aboneliğini açma
 
-1. **Mağaza ürünleri.** App Store Connect'te bir abonelik grubu ("Ailem Nerede? Pro") içinde iki otomatik yenilenen abonelik: `ailemnerede_pro_aylik` (1 ay) ve `ailemnerede_pro_yillik` (1 yıl). Play Console'da aynı kimliklerle iki abonelik ürünü ve birer temel plan. Fiyatları mağazada belirleyin; uygulama fiyatı mağazadan okur. Başka kimlik kullanırsanız `config.php` > `store.products` altına yazın.
+1. **Mağaza ürünleri.** App Store Connect'te tek abonelik grubu ("AilemNerede Paketler") içinde dört otomatik yenilenen abonelik ([Mağaza ürünleri](#mağaza-ürünleri) tablosu; Gold seviye 1, Pro seviye 2). Play Console'da aynı kimliklerle dört abonelik ürünü ve birer temel plan. Fiyatları mağazada belirleyin; uygulama fiyatı mağazadan okur. `config.php` > `store.products` varsayılan listeye eklenir (aynı kimlikte config geçerlidir): eski bir config'te Gold kimlikleri olmasa da Gold tanınır. Mağaza tanınmayan bir ürün döndürürse yenileme sorgusu kaydı kapatmaz, yalnızca günlüğe yazar. Önce yalnızca Pro'yu incelemeye gönderin; Gold ürünleri hazır kalsın, `gold_sale` kapalı kalsın.
 2. **Apple anahtarı.** App Store Connect > Kullanıcılar ve Erişim > Entegrasyonlar > **In-App Purchase** anahtarı oluşturun. `.p8` içeriğini sunucuda `config/apple-iap-anahtari.php` olarak kaydedin (`<?php return '-----BEGIN PRIVATE KEY-----...';`), `store.apple.issuer_id` ve `key_id` değerlerini girin.
 3. **Google hizmet hesabı.** Google Cloud'da bir hizmet hesabı oluşturup Play Console > Kullanıcılar ve izinler'de uygulamaya "Finansal verileri görüntüleme" ve "Siparişleri ve abonelikleri yönetme" izniyle ekleyin. JSON'u `config/play-hizmet-hesabi.php` olarak kaydedin (FCM dosyasıyla aynı biçim) ve `store.google.service_account_file` ile gösterin.
 4. **Mağaza bildirimleri.**
@@ -53,6 +68,7 @@ Yönetim paneli > Özellikler'den açılıp kapanır. Kapalıyken API `403 featu
 5. **Cron.** Bildirim kaçarsa diye saatlik: `7 * * * * php /yol/public_html/cron/abonelik.php`.
 6. **Deneme.** TestFlight ve Play iç test kanalında sandbox hesabıyla satın alın. `store.apple.environment = 'auto'` önce canlıya, bulamazsa sandbox'a sorar (App Review satın alımları sandbox'tadır). Bu yüzden TestFlight testçilerinin sandbox satın alımları da canlıda Pro açar; sandbox abonelikleri hızlı yenilenip kısa sürede kendiliğinden biter, yönetim panelinde ortamı `sandbox` görünür. Kişi başka çemberde Pro aboneliği varken Paketler'i açarsa ikinci abonelik satılmaz, aboneliği bu çembere taşıması önerilir (Android'de aylık/yıllık ikinci abonelik oluşmasın diye).
 7. **Aç.** Yönetim paneli > Özellikler > `premium`. Yönetim paneli > Pro sayfası satın alımları gösterir.
+8. **Gold.** Göndermeden önce kullanım koşullarını (`server/src/Site/Pages/kosullar.php`, `en/terms.php`: Gold'un abonelik tanımı, Pro ↔ Gold geçişi, "Gold henüz satışta değildir" cümlesinin kaldırılması) güncelleyin ve inceleme ekibine kaza algılamanın geri sayımını gösterecek bir deneme yolu ekleyin. Gold'un iki aboneliği incelemeden geçince (ilk abonelik onaylandıktan sonra yeni uygulama sürümü gerekmez) `crash_detection` ve `gold_sale` bayraklarını açın. Uygulamanın bu sürümü Gold'u zaten satabilir; bayrak kapalıyken Gold ürünlerini hiç görmez.
 
 Nasıl çalışır:
 
@@ -60,6 +76,8 @@ Nasıl çalışır:
 - Mağaza anahtarları girilmemişse doğrulama `503 store_not_configured` döner, kişiye "Satın alımları geri yükle"yi denemesi söylenir.
 - Aynı mağaza aboneliği başka bir Ailem Nerede? hesabına bağlıysa taşınmaz (`409 subscription_in_use`). Satın alan kişi aboneliğini "Satın alımları geri yükle" ile kendi başka çemberine taşıyabilir; uygulamanın kendiliğinden ilettiği yenilemeler aboneliği taşımaz.
 - Satın alan kişi çemberden ayrılırsa çember ücretsize döner; geri gelirse Pro sürer.
+- Pro ↔ Gold: App Store aynı gruptaki geçişi kendisi yapar (işlem kimliği aynı kalır). Google Play'de uygulama eski aboneliği `ChangeSubscriptionParam` ile değiştirir: yükseltme `withTimeProration` (hemen, kalan süre hesaba katılır), düşürme `deferred` (dönem sonunda). Yeni jeton eskisine bağlı gelir (`linkedPurchaseToken`); sunucu yükseltmede (ya da aynı paketin yenisinde) aynı kişinin eski kaydını kapatır, düşürmede eski Gold bitişine kadar sürer. Mağaza yanıtında birden çok kayıt varsa önce etkin olan, sonra üst paket, sonra en geç biten seçilir; `premium.own` da üst paketi verir.
+- Eski uygulamalar `store.products` listesindeki her ürünü Pro kartında satar; bu yüzden o liste yalnızca Pro ürünlerini içerir. Yeni uygulamalar `store.items` (`[{id, tier}]`) okur.
 - Saklama: Pro çembere üye olanların konum geçmişi ve yolculukları 90 gün, diğerlerininki `retention.history_days` (30) gün tutulur (`cron/temizlik.php`).
 - Test ortamında (`app.env = test`) `test-<durum>-<kimlik>[-<ürün>]` biçimli makbuzlar mağazaya sorulmadan kabul edilir (`tests/paket_test.php`).
 

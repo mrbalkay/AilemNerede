@@ -1,0 +1,73 @@
+{
+  "_not": "App Store Connect abonelik tanımı. Kuran: .github/workflows/asc-abonelik.yml (.github/scripts/asc_abonelik.py). Görünen ad 2-30 karakter ve yalnızca İngilizce harf/rakam (Apple: aksanlı harf yok), açıklama en çok 45 karakter, inceleme notu en çok 4000 karakter. Ürün kimlikleri değiştirilemez ve yeniden kullanılamaz; Pro kimlikleri server/src/Services/Magaza.php ile aynı olmalı. Seviye 1 en üst paket. Fiyatlar 'onaylandi': true olmadan kurulmaz; Türkiye fiyatı TL olarak birebir, diğer ülkeler USD tabanın Apple karşılıkları. Var olan fiyat hiçbir zaman değiştirilmez. Ücretsiz deneme bilerek yok: uygulamanın ödeme ekranı ve kullanım koşulları denemenin süresini ve deneme sonunda alınacak ücreti göstermeden eklenmemeli (Apple 3.1.2); eklenecekse \"deneme\": {\"sure\": \"ONE_WEEK\", \"tur\": \"FREE_TRIAL\", \"donem_sayisi\": 1} biçimindedir (bkz. docs/MAGAZA.md). 'kur' bütün ürünleri tanım sırasıyla kurar (önce Gold, seviye 1).",
+  "onaylandi": true,
+  "grup": {
+    "referans": "AilemNerede Paketler",
+    "yerellestirme": {
+      "tr": {"ad": "Ailem Nerede Paketleri"},
+      "en-US": {"ad": "Ailem Nerede Plans"}
+    }
+  },
+  "uygulama": {
+    "bildirim_adresi": "https://ailemnerede.com.tr/api/v1/subscriptions/webhook/apple",
+    "ek_sure": {"optIn": true, "sandboxOptIn": true, "duration": "SIXTEEN_DAYS", "renewalType": "ALL_RENEWALS"}
+  },
+  "urunler": [
+    {
+      "kimlik": "ailemnerede_gold_aylik",
+      "paket": "gold",
+      "seviye": 1,
+      "donem": "ONE_MONTH",
+      "referans": "Gold Aylik",
+      "fiyat": {"TUR": "149.99", "USD": "4.99"},
+      "ekran_goruntusu": "app/magaza/abonelik/gold.png",
+      "yerellestirme": {
+        "tr": {"ad": "Gold 1 Ay", "aciklama": "Pro'daki her şey ve kaza algılama"},
+        "en-US": {"ad": "Gold Monthly", "aciklama": "Everything in Pro plus crash detection"}
+      },
+      "inceleme_notu": "Auto-renewable subscription (1 month) for the Gold plan. Gold includes everything in Pro plus crash detection with an alert to the family circle. One purchase covers the buyer's whole family circle; the server validates the transaction with the App Store Server API. Where to buy: sign in with the demo account (App Review Information), then Me > Plans > Gold > Monthly. Restore: 'Restore purchases' on the same screen. Works in the sandbox environment. Manage or cancel: Me > Plans > Manage subscription. Crash detection after purchase: Me > Crash detection > turn it on and accept the consent text. It runs only while the phone detects driving; after a hard impact followed by the vehicle stopping, the phone shows a full-screen 'Are you OK?' countdown (30 seconds). 'I'm OK' sends nothing; no answer or 'Call for help' alerts the circle members with the location. The app never calls emergency services by itself."
+    },
+    {
+      "kimlik": "ailemnerede_gold_yillik",
+      "paket": "gold",
+      "seviye": 1,
+      "donem": "ONE_YEAR",
+      "referans": "Gold Yillik",
+      "fiyat": {"TUR": "999.99", "USD": "34.99"},
+      "ekran_goruntusu": "app/magaza/abonelik/gold.png",
+      "yerellestirme": {
+        "tr": {"ad": "Gold 12 Ay", "aciklama": "Pro'daki her şey ve kaza algılama"},
+        "en-US": {"ad": "Gold Yearly", "aciklama": "Everything in Pro plus crash detection"}
+      },
+      "inceleme_notu": "Auto-renewable subscription (1 year) for the Gold plan. Gold includes everything in Pro plus crash detection with an alert to the family circle. One purchase covers the buyer's whole family circle; the server validates the transaction with the App Store Server API. Where to buy: sign in with the demo account (App Review Information), then Me > Plans > Gold > Yearly. Restore: 'Restore purchases' on the same screen. Works in the sandbox environment. Manage or cancel: Me > Plans > Manage subscription. Crash detection after purchase: Me > Crash detection > turn it on and accept the consent text. It runs only while the phone detects driving; after a hard impact followed by the vehicle stopping, the phone shows a full-screen 'Are you OK?' countdown (30 seconds). 'I'm OK' sends nothing; no answer or 'Call for help' alerts the circle members with the location. The app never calls emergency services by itself."
+    },
+    {
+      "kimlik": "ailemnerede_pro_aylik",
+      "paket": "pro",
+      "seviye": 2,
+      "donem": "ONE_MONTH",
+      "referans": "Pro Aylik",
+      "fiyat": {"TUR": "99.99", "USD": "2.99"},
+      "ekran_goruntusu": "app/magaza/abonelik/pro.png",
+      "yerellestirme": {
+        "tr": {"ad": "Pro 1 Ay", "aciklama": "90 gün geçmiş, 100 yer ve sürüş raporu"},
+        "en-US": {"ad": "Pro Monthly", "aciklama": "90-day history, 100 places, driving report"}
+      },
+      "inceleme_notu": "Auto-renewable subscription (1 month) for the Pro plan: 90 days of location history instead of 30, 100 places per circle instead of 30, and a driving report. One purchase covers the buyer's whole family circle; the server validates the transaction with the App Store Server API. Where to buy: sign in with the demo account (App Review Information), then Me > Plans > Pro > Monthly. Restore: 'Restore purchases' on the same screen. Works in the sandbox environment. Manage or cancel: Me > Plans > Manage subscription."
+    },
+    {
+      "kimlik": "ailemnerede_pro_yillik",
+      "paket": "pro",
+      "seviye": 2,
+      "donem": "ONE_YEAR",
+      "referans": "Pro Yillik",
+      "fiyat": {"TUR": "699.99", "USD": "19.99"},
+      "ekran_goruntusu": "app/magaza/abonelik/pro.png",
+      "yerellestirme": {
+        "tr": {"ad": "Pro 12 Ay", "aciklama": "90 gün geçmiş, 100 yer ve sürüş raporu"},
+        "en-US": {"ad": "Pro Yearly", "aciklama": "90-day history, 100 places, driving report"}
+      },
+      "inceleme_notu": "Auto-renewable subscription (1 year) for the Pro plan: 90 days of location history instead of 30, 100 places per circle instead of 30, and a driving report. One purchase covers the buyer's whole family circle; the server validates the transaction with the App Store Server API. Where to buy: sign in with the demo account (App Review Information), then Me > Plans > Pro > Yearly. Restore: 'Restore purchases' on the same screen. Works in the sandbox environment. Manage or cancel: Me > Plans > Manage subscription."
+    }
+  ]
+}
