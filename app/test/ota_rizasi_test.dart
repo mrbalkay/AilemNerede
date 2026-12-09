@@ -9,7 +9,9 @@ import 'package:ailemnerede/api/models.dart';
 import 'package:ailemnerede/l10n/dil.dart';
 import 'package:ailemnerede/screens/auth_screens.dart';
 import 'package:ailemnerede/screens/hesap_ekrani.dart';
+import 'package:ailemnerede/screens/ota_rizasi_sorusu.dart';
 import 'package:ailemnerede/services/location_service.dart';
+import 'package:ailemnerede/services/ota_guncelleme.dart';
 import 'package:ailemnerede/services/push.dart';
 import 'package:ailemnerede/services/uploader.dart';
 import 'package:ailemnerede/state/app_state.dart';
@@ -50,6 +52,11 @@ void main() {
           if (b['ota_abroad'] is bool) otaRizasi = b['ota_abroad'] as bool;
           govde = {
             'consents': {'push_abroad': false, 'ota_abroad': otaRizasi, 'trip_summary': true},
+          };
+        } else if (yol == '/auth/register' && r.method == 'POST') {
+          govde = {
+            'token': 'T2',
+            'user': {'id': 1, 'name': 'Ben', 'email': 'a@b.c'},
           };
         } else if (yol == '/features') {
           govde = {'flags': {}, 'premium': {'active': false}};
@@ -145,6 +152,45 @@ void main() {
       final app = await ac(t);
       expect(app.otaAbroadConsent, isFalse);
       expect(app.otaSorulabilir, isFalse);
+      app.dispose();
+    });
+
+    testWidgets('telefonda kayıt olunca ana ekranda yeniden sorulmaz (kayıt ekranında soruldu)', (t) async {
+      late AppState app;
+      http.runWithClient(() => app = AppState(), sunucu);
+      expect(await OtaRizaSorusuKaydi.soruldu(1), isFalse);
+      await app.register(
+          name: 'Ben',
+          email: 'a@b.c',
+          password: '12345678',
+          minor: false,
+          guardian: false,
+          pushAbroad: false,
+          otaAbroad: false,
+          tripSummary: true);
+      await t.pump();
+      expect(app.status, AppStatus.ready);
+      expect(await OtaRizaSorusuKaydi.soruldu(1), isTrue);
+      app.dispose();
+    });
+
+    testWidgets('girişte sorulmuş sayılmaz: rızası olmayan eski hesaba ana ekranda bir kez sorulur', (t) async {
+      final app = await ac(t);
+      expect(app.user?.id, 1);
+      expect(app.otaAbroadConsent, isFalse);
+      expect(await OtaRizaSorusuKaydi.soruldu(1), isFalse);
+      // Girişten sonra ana ekrandaki soru gerçekten açılır
+      await t.pumpWidget(ChangeNotifierProvider<AppState>.value(
+        value: app,
+        child: const MaterialApp(home: OtaRizasiSorusu(etkin: true, child: Scaffold(body: Text('ana ekran')))),
+      ));
+      await t.pumpAndSettle();
+      expect(find.text('$_otaTr?'), findsOneWidget);
+      await t.tap(find.text('Hayır'));
+      await t.pumpAndSettle();
+      expect(await OtaRizaSorusuKaydi.soruldu(1), isTrue);
+      expect(rizaGuncellemeleri, isEmpty);
+      await t.pumpWidget(const SizedBox());
       app.dispose();
     });
 

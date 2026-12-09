@@ -14,6 +14,7 @@ import '../l10n/dil.dart';
 import '../services/guncelleme.dart';
 import '../services/location_service.dart';
 import '../services/notifications.dart';
+import '../services/ota_guncelleme.dart' show OtaRizaSorusuKaydi, otaPlatformu;
 import '../services/bildirim_yonlendirme.dart';
 import '../services/kaza_algilama.dart';
 import '../services/kaza_yonlendirme.dart';
@@ -338,6 +339,16 @@ class AppState extends ChangeNotifier {
           tripSummary: tripSummary),
       'device': await _device(),
     });
+    // Kayıt ekranı güncelleme rızasını sordu: ana ekranda yeniden sorulmaz. Ana ekran açılmadan
+    // (_afterAuth hazır duruma geçirmeden) işaretlenir.
+    final uid = ((r['user'] as Map?)?['id'] as num?)?.toInt();
+    if (otaPlatformu && uid != null) {
+      try {
+        await OtaRizaSorusuKaydi.isaretle(uid);
+      } catch (e) {
+        debugPrint('Güncelleme rızası sorusu işaretlenemedi: $e');
+      }
+    }
     await _afterAuth(r);
   }
 

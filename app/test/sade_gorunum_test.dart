@@ -7,16 +7,22 @@ import 'dart:convert';
 import 'package:ailemnerede/api/api.dart';
 import 'package:ailemnerede/api/models.dart';
 import 'package:ailemnerede/l10n/dil.dart';
+import 'package:ailemnerede/screens/afet_ekrani.dart';
 import 'package:ailemnerede/screens/afet_hazirligi_ekrani.dart';
 import 'package:ailemnerede/screens/home_screen.dart';
+import 'package:ailemnerede/screens/map_tab.dart' show haritaOdakIstegi;
 import 'package:ailemnerede/screens/me_tab.dart';
 import 'package:ailemnerede/screens/sade_ekran.dart';
+import 'package:ailemnerede/screens/yolculuk_rizasi.dart';
+import 'package:ailemnerede/services/bildirim_yonlendirme.dart';
 import 'package:ailemnerede/services/notifications.dart';
+import 'package:ailemnerede/services/ota_guncelleme.dart';
 import 'package:ailemnerede/services/sms_yedek.dart';
 import 'package:ailemnerede/state/app_state.dart';
 import 'package:ailemnerede/widgets/ota_bildirimi.dart';
 import 'package:ailemnerede/widgets/sos.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
@@ -234,6 +240,144 @@ void main() {
       await t.pump();
       expect(find.byType(SadeEkran), findsNothing);
       expect(find.byType(NavigationBar), findsOneWidget);
+    });
+  });
+
+  group('küçük güncelleme rızası sorusu (ana ekran)', () {
+    const baslik = 'Küçük güncellemeleri otomatik al?';
+
+    Future<void> bekle(WidgetTester t) async {
+      for (var i = 0; i < 10; i++) {
+        await t.pump(const Duration(milliseconds: 200));
+      }
+    }
+
+    // Bildirim izni bu cihazda daha önce soruldu, uygulama ön planda: ilk sorular hemen biter
+    Future<void> izinSoruldu(WidgetTester t) async {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await SharedPreferencesAsync().setBool('an_notif_perm_asked', true);
+    }
+
+    AppState sekmeli() => _sadeUygulama(sunucu)
+      ..features = {'sade_gorunum': false}
+      ..detail = null;
+
+    tearDown(() {
+      BildirimYonlendirme.bekleyen.value = null;
+      BildirimYonlendirme.bekleyenUye.value = null;
+      haritaOdakIstegi.value = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(const MethodChannel('flutter.baseflow.com/permissions/methods'), null);
+    });
+
+    testWidgets('sade görünümün kökünde sorulmaz', (t) async {
+      final app = _sadeUygulama(sunucu);
+      await ekraniAc(t, app, const HomeScreen());
+      await bekle(t);
+      expect(find.byType(SadeEkran), findsOneWidget);
+      expect(find.text(baslik), findsNothing);
+    });
+
+    testWidgets('sekmeli görünümde yolculuk rızası sorusundan SONRA sorulur (üst üste binmez)', (t) async {
+      sunucu.yanitlar['PUT /me/consents'] = (r) => {'consents': jsonDecode(r.body)};
+      final app = _sadeUygulama(sunucu)
+        ..features = {'sade_gorunum': false}
+        ..detail = null
+        ..tripSummaryConsent = null;
+      await izinSoruldu(t);
+      await ekraniAc(t, app, const HomeScreen());
+      await bekle(t);
+      expect(find.text('Hız ve yolculuk özetleri'), findsOneWidget);
+      expect(find.text(baslik), findsNothing);
+
+      await t.tap(find.text('Paylaşma'));
+      await bekle(t);
+      expect(find.text(baslik), findsOneWidget);
+      await t.tap(find.text('Hayır'));
+      await bekle(t);
+      expect(find.text(baslik), findsNothing);
+      expect(sunucu.yol('PUT', '/me/consents').map((r) => jsonDecode(r.body)), [
+        {'trip_summary': false, 'trip_summary_version': yolculukRizaSurumu},
+      ]);
+    });
+
+    testWidgets('pencere açıkken bildirime dokunulursa yanıt sayılmaz; sonraki açılışta yeniden sorulur', (t) async {
+      await izinSoruldu(t);
+      final app = sekmeli();
+      await ekraniAc(t, app, const HomeScreen());
+      await bekle(t);
+      expect(find.text(baslik), findsOneWidget);
+
+      // Kaza bildirimine dokunuldu: ana ekran üstündekiler kapanır, kişi haritada gösterilir
+      BildirimYonlendirme.bekleyenUye.value = (cember: 1, uye: 2);
+      await bekle(t);
+      expect(find.text(baslik), findsNothing);
+      expect(haritaOdakIstegi.value, 2);
+      expect(await OtaRizaSorusuKaydi.soruldu(1), isFalse);
+      expect(sunucu.yol('PUT', '/me/consents'), isEmpty);
+      await bekle(t);
+      expect(find.text(baslik), findsNothing, reason: 'aynı oturumda yeniden açılmaz');
+
+      // Uygulama yeniden açıldı
+      await t.pumpWidget(const SizedBox());
+      await ekraniAc(t, app, const HomeScreen());
+      await bekle(t);
+      expect(find.text(baslik), findsOneWidget);
+    });
+
+    testWidgets('afet bildirimiyle açılışta sorulmaz; afet ekranı kapansa da sonraki açılışa kalır', (t) async {
+      await izinSoruldu(t);
+      sunucu.yanitlar['GET /circles/1/disaster'] = (_) => {'disaster': kontrolJson()};
+      sunucu.yanitlar['GET /assembly-areas'] = (_) => {'areas': [], 'coverage': false};
+      final app = sekmeli()..features = {'sade_gorunum': false, 'afet_modu': true};
+      BildirimYonlendirme.bekleyen.value = 1;
+      await ekraniAc(t, app, const HomeScreen());
+      await bekle(t);
+      expect(find.byType(AfetEkrani), findsOneWidget);
+      expect(find.text(baslik), findsNothing);
+      expect(await OtaRizaSorusuKaydi.soruldu(1), isFalse);
+
+      Navigator.of(t.element(find.byType(AfetEkrani))).pop();
+      await bekle(t);
+      expect(find.byType(AfetEkrani), findsNothing);
+      expect(find.text(baslik), findsNothing);
+      expect(await OtaRizaSorusuKaydi.soruldu(1), isFalse);
+
+      await t.pumpWidget(const SizedBox());
+      await ekraniAc(t, app, const HomeScreen());
+      await bekle(t);
+      expect(find.text(baslik), findsOneWidget);
+    });
+
+    testWidgets('bildirim izni arka planda ertelendiyse önce izin sorulur, güncelleme sorusu sonra', (t) async {
+      final cagrilar = <String>[];
+      final izinSorulurkenPencereAcik = <bool>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('flutter.baseflow.com/permissions/methods'),
+        (c) async {
+          cagrilar.add(c.method);
+          if (c.method == 'checkPermissionStatus') return 0; // denied: henüz sorulmamış
+          if (c.method == 'requestPermissions') {
+            izinSorulurkenPencereAcik.add(find.text(baslik).evaluate().isNotEmpty);
+            return {for (final p in (c.arguments as List)) p as int: 1};
+          }
+          return null;
+        },
+      );
+      // Uygulama arka planda açıldı (ör. iOS'ta konum olayıyla)
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      final app = sekmeli();
+      await ekraniAc(t, app, const HomeScreen());
+      await bekle(t);
+      expect(cagrilar, isNot(contains('requestPermissions')));
+      expect(find.text(baslik), findsNothing, reason: 'izin penceresi henüz sorulmadı');
+
+      // Kişi uygulamayı açtı: önce sistem bildirim izni, o bitince güncelleme sorusu
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await bekle(t);
+      expect(cagrilar.where((c) => c == 'requestPermissions'), hasLength(1));
+      expect(izinSorulurkenPencereAcik, [isFalse]);
+      expect(find.text(baslik), findsOneWidget);
     });
   });
 

@@ -13,6 +13,7 @@ import 'feed_tab.dart';
 import 'kaza_ekrani.dart';
 import 'map_tab.dart' show MapTab, haritaOdakIstegi;
 import 'me_tab.dart';
+import 'ota_rizasi_sorusu.dart';
 import 'places_tab.dart';
 import 'sade_ekran.dart';
 import 'yolculuk_rizasi.dart';
@@ -28,6 +29,14 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
   bool _yolculukSoruldu = false;
+
+  /// Yolculuk rızası soruldu (ya da sorulması gerekmedi)
+  bool _yolculukBitti = false;
+
+  /// Yolculuk rızası ve bildirim izni soruldu: küçük güncelleme rızası sorulabilir (OtaRizasiSorusu).
+  /// Bildirim izni uygulama etkin değilken ertelendiyse izin sorulana dek beklenir: kişi uygulamayı
+  /// açınca sistem izin penceresi güncelleme sorusunun üstüne binmesin.
+  bool _ilkSorularBitti = false;
 
   /// Bildirim izni uygulama etkin değilken sorulamadı: öne gelince sorulur
   AppLifecycleListener? _izinDinleyici;
@@ -102,12 +111,24 @@ class _HomeScreenState extends State<HomeScreen> {
     nav.push(MaterialPageRoute<void>(builder: (_) => AfetEkrani(circleId: cid)));
   }
 
-  /// Ana ekran ilk açılınca: önce yolculuk özeti rızası, sonra (konum akışından bağımsız) bildirim izni.
-  /// Yalnızca izleyen aile üyesi konum iznini atlasa da bildirimleri alabilsin.
+  /// Ana ekran ilk açılınca: önce yolculuk özeti rızası, sonra (konum akışından bağımsız) bildirim izni,
+  /// en son (kayıttan önce açılmış hesaplara bir kez) küçük güncelleme rızası. Yalnızca izleyen aile
+  /// üyesi konum iznini atlasa da bildirimleri alabilsin.
   Future<void> _ilkSorular() async {
-    await _yolculukRizasi();
-    if (!mounted) return;
-    await _bildirimIzni();
+    try {
+      await _yolculukRizasi();
+      if (!mounted) return;
+      await _bildirimIzni();
+    } finally {
+      _yolculukBitti = true;
+      _ilkSorularGuncelle();
+    }
+  }
+
+  /// İlk sorular bitti mi: yolculuk rızası soruldu, bildirim izni sorulmayı beklemiyor
+  void _ilkSorularGuncelle() {
+    final bitti = _yolculukBitti && _izinDinleyici == null && !_izinSoruluyor;
+    if (mounted && bitti != _ilkSorularBitti) setState(() => _ilkSorularBitti = bitti);
   }
 
   Future<void> _bildirimIzni() async {
@@ -126,6 +147,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     } finally {
       _izinSoruluyor = false;
+      _ilkSorularGuncelle();
     }
   }
 
@@ -157,6 +179,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final sosActive = context.select<AppState, bool>((a) => a.detail?.members.any((m) => m.sosId != null && !m.isMe) ?? false);
     // Sade görünüm: sekmeler yerine tek ekran. Afet bildirimi yine afet ekranını üstüne açar.
     if (context.select<AppState, bool>((a) => a.sadeGorunumEtkin)) return const SadeEkran();
+    // Küçük güncelleme rızası yalnızca sekmeli görünümde sorulur (sade görünümün kökünde sorulmaz)
+    return OtaRizasiSorusu(etkin: _ilkSorularBitti, child: _sekmeler(sosActive));
+  }
+
+  Widget _sekmeler(bool sosActive) {
     return Scaffold(
       body: IndexedStack(index: _tab, children: const [MapTab(), PlacesTab(), FeedTab(), MeTab()]),
       bottomNavigationBar: NavigationBar(

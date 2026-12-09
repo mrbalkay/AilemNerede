@@ -114,6 +114,17 @@ String otaRizaMetni() => tx(
 /// Güncelleme denetimi yapılabilen platform (web'de Shorebird yok; rıza sorulmaz)
 bool get otaPlatformu => !kIsWeb;
 
+/// Rızanın bu cihazda bu hesaba sorulup sorulmadığı (SharedPreferences, hesap başına: rıza kişiye ait,
+/// aynı telefonda giriş yapan başka birine de ayrıca sorulur). Kayıt ekranında soruldu sayılır; kayıttan
+/// önce açılmış hesaplara ana ekranda bir kez sorulur (OtaRizasiSorusu).
+abstract final class OtaRizaSorusuKaydi {
+  static String anahtar(int kullanici) => 'an_ota_soruldu_$kullanici';
+
+  static Future<bool> soruldu(int kullanici) async => await SharedPreferencesAsync().getBool(anahtar(kullanici)) == true;
+
+  static Future<void> isaretle(int kullanici) => SharedPreferencesAsync().setBool(anahtar(kullanici), true);
+}
+
 /// Web'de ve sürüm (release) dışı derlemelerde (hata ayıklama, testler) Shorebird hiç kurulmaz;
 /// kurulsa da kullanılamaz ve konsola uzun bir uyarı basar.
 OtaGuncelleyici varsayilanGuncelleyici() => (kIsWeb || !kReleaseMode) ? const YokGuncelleyici() : ShorebirdGuncelleyici();
