@@ -8,7 +8,12 @@ Yaptıkları (hepsi tekrar çalıştırılabilir; zaten doğru olanı değiştir
   - içerik hakları beyanını yazar
   - inceleme bilgisi: demo hesap, notlar; secret'lar varsa şifre ve ilgili kişi
   - Header / Search Results görsellerinin API'de olup olmadığını yoklar
-  - eksik kalanları raporlar
+  - sonucu üç başlıkta raporlar:
+      ENGEL        gönderimi durdurur; iş akışı kırmızı biter (çıkış 1): sürüm yok, pubspec sürümünün işlenmiş
+                   (VALID) build'i yok (geri çekilen sürümün eski build'i bağlı kalmasın), bir adım hata verdi
+      EKSİK        gönderimden önce giderilmeli (ör. inceleme bilgisinde boş alan); iş akışı yeşil kalır
+      HER ÇALIŞTIRMADA  API'nin yapamadığı, App Store Connect'te bir kez elle yapılan işler (App Privacy, Header
+                   görselleri); her çalıştırmada görünür, engel değildir
 
 İncelemeye GÖNDERMEZ. Depo herkese açık: günlüğe şifre ya da kişisel bilgi yazılmaz.
 """
@@ -23,7 +28,9 @@ import requests
 API = 'https://api.appstoreconnect.apple.com'
 BUNDLE = 'net.balkay.ailemnerede'
 KOK = os.path.join(os.path.dirname(__file__), '..', '..')
+ENGEL: list[str] = []
 EKSIK: list[str] = []
+HER_SEFER: list[str] = []
 YAPILAN: list[str] = []
 
 
@@ -60,7 +67,21 @@ def adim(ad: str, fn):
         fn()
     except Exception as e:  # bir adım düşerse diğerleri yine denensin
         print(f'!! {ad} başarısız: {e}')
-        EKSIK.append(f'{ad}: hata (günlüğe bakın)')
+        ENGEL.append(f'{ad}: hata (günlüğe bakın)')
+
+
+def rapor():
+    print('\n==== YAPILDI')
+    for x in YAPILAN:
+        print(' +', x)
+    for baslik, liste in (('ENGEL', ENGEL), ('EKSİK (gönderimden önce giderilmeli)', EKSIK),
+                          ('HER ÇALIŞTIRMADA (bir kez elle yapılır, engel değil)', HER_SEFER)):
+        print(f'==== {baslik}')
+        for x in liste:
+            print(' -', x)
+    if ENGEL:
+        print('\nEngel var: iş akışı başarısız sayıldı. Giderip yeniden çalıştırın (tekrar çalıştırmak güvenlidir).')
+    sys.exit(1 if ENGEL else 0)
 
 
 # ---------------------------------------------------------------- uygulama ve sürüm
@@ -72,6 +93,12 @@ print('Uygulama:', APP['attributes']['name'], APP_ID)
 SURUM = oku('app/pubspec.yaml').split('version:')[1].split()[0].split('+')[0]
 _, r = istek('GET', f'/v1/apps/{APP_ID}/appStoreVersions',
              params={'filter[platform]': 'IOS', 'filter[versionString]': SURUM, 'include': 'build'})
+if not r.get('data'):
+    print(f'!! App Store Connect\'te iOS {SURUM} sürümü yok (app/pubspec.yaml sürümü). Bekleyen sürüm geri çekilip yeniden '
+          'adlandırıldı mı ("App Store sürümünü geri çek", surum pubspec ile aynı)? Yeni sürüm gerekiyorsa "Mağaza (App Store '
+          'Connect)" iş akışı oluşturur.')
+    ENGEL.append(f'Sürüm: {SURUM} sürümü yok')
+    rapor()
 VER = r['data'][0]
 VER_ID = VER['id']
 print('Sürüm:', SURUM, VER['attributes'].get('appStoreState') or VER['attributes'].get('appVersionState'))
@@ -87,7 +114,8 @@ def build_sec():
         a = b['attributes']
         print(f"  build {a.get('version')} {a.get('processingState')} {a.get('uploadedDate')}")
     if not gecerli:
-        EKSIK.append('Build: işlenmiş (VALID) build yok; TestFlight işlemesini bekleyip iş akışını yeniden çalıştırın')
+        ENGEL.append(f'Build: {SURUM} için işlenmiş (VALID) build yok; sürüme bağlı build (varsa) değiştirilmedi ve {SURUM} ile '
+                     'gönderilemez. TestFlight işlemesini bekleyip iş akışını yeniden çalıştırın')
         return
     b = gecerli[0]
     if b['attributes'].get('usesNonExemptEncryption') is None:
@@ -238,7 +266,7 @@ def gorsel_yokla():
                 f'/v1/apps/{APP_ID}/appStoreCreativeAssets'):
         kod, _ = istek('GET', yol, sessiz=True)
         print(f'  {yol.replace(APP_ID, "<app>").replace(VER_ID, "<ver>")}: {kod}')
-    EKSIK.append('Header / Search Results görselleri: API ile yüklenmedi (raporu inceleyin)')
+    HER_SEFER.append('Header / Search Results görselleri: API ile yüklenmedi (App Store Connect\'te bir kez elle)')
 
 
 adim('Build', build_sec)
@@ -248,12 +276,5 @@ adim('Ülkeler', ulkeler)
 adim('İçerik hakları', icerik_haklari)
 adim('İnceleme bilgisi', inceleme)
 adim('Görsel API yoklaması', gorsel_yokla)
-EKSIK.append('App Privacy: Apple API anahtarına kapalı, App Store Connect\'te elle doldurulur (docs/MAGAZA.md tablosu)')
-
-print('\n==== YAPILDI')
-for x in YAPILAN:
-    print(' +', x)
-print('==== ELLE / EKSİK')
-for x in EKSIK:
-    print(' -', x)
-sys.exit(0)
+HER_SEFER.append('App Privacy: Apple API anahtarına kapalı, App Store Connect\'te elle doldurulur (docs/MAGAZA.md tablosu)')
+rapor()

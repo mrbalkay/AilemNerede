@@ -72,7 +72,9 @@ return [
             'ailemnerede_gold_yillik' => 'gold',
         ],
         'apple' => [
-            // App Store Connect > Kullanıcılar ve Erişim > Entegrasyonlar > App Store Connect API (In-App Purchase anahtarı)
+            // App Store Connect > Kullanıcılar ve Erişim > Entegrasyonlar > In-App Purchase anahtarı.
+            // Elle girmek yerine sunucuda root olarak: ailemnerede-guncelle --apple-anahtar
+            // (config/apple-iap.php ve config/apple-iap-anahtari-KEYID.php yazar; apple-iap.php buradaki üç değerin yerine geçer)
             'issuer_id' => '',
             'key_id' => '',
             // .p8 içeriğini döndüren PHP dosyası (public_html altında indirilemesin diye): <?php return '-----BEGIN PRIVATE KEY-----...';

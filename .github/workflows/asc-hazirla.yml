@@ -2,6 +2,7 @@ name: App Store Connect hazırlığı
 
 # Sürümü incelemeye hazırlar: build seçimi, yaş derecelendirmesi, fiyat/ülkeler, içerik hakları,
 # inceleme bilgisi. İncelemeye GÖNDERMEZ. Betik: .github/scripts/asc_hazirla.py
+# ENGEL varsa (sürüm yok, pubspec sürümünün VALID build'i yok, bir adım hata verdi) iş akışı kırmızı biter.
 
 # Yalnızca elle başlatılır: incelemedeki sürüme push ile dokunulmasın (bkz. magaza.yml)
 on:

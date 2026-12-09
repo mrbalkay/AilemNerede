@@ -3,6 +3,7 @@ name: App Store incelemesine gönder
 # Yalnızca elle çalışır: Actions > App Store incelemesine gönder > Run workflow
 # Uygulama sürümü yalnızca gönderilebilir durumdaysa (PREPARE_FOR_SUBMISSION, reddedilmiş) gönderime eklenir;
 # yayındaki sürümde yalnızca abonelikler gönderilir (ör. Gold'u sonradan tek başına göndermek).
+# iptal yalnızca gönderimi iptal eder; bekleyen sürümü geri çekip numarasını değiştirmek için asc-geri-cek.yml.
 on:
   workflow_dispatch:
     inputs:

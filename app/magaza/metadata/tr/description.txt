@@ -13,6 +13,7 @@ NELER YAPAR?
 • Afet hazırlığı: aile buluşma noktası, afet çantası listesi ve son kullanma tarihi hatırlatıcısı, son depremler (Kaynak: AFAD).
 • Konumunu güncelle: bir üyeden güncel konumunu tek dokunuşla iste.
 • Düşük pil uyarısı: bir üyenin telefonu kapanmak üzereyken çember bilgilendirilir.
+• Sade görünüm: akıllı telefonu az kullananlar için büyük yazı ve düğmelerle tek ekran; "İyiyim" düğmesi ve yakınlarını tek dokunuşla arama.
 
 KONTROL SENDE
 
@@ -20,6 +21,10 @@ KONTROL SENDE
 • Konumunu yalnızca kendi katıldığın çemberlerdeki kişiler görür.
 • Reklam yok, veri satışı yok, izleme (tracking) yok.
 • Verilerini uygulamadan indirebilir, hesabını uygulamadan tamamen silebilirsin.
+
+PRO (İSTEĞE BAĞLI)
+
+Yukarıdakilerin hepsi ücretsizdir. Pro; 90 günlük konum geçmişi, çember başına 100 yer ve sürüş raporu ekler. Aylık ya da yıllık tek bir otomatik yenilenen abonelik bütün çemberi kapsar. Ödeme, onayınla Apple Kimliği hesabından alınır. Abonelik, dönem bitiminden en az 24 saat önce iptal edilmezse aynı süre ve fiyatla kendiliğinden yenilenir. Aboneliği App Store hesap ayarlarından yönetebilir ve iptal edebilirsin.
 
 NASIL BAŞLANIR?
 

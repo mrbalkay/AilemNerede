@@ -2,8 +2,10 @@
 declare(strict_types=1);
 
 // App Store / Play incelemesi için demo verisi: Alex (çember yöneticisi), Emma ve Leo,
-// "Demo Family" çemberi, İstanbul'da Home / School / Work yerleri, konumlar, pil ve
-// Emma ile Leo'nun son 24 saatlik konum geçmişi.
+// "Demo Family" çemberi, İstanbul'da Home / School / Work yerleri, konumlar, pil,
+// Emma ile Leo'nun son 24 saatlik konum geçmişi ve son üç haftanın örnek yolculukları (Pro'nun sürüş raporu
+// incelemede boş görünmesin; ikisi de yolculuk özetini paylaşır). Demo çemberinde kalmış sandbox (deneme)
+// abonelik kayıtları silinir: çember Pro kalırsa inceleme ekibi Paketler'de satın alma düğmelerini göremez.
 //
 // Kullanım (public_html dizininden; şifre depoya ve kabuk geçmişine YAZILMAZ, yalnızca ortam değişkeniyle verilir):
 //   read -rs AN_DEMO_PASSWORD; export AN_DEMO_PASSWORD; php database/demo_seed.php
@@ -37,6 +39,7 @@ use AilemNerede\Controllers\AuthController;
 use AilemNerede\Core\Db;
 use AilemNerede\Services\Accounts;
 use AilemNerede\Services\Circles;
+use AilemNerede\Services\Geo;
 
 const DEMO_CEMBER = 'Demo Family';
 const DEMO_KULLANICILAR = [
@@ -94,8 +97,20 @@ Db::transaction(static function () use ($sifre, $log): void {
         // Sütun yoksa (migration eksik) hata vermez
         Accounts::setLang($ids[$k], 'en');
 
-        // Kayıttaki zorunlu rızalar; yolculuk özeti açıkça "hayır" (engelleyen soru penceresi çıkmasın),
+        // Kayıttaki zorunlu rızalar; Alex'in yolculuk özeti açıkça "hayır" (engelleyen soru penceresi çıkmasın),
         // yurt dışı bildirim aktarımı verilmez. Daha önce karar verilmişse dokunulmaz.
+        // Emma ve Leo (telefonu olmayan, giriş yapılamayan demo üyeler) yolculuk özetini güncel rıza metniyle paylaşır:
+        // sürüş raporları (Pro) incelemede "paylaşmıyor" demesin.
+        if ($k !== 'alex' && !Circles::hizGorunur($ids[$k])) {
+            Db::insert('consents', [
+                'user_id' => $ids[$k],
+                'type' => 'trip_summary',
+                'version' => AuthController::TRIP_CONSENT_VERSION,
+                'granted' => 1,
+                'ip' => null,
+            ]);
+            $log("{$u['name']}: yolculuk özeti paylaşımı açıldı");
+        }
         foreach (['kvkk_notice' => 1, 'location' => 1, 'trip_summary' => 0, 'push_abroad' => 0] as $tip => $deger) {
             if (AuthController::consentState($ids[$k], $tip) === null) {
                 Db::insert('consents', [
@@ -221,6 +236,54 @@ Db::transaction(static function () use ($sifre, $log): void {
             }
         }
         $log(DEMO_KULLANICILAR[$k]['name'] . ': ' . count($satirlar) . " konum noktası (son 24 saat), şu an {$son[6]}, pil %{$son[3]}");
+    }
+
+    // 4b) Emma ve Leo'nun örnek yolculukları (sürüş raporu, Pro): bugünün planındaki yolculuklar ve son üç haftanın
+    //     aynı saatlerdeki gidiş-dönüşleri. Her çalıştırmada yeniden yazılır. 30 günlük saklamanın (cron/temizlik.php,
+    //     Pro olmayan çember) içinde kalır; 7 günden eski olanlar Pro'nun daha uzun geçmişini de gösterir.
+    $yolculukUret = static function (int $uid, int $bas, array $a, array $b, float $hiz) use ($simdi): void {
+        $m = Geo::distance($a['lat'], $a['lng'], $b['lat'], $b['lng']) * 1.35; // yol, kuş uçuşundan uzun
+        $sure = (int) max(300, round($m / ($hiz / 3.6)));
+        $sapma = static fn (): float => mt_rand(-30, 30) / 100000;
+        Db::insert('trips', [
+            'user_id' => $uid,
+            'started_at' => gmdate('Y-m-d H:i:s', $simdi + $bas),
+            'ended_at' => gmdate('Y-m-d H:i:s', $simdi + $bas + $sure),
+            'start_lat' => $a['lat'] + $sapma(), 'start_lng' => $a['lng'] + $sapma(),
+            'end_lat' => $b['lat'] + $sapma(), 'end_lng' => $b['lng'] + $sapma(),
+            'distance_m' => (int) round($m),
+            'avg_speed_kmh' => round($m / $sure * 3.6, 1),
+            'max_speed_kmh' => round($m / $sure * 3.6 * (1.5 + mt_rand(0, 30) / 100), 1),
+        ]);
+    };
+    // Gün başına [kalkış (şimdiye göre sn), nereden, nereye]; bugünkü kalkışlar yukarıdaki planla aynı
+    $gidisDonus = [
+        'emma' => ['hiz' => 24.0, 'yol' => [[-25200, 'Home', 'School'], [-25200 + 8 * 3600, 'School', 'Home']]],
+        'leo' => ['hiz' => 30.0, 'yol' => [[-36000, 'Home', 'Work'], [-7200, 'Work', 'Home']]],
+    ];
+    $gunler = [0, 1, 2, 3, 6, 7, 8, 9, 10, 13, 14, 15, 16, 17, 20, 21];
+    foreach ($gidisDonus as $k => $g) {
+        Db::run('DELETE FROM trips WHERE user_id = ?', [$ids[$k]]);
+        $n = 0;
+        foreach ($gunler as $gun) {
+            foreach ($g['yol'] as [$t, $nereden, $nereye]) {
+                $bas = $t - $gun * 86400 + ($gun === 0 ? 0 : mt_rand(-900, 900));
+                // Bugünün dönüşü henüz olmadıysa (Emma okulda) yazılmaz
+                if ($bas > -600) {
+                    continue;
+                }
+                $yolculukUret($ids[$k], $bas, $yer[$nereden], $yer[$nereye], $g['hiz'] * (0.85 + mt_rand(0, 30) / 100));
+                $n++;
+            }
+        }
+        $log(DEMO_KULLANICILAR[$k]['name'] . ": $n örnek yolculuk (son " . max($gunler) . ' gün)');
+    }
+
+    // 4c) Demo çemberinde kalmış sandbox (deneme) abonelikleri: çember Pro kalırsa Paketler'de satın alma düğmeleri
+    //     görünmez. Canlı (production) kayda hiçbir zaman dokunulmaz.
+    $silinenAbonelik = Db::run("DELETE FROM subscriptions WHERE circle_id = ? AND environment = 'sandbox'", [$cid])->rowCount();
+    if ($silinenAbonelik > 0) {
+        $log("Demo çemberinin $silinenAbonelik sandbox aboneliği silindi (çember ücretsiz pakete döndü; satın alma düğmeleri görünür)");
     }
 
     // 5) Akış olayları: tekrar çalıştırmada yeni olay kimliği üretmez (uygulama son kimlikten sonraki olayları

@@ -10,6 +10,8 @@ name: App Store abonelikleri
 #   gonder-ekle açık taslak gönderime sürümü (gönderilebilir durumdaysa) ve SEÇİLEN abonelikleri ekler, GÖNDERMEZ
 #               (gönderim: App Store incelemesine gönder iş akışı)
 # kur ve gonder-ekle, incelemede bir sürüm varken çalışmaz (koruma adımı).
+# Bekleyen sürümü önce geri çekmek için: App Store sürümünü geri çek (asc-geri-cek.yml); geri çekilen sürüm
+# DEVELOPER_REJECTED olur ve koruma geçer. Sıra: docs/MAGAZA.md > "1.2.5 yayın sırası".
 on:
   workflow_dispatch:
     inputs:

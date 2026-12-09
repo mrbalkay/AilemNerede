@@ -1,7 +1,7 @@
 """Testler için bellek içi sahte App Store Connect API'si (ağ yok).
 
 requests.Session.request ile aynı imzayı taşır; Asc sınıfına oturum olarak verilir.
-Yalnızca asc_abonelik.py ve asc_gonder.py'nin kullandığı uç noktaları taklit eder.
+Yalnızca asc_abonelik.py, asc_gonder.py ve asc_geri_cek.py'nin kullandığı uç noktaları taklit eder.
 Her istek `cagrilar` listesine (yöntem, yol, sorgu, gövde) olarak yazılır.
 """
 import json
@@ -55,6 +55,16 @@ class SahteAsc:
         self.ek_sure = {'id': 'GRACE1', 'optIn': False, 'sandboxOptIn': False, 'duration': 'THREE_DAYS', 'renewalType': 'ALL_RENEWALS'}
         self.gonderimler = {}      # id -> {state}
         self.gonderim_ogeleri = {}  # id -> {gonderim, tur, hedef}
+        # İncelemeden geri çekme Apple'da anında bitmez: gönderim CANCELING olur, sürüm birkaç sorgu sonra
+        # DEVELOPER_REJECTED olur. iptal_gecikmesi: bu geçiş için gereken tek sürüm sorgusu (GET) sayısı.
+        self.iptal_gecikmesi = 1
+        self.iptal_bekleyen = {}   # gonderim id -> kalan sorgu
+        # İptal bitip gönderim COMPLETE olduktan sonra sürüm durumunun güncellenmesi için gereken ek sürüm sorgusu
+        # (Apple'da iki kaynak ayrı güncellenir); 0: aynı anda
+        self.surum_gecikmesi = 0
+        self.surum_bekleyen = {}   # sürüm id -> kalan sorgu
+        # Build'in TestFlight sürümü (preReleaseVersion.version). Verilmeyen build, bağlı olduğu sürümün numarasını taşır.
+        self.build_surumleri = {}  # build id -> '1.2.5'
 
     # ------------------------------------------------------------ kurulum yardımcıları
     def yeni_id(self, on):
@@ -123,6 +133,34 @@ class SahteAsc:
             govde['included'] = dahil
         return SahteYanit(200, govde)
 
+    def _surum_ogesi(self, s):
+        return _oge('appStoreVersions', s['id'], {'versionString': s['versionString'], 'appStoreState': s['appStoreState'],
+                                                  'appVersionState': s['appStoreState']},
+                    {'build': {'type': 'builds', 'id': s['build']} if s.get('build') else None})
+
+    def _iptali_ilerlet(self):
+        for vid in list(self.surum_bekleyen):
+            self.surum_bekleyen[vid] -= 1
+            if self.surum_bekleyen[vid] <= 0:
+                del self.surum_bekleyen[vid]
+                for s in self.surumler:
+                    if s['id'] == vid:
+                        s['appStoreState'] = 'DEVELOPER_REJECTED'
+        for gid in list(self.iptal_bekleyen):
+            self.iptal_bekleyen[gid] -= 1
+            if self.iptal_bekleyen[gid] > 0:
+                continue
+            del self.iptal_bekleyen[gid]
+            self.gonderimler[gid]['state'] = 'COMPLETE'
+            for o in self.gonderim_ogeleri.values():
+                if o['gonderim'] == gid and o['tur'] == 'appStoreVersion':
+                    if self.surum_gecikmesi:
+                        self.surum_bekleyen[o['hedef']] = self.surum_gecikmesi
+                        continue
+                    for s in self.surumler:
+                        if s['id'] == o['hedef']:
+                            s['appStoreState'] = 'DEVELOPER_REJECTED'
+
     def _rel(self, govde, ad):
         return govde['data']['relationships'][ad]['data']
 
@@ -140,12 +178,28 @@ class SahteAsc:
             A.app.update(g['data']['attributes'])
             return SahteYanit(200, {'data': _oge('apps', 'APP1', A.app)})
         if es(r'/v1/apps/APP1/appStoreVersions'):
-            ogeler = [_oge('appStoreVersions', s['id'], {'versionString': s['versionString'], 'appStoreState': s['appStoreState'],
-                                                         'appVersionState': s['appStoreState']},
-                           {'build': {'type': 'builds', 'id': s['build']} if s.get('build') else None})
-                      for s in A.surumler
+            ogeler = [A._surum_ogesi(s) for s in A.surumler
                       if not q.get('filter[versionString]') or q['filter[versionString]'] == s['versionString']]
             return A._liste(yol, q, ogeler)
+        r = es(r'/v1/appStoreVersions/(\w+)')
+        if r and m == 'GET':
+            A._iptali_ilerlet()
+            return SahteYanit(200, {'data': A._surum_ogesi(next(s for s in A.surumler if s['id'] == r[1]))})
+        if r and m == 'PATCH':
+            s = next(s for s in A.surumler if s['id'] == r[1])
+            at = g['data']['attributes']
+            # Apple: yalnızca düzenlenebilir sürümün adı değişir; aynı adda ikinci sürüm olamaz
+            if s['appStoreState'] not in ('PREPARE_FOR_SUBMISSION', 'READY_FOR_REVIEW', 'DEVELOPER_REJECTED', 'REJECTED',
+                                          'METADATA_REJECTED', 'INVALID_BINARY'):
+                return SahteYanit(409, {'errors': [{'code': 'ENTITY_ERROR.ATTRIBUTE.INVALID', 'detail': s['appStoreState']}]})
+            if any(o['versionString'] == at.get('versionString') and o['id'] != s['id'] for o in A.surumler):
+                return SahteYanit(409, {'errors': [{'code': 'ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE'}]})
+            s.update({k: v for k, v in at.items() if k == 'versionString'})
+            return SahteYanit(200, {'data': A._surum_ogesi(s)})
+        r = es(r'/v1/builds/(\w+)/preReleaseVersion')
+        if r and m == 'GET':
+            surum = A.build_surumleri.get(r[1]) or next(s['versionString'] for s in A.surumler if s.get('build') == r[1])
+            return SahteYanit(200, {'data': _oge('preReleaseVersions', 'PRV-' + r[1], {'version': surum, 'platform': 'IOS'})})
         if es(r'/v1/territories'):
             return A._liste(yol, q, [_oge('territories', b, {'currency': 'X'}) for b in A.bolgeler])
 
@@ -337,7 +391,10 @@ class SahteAsc:
             if at.get('submitted'):
                 A.gonderimler[r[1]]['state'] = 'WAITING_FOR_REVIEW'
             if at.get('canceled'):
+                if A.gonderimler[r[1]]['state'] not in ('WAITING_FOR_REVIEW', 'IN_REVIEW', 'UNRESOLVED_ISSUES'):
+                    return SahteYanit(409, {'errors': [{'code': 'STATE_ERROR', 'detail': A.gonderimler[r[1]]['state']}]})
                 A.gonderimler[r[1]]['state'] = 'CANCELING'
+                A.iptal_bekleyen[r[1]] = A.iptal_gecikmesi
             return SahteYanit(200, {'data': _oge('reviewSubmissions', r[1], A.gonderimler[r[1]])})
 
         raise KeyError(f'{m} {yol}')

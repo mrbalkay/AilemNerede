@@ -68,6 +68,10 @@ paket() {
   printf "<?php\nreturn ['surum' => '%s'];\n" "$1" > "$p/config/surum.php"
   echo "<?php // $1" > "$p/src/$1.php"
   cp "${2:-$BETIK}" "$p/deploy/otomatik-guncelle.sh"
+  # Sunucuda root'un sitenin kullanıcısıyla çalıştırdığı gerçek PHP komutları (--apple-anahtar, --ozellik, --durum)
+  cp -a src/. "$p/src/"
+  cp config/config.example.php "$p/config/"
+  cp deploy/apple-iap-kur.php deploy/ozellik.php "$p/deploy/"
   rm -f "$SRV/public_html.zip"
   (cd "$T/paket" && zip -qr "$SRV/public_html.zip" public_html)
   printf '%s-abc\nSürüm: %s\n' "$1" "$1" > "$SRV/SURUM.txt"
@@ -239,8 +243,104 @@ calistir 0 "$AN_KOMUT"
 olmali "$AN_HEDEF/src/deneme3.php"
 cmp -s "$BETIK" "$AN_KOMUT" || basarisiz 'Kurulu güncelleyici değişmemeliydi'
 
+adim '--help: Apple anahtarı ve özellik seçenekleri yazılı'
+calistir 0 bash "$BETIK" --help
+icerir "$CIKTI" '--apple-anahtar'
+icerir "$CIKTI" '--ozellik'
+
+adim '--durum: Apple IAP anahtarı yok'
+calistir 0 bash "$BETIK" --durum
+icerir "$CIKTI" 'Apple IAP anahtarı: yok'
+
+# Deneme anahtarı (EC P-256); Apple'a hiçbir adımda istek gitmez: girdiler Apple'a sormadan önce reddedilir
+APPLE_PEM="$(openssl ecparam -name prime256v1 -genkey -noout 2> /dev/null | openssl pkcs8 -topk8 -nocrypt)"
+APPLE_PARCA="$(printf '%s\n' "$APPLE_PEM" | sed -n 3p | cut -c5-40)"
+[ -n "$APPLE_PARCA" ] || basarisiz 'Deneme anahtarı üretilemedi'
+
+adim "--apple-anahtar: borudan okur; yanlış girdi kaydedilmez, Apple'a sorulmaz, anahtar görünmez"
+calistir 1 bash -c 'printf "yanlis\nKISA\n%s\n" "$1" | "$0" --apple-anahtar' "$AN_KOMUT" "$APPLE_PEM"
+icerir "$CIKTI" 'Issuer ID biçimi yanlış'
+icerir "$CIKTI" 'Key ID biçimi yanlış'
+icerir "$CIKTI" 'kaydedilmedi'
+icermez "$CIKTI" "Apple'a soruluyor"
+icermez "$CIKTI" "$APPLE_PARCA"
+icermez "$CIKTI" 'BEGIN'
+olmamali "$AN_HEDEF/config/apple-iap.php"
+olmamali "$AN_HEDEF/config/apple-iap-anahtari.php"
+calistir 2 "$AN_KOMUT" --apple-anahtar --bilinmeyen < /dev/null
+
+adim '--durum: kayıtlı Apple anahtarı "var" görünür (kimliği ve kendisi görünmez)'
+printf '<?php return %s;\n' "$(printf '%s\n' "$APPLE_PEM" | php -r 'var_export(stream_get_contents(STDIN));')" > "$AN_HEDEF/config/apple-iap-anahtari.php"
+printf '%s\n' "<?php return ['issuer_id' => '57246542-96fe-1a63-e053-0824d011072a', 'key_id' => '2X9R4HXF34', 'private_key_file' => __DIR__ . '/apple-iap-anahtari.php'];" \
+  > "$AN_HEDEF/config/apple-iap.php"
+calistir 0 bash "$BETIK" --durum
+icerir "$CIKTI" 'Apple IAP anahtarı: var'
+icermez "$CIKTI" "$APPLE_PARCA"
+icermez "$CIKTI" '57246542'
+
+adim 'Güncelleme Apple anahtar dosyalarına dokunmaz'
+cp -p "$AN_HEDEF/config/apple-iap.php" "$AN_HEDEF/config/apple-iap-anahtari.php" "$T/"
+paket deneme4
+calistir 0 "$AN_KOMUT"
+olmali "$AN_HEDEF/src/deneme4.php"
+cmp -s "$T/apple-iap.php" "$AN_HEDEF/config/apple-iap.php" || basarisiz 'config/apple-iap.php değişti'
+cmp -s "$T/apple-iap-anahtari.php" "$AN_HEDEF/config/apple-iap-anahtari.php" || basarisiz 'config/apple-iap-anahtari.php değişti'
+
+adim '--apple-anahtar: sunucudaki paket eskiyse (komut yoksa) önce güncellemesi söylenir'
+mv "$AN_HEDEF/deploy/apple-iap-kur.php" "$T/apple-iap-kur.php"
+calistir 1 "$AN_KOMUT" --apple-anahtar < /dev/null
+icerir "$CIKTI" 'güncelleyin'
+calistir 0 bash "$BETIK" --durum
+icerir "$CIKTI" 'Apple IAP anahtarı: bilinmiyor'
+mv "$T/apple-iap-kur.php" "$AN_HEDEF/deploy/apple-iap-kur.php"
+
+adim '--ozellik: izin listesi dışındaki bayrak ve yanlış işlem reddedilir (veritabanına bağlanmadan)'
+calistir 2 "$AN_KOMUT" --ozellik chat ac
+icerir "$CIKTI" 'premium, gold_sale, crash_detection'
+calistir 2 "$AN_KOMUT" --ozellik premium belki
+icerir "$CIKTI" 'ac|kapat'
+
+adim "Paketteki PHP root'un terminalinden ayrı çalışır (TIOCSTI ile terminale komut itilip root olunamasın)"
+# Komutlar gerçek bir terminalde (script) çalıştırılır. Paketteki betiklerin yerine konan yoklayıcı, kontrol
+# terminaline (/dev/tty) ulaşıp ulaşamadığını ve girdisinin terminal olup olmadığını yazar.
+YOKLAMA="$T/yoklama"
+cp -p "$AN_HEDEF/deploy/apple-iap-kur.php" "$AN_HEDEF/deploy/ozellik.php" "$T/"
+mkdir -p "$AN_HEDEF/database"
+for f in deploy/apple-iap-kur.php deploy/ozellik.php database/migrate.php; do
+  printf '<?php $t = @fopen("/dev/tty", "r"); file_put_contents(%s, "%s tty=" . ($t !== false ? "acik" : "yok") . " girdi=" . (stream_isatty(STDIN) ? "terminal" : "degil") . "\\n", FILE_APPEND); echo "Apple IAP anahtarı: yok\\n";\n' \
+    "'$YOKLAMA'" "$f" > "$AN_HEDEF/$f"
+done
+terminalde() { timeout 20 script -qec "$1" /dev/null < /dev/null > /dev/null 2>&1 || true; }
+terminalde "bash '$BETIK' --durum"
+terminalde "'$AN_KOMUT' --ozellik"
+terminalde "'$AN_KOMUT' --apple-anahtar --dene"
+# Gizli girdi root'un kabuğunda okunur, PHP'ye borudan verilir (terminalden yapıştırma yolu)
+timeout 20 script -qec "'$AN_KOMUT' --apple-anahtar" /dev/null <<< $'57246542-96fe-1a63-e053-0824d011072a\n2X9R4HXF34\n-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----' > /dev/null 2>&1 || true
+# Elle güncelleme: migration da (config.php varken) terminalden ayrı çalışır
+printf '<?php return [];\n' > "$AN_HEDEF/config/config.php"
+paket deneme5
+terminalde "'$AN_KOMUT'"
+printf '%s\n' "$(cat "$YOKLAMA" 2> /dev/null)" | sed 's/^/    | /'
+for f in deploy/apple-iap-kur.php deploy/ozellik.php database/migrate.php; do
+  icerir "$(cat "$YOKLAMA" 2> /dev/null)" "$f tty="
+done
+[ "$(grep -c . "$YOKLAMA")" -eq 5 ] || basarisiz 'Beş çalıştırmanın beşi de yoklanmalıydı'
+icermez "$(cat "$YOKLAMA")" 'tty=acik'
+icermez "$(cat "$YOKLAMA")" 'girdi=terminal'
+rm -rf "$AN_HEDEF/database" "$AN_HEDEF/config/config.php"
+cp -p "$T/apple-iap-kur.php" "$T/ozellik.php" "$AN_HEDEF/deploy/"
+
+adim "--apple-anahtar terminalde: istemler root'un kabuğundan gelir, girdi PHP'ye borudan ulaşır"
+CIKTI="$(timeout 20 script -qec "'$AN_KOMUT' --apple-anahtar" /dev/null <<< $'yanlis\n2X9R4HXF34\n'"$APPLE_PEM" 2>&1 || true)"
+printf '%s\n' "$CIKTI" | grep -v -- '-----\|^[A-Za-z0-9+/=]\{20,\}' | sed 's/^/    | /'
+icerir "$CIKTI" 'Issuer ID (sayfanın üstündeki kimlik)'
+icerir "$CIKTI" 'Issuer ID biçimi yanlış'
+icermez "$CIKTI" 'Key ID biçimi yanlış'
+icermez "$CIKTI" "Apple'a soruluyor"
+
 adim 'Günlüklerde ve isteklerde anahtar yok'
 anahtar_gorunmez "$(cat "$AN_GUNLUK")" 'güncelleyici günlüğü'
+icermez "$(cat "$AN_GUNLUK")" "$APPLE_PARCA"
 anahtar_gorunmez "$(cat "$T/istekler.log" "$T/sunucu.log")" 'sahte GitHub günlüğü (istek adresleri)'
 olmamali "$AN_KOMUT.yeni"
 [ -z "$(find /tmp -maxdepth 1 -name 'ailemnerede-guncelle.*' -newer "$T/desenler" 2> /dev/null)" ] \

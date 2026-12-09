@@ -1,3 +1,8 @@
 config/config.php
 config/*.json
+# Sunucuya özel anahtar ve kurulum dosyaları (deploy/apple-iap-kur.php, kurulum sihirbazı yazar)
+config/apple-iap*
+config/play-hizmet*
+config/firebase*
+config/kurulum-*.php
 public/app/

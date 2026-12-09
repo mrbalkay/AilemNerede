@@ -1,5 +1,7 @@
 What's new:
 
+• Simple view: One screen with large text and large buttons for family members who rarely use a smartphone. Tap "I'm OK" to let your family know you're fine; "Call for help" sends an emergency alert after a countdown. Your family's status is shown in plain sentences, with one-tap calls to your contacts and 112. Turn it on under Me > Simple view; it applies to that phone only.
+• Pro: 90 days of location history, 100 places per circle and a driving report. Monthly or yearly subscription; one subscription covers your whole circle. Me > Plans. Everything you use today stays free.
 • Emergency mode: When AFAD publishes a major earthquake, family members near it are asked "Are you OK?". Answers, last locations and the meeting point on one screen. You can also start it under Me > Emergency preparedness, and send a test first.
 • Offline backup: If your answer can't be sent, a ready-made SMS with your location opens for the people you chose.
 • Emergency preparedness: Family meeting point, emergency kit with expiry reminders, recent earthquakes (Source: AFAD).

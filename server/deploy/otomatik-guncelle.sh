@@ -24,6 +24,11 @@
 # Durum:             ailemnerede-guncelle --durum
 # Anahtar gir:       ailemnerede-guncelle --anahtar      (gizli depo; süresi dolunca yeniden)
 # Anahtarı sil:      ailemnerede-guncelle --anahtar-sil
+# Apple IAP anahtarı: ailemnerede-guncelle --apple-anahtar   (abonelik doğrulaması: Issuer ID, Key ID ve .p8'i
+#                     sorar, Apple'da dener, config/apple-iap*.php olarak kaydeder; config.php'ye dokunmaz)
+#                     ailemnerede-guncelle --apple-anahtar --dene   (kayıtlı anahtarı Apple'da dener)
+# Özellik bayrağı:   ailemnerede-guncelle --ozellik [premium|gold_sale|crash_detection ac|kapat]
+#                     (yönetim paneli > Özellikler ile aynı; işlem günlüğüne yazılır. Argümansız: durumlar)
 # Kaldırma:          ailemnerede-guncelle --kaldir
 #
 # Ayarlar (ortam değişkeni ya da /etc/default/ailemnerede-guncelle dosyası):
@@ -240,6 +245,79 @@ onceki_ayarlari_al() {
   ayarlari_hesapla
 }
 
+# Paketteki PHP komutunu sitenin kullanıcısıyla, site klasöründen ve root'un terminalinden ayrı çalıştırır.
+# Paketin kodu (sitenin kullanıcısının yazabildiği dosyalar; zararlı bir paket de getirebilir) root yetkisi almaz
+# ve root'un oturumuna ulaşamaz: setsid yeni oturum açar (kontrol terminali yok; TIOCSTI ile root'un terminaline
+# komut itilemez), girdi hiçbir zaman terminal değildir (çağıranın borusu ya da /dev/null), çıktı ve hata akışı
+# boruyla alınır ve denetim karakterleri (terminal kaçış dizileri) silinerek gösterilir. Yazılan dosyaların
+# sahibi PHP-FPM'in kullanıcısı olur. Çıkış kodu PHP'ninkidir.
+site_php() {
+  local betik="$1"
+  shift
+  if [ ! -f "$HEDEF/$betik" ]; then
+    echo "$HEDEF/$betik yok: sunucudaki paket eski. Önce güncelleyin: $KOMUT"
+    return 1
+  fi
+  (
+    cd "$HEDEF" || exit 1
+    [ ! -t 0 ] || exec < /dev/null
+    exec setsid -w runuser -u "$KULLANICI" -- "$PHP" "$betik" "$@" 2>&1
+  ) | tr -d '\000-\010\013-\037\177'
+  return "${PIPESTATUS[0]}"
+}
+
+# Apple anahtarının gizli girdisi root'un kabuğunda okunur (paketteki koda terminal verilmez), PHP'ye boruyla
+# verilir: Issuer ID, Key ID (boş satırlar atlanır), sonra .p8 satırları END satırına kadar. İstemler yalnızca
+# terminalde gösterilir; .p8 yazılırken ekranda görünmez. Değerler süreç listesinde görünmez (printf iç komut).
+apple_girdisi_oku() {
+  local s="" n=0
+  APPLE_ISSUER="" APPLE_KEY="" APPLE_PEM=""
+  if [ -t 0 ]; then echo "App Store Connect > Kullanıcılar ve Erişim > Entegrasyonlar > In-App Purchase"; fi
+  while IFS= read -r -p 'Issuer ID (sayfanın üstündeki kimlik): ' s || [ -n "$s" ]; do
+    if [[ "$s" =~ [^[:space:]] ]]; then APPLE_ISSUER="$s"; break; fi
+    s=""
+  done
+  s=""
+  while IFS= read -r -p 'Key ID (10 karakter): ' s || [ -n "$s" ]; do
+    if [[ "$s" =~ [^[:space:]] ]]; then APPLE_KEY="$s"; break; fi
+    s=""
+  done
+  if [ -t 0 ]; then echo ".p8 dosyasının tüm içeriğini yapıştırın (görünmez; END PRIVATE KEY satırından sonra Enter):"; fi
+  s=""
+  while [ "$n" -lt 200 ] && { IFS= read -rs s || [ -n "$s" ]; }; do
+    APPLE_PEM+="$s"$'\n'
+    n=$((n + 1))
+    if [[ "$s" == *-----END* ]]; then break; fi
+    s=""
+  done
+  if [ -t 0 ]; then echo; fi
+}
+
+apple_anahtar() {
+  kok_mu
+  if [ ! -f "$HEDEF/deploy/apple-iap-kur.php" ] || [ "$#" -gt 0 ]; then
+    site_php deploy/apple-iap-kur.php "$@" < /dev/null
+    return
+  fi
+  apple_girdisi_oku
+  printf '%s\n%s\n%s' "$APPLE_ISSUER" "$APPLE_KEY" "$APPLE_PEM" | site_php deploy/apple-iap-kur.php
+}
+
+ozellik() {
+  kok_mu
+  site_php deploy/ozellik.php "$@" < /dev/null
+}
+
+# "var" / "yok" (anahtarın kendisi ve kimliği gösterilmez)
+apple_durum() {
+  local d=""
+  if [ -f "$HEDEF/deploy/apple-iap-kur.php" ]; then
+    d="$(site_php deploy/apple-iap-kur.php --durum < /dev/null 2> /dev/null \
+      | sed -n 's/^Apple IAP anahtarı: \(var\|yok\)$/\1/p')" || true
+  fi
+  echo "${d:-bilinmiyor (sunucudaki paket eski ya da PHP çalışmadı; root olarak çalıştırın)}"
+}
+
 anahtar_sil() {
   kok_mu
   rm -f "$ANAHTAR_DOSYASI"
@@ -249,10 +327,13 @@ anahtar_sil() {
 kur() {
   kok_mu
   onceki_ayarlari_al
-  for k in curl unzip rsync flock runuser; do
+  local k paket
+  for k in curl unzip rsync flock runuser setsid; do
     if ! command -v "$k" > /dev/null; then
-      echo "$k kuruluyor..."
-      apt-get install -y "$k" > /dev/null || { echo "$k kurulamadı. Elle kurun: apt-get install -y $k"; exit 1; }
+      paket="$k"
+      case "$k" in flock | runuser | setsid) paket=util-linux ;; esac
+      echo "$k kuruluyor ($paket)..."
+      apt-get install -y "$paket" > /dev/null || { echo "$k kurulamadı. Elle kurun: apt-get install -y $paket"; exit 1; }
     fi
   done
   [ -d "$HEDEF" ] || { echo "public_html bulunamadı: $HEDEF  (AN_HEDEF ile verin)"; exit 1; }
@@ -301,6 +382,7 @@ durum() {
   else
     echo "Anahtar:    yok (depo herkese açıksa gerekmez; gizliyse: $KOMUT --anahtar)"
   fi
+  echo "Apple IAP anahtarı: $(apple_durum)"
   gecici_ac
   if varlik_indir SURUM.txt "$gecici/SURUM.txt" 20; then
     echo "GitHub'da:  $(sed -n 2p "$gecici/SURUM.txt")"
@@ -378,7 +460,7 @@ guncelle() {
 
   if [ -f "$HEDEF/config/config.php" ]; then
     local cikti
-    if cikti="$(cd "$HEDEF" && runuser -u "$KULLANICI" -- "$PHP" database/migrate.php 2>&1)"; then
+    if cikti="$(site_php database/migrate.php < /dev/null)"; then
       yaz "Migration: $(printf '%s' "$cikti" | tr '\n' ' ')"
     else
       # Sürüm kaydedilmez: sonraki çalıştırma aynı paketi yeniden kurar ve migration'ı yeniden dener
@@ -401,6 +483,8 @@ case "${1:-}" in
   --durum) durum ;;
   --anahtar) anahtar_kaydet ;;
   --anahtar-sil) anahtar_sil ;;
+  --apple-anahtar) shift; apple_anahtar "$@" ;;
+  --ozellik) shift; ozellik "$@" ;;
   --sessiz) SESSIZ=1 guncelle ;;
   --zorla) guncelle --zorla ;;
   '') guncelle ;;

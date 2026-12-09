@@ -528,7 +528,7 @@ void main() {
       expect(find.text('Aylık · ₺99,99'), findsOneWidget);
       expect(find.text('Yıllık · ₺699,99'), findsOneWidget);
       expect(find.textContaining('kendiliğinden yenilenir'), findsOneWidget);
-      expect(find.text('Kullanım koşulları'), findsOneWidget);
+      expect(find.text('Kullanım koşulları (EULA)'), findsOneWidget);
       expect(find.text('Gizlilik politikası'), findsOneWidget);
       await t.tap(find.text('Yıllık · ₺699,99'));
       await t.pump();
@@ -576,6 +576,64 @@ void main() {
       expect(magaza.satinAlinan, ['ailemnerede_gold_yillik']);
       magaza.akis.add([_alim('x', SatinAlmaDurumu.iptal)]);
       await t.pumpAndSettle();
+    });
+
+    // 1.2.5 ile gelen durum: premium açık, gold_sale ve crash_detection kapalı
+    testWidgets('Pro satışta, Gold satışı kapalı: Pro satın alınır, abonelik bilgileri tam (Apple 3.1.2)', (t) async {
+      t.view.physicalSize = const Size(800, 4000);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final magaza = SahteMagaza();
+      AppState.magazaKaynagi = () => magaza;
+      await ac(t, const PaketlerEkrani(), bayraklar: {'premium': true, 'gold_preview': true, 'gold_sale': false, 'crash_detection': false});
+      // Abonelik adı, süresi ve fiyatı
+      expect(find.text('Pro'), findsOneWidget);
+      expect(find.text('Aylık · ₺99,99'), findsOneWidget);
+      expect(find.text('Yıllık · ₺699,99'), findsOneWidget);
+      expect(find.text('Pro aylık: 1 ay, ₺99,99'), findsOneWidget);
+      expect(find.text('Pro yıllık: 1 yıl, ₺699,99'), findsOneWidget);
+      expect(find.text('Çok yakında'), findsNothing);
+      // Kendiliğinden yenileme, ödeme ve iptal
+      expect(find.textContaining('Apple Kimliği hesabından alınır'), findsOneWidget);
+      expect(find.textContaining('en az 24 saat önce iptal edilmezse'), findsOneWidget);
+      expect(find.textContaining('kendiliğinden yenilenir'), findsOneWidget);
+      // Kullanım koşulları (EULA), gizlilik politikası ve geri yükleme bağlantıları
+      expect(find.widgetWithText(TextButton, 'Kullanım koşulları (EULA)'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Gizlilik politikası'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Satın alımları geri yükle'), findsOneWidget);
+      expect(kosullarAdresi().toString(), endsWith('/kosullar'));
+      expect(gizlilikAdresi().toString(), endsWith('/gizlilik'));
+      // Gold satılmaz: fiyatı yok, kartı "Yakında"
+      expect(find.textContaining('₺149,99'), findsNothing);
+      expect(find.textContaining('₺999,99'), findsNothing);
+      expect(find.textContaining('Gold aylık'), findsNothing);
+      expect(find.text('Gold çıkınca haber ver'), findsOneWidget);
+      await t.tap(find.text('Aylık · ₺99,99'));
+      await t.pump();
+      expect(magaza.satinAlinan, ['ailemnerede_pro_aylik']);
+      magaza.akis.add([_alim('x', SatinAlmaDurumu.iptal)]);
+      await t.pumpAndSettle();
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('İngilizce abonelik bilgileri ve koşul bağlantıları', (t) async {
+      Dil.testIcin('en');
+      t.view.physicalSize = const Size(800, 4000);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      AppState.magazaKaynagi = SahteMagaza.new;
+      await ac(t, const PaketlerEkrani(), bayraklar: {'premium': true, 'gold_preview': true});
+      expect(find.text('Pro monthly: 1 month, ₺99,99'), findsOneWidget);
+      expect(find.text('Pro yearly: 1 year, ₺699,99'), findsOneWidget);
+      expect(find.textContaining('charged to your Apple Account'), findsOneWidget);
+      expect(find.textContaining('renews automatically'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Terms of Use (EULA)'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Privacy Policy'), findsOneWidget);
+      expect(kosullarAdresi().toString(), endsWith('/en/terms'));
+      expect(gizlilikAdresi().toString(), endsWith('/en/privacy'));
+      debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets('kaza algılama kapalıyken Gold satılmaz (Gold\'un tek ücretli farkı)', (t) async {

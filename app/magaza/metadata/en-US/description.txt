@@ -13,6 +13,7 @@ WHAT IT DOES
 • SOS button: press and hold; when the countdown ends, your whole circle gets an urgent alert with your location.
 • Request a location update: ask a member for their current location with one tap.
 • Low battery alert: the circle is told when a member's phone is about to turn off.
+• Simple view: one screen with large text and buttons for those who rarely use a smartphone, with an "I'm OK" button and one-tap calls to their contacts.
 
 YOU ARE IN CONTROL
 
@@ -20,6 +21,10 @@ YOU ARE IN CONTROL
 • Only the people in circles you joined can see your location.
 • No ads, no data selling, no tracking.
 • Download your data or delete your account completely, right in the app.
+
+PRO (OPTIONAL)
+
+Everything above is free. Pro adds 90 days of location history, 100 places per circle and a driving report. One auto-renewable subscription, monthly or yearly, covers your whole circle. Payment is charged to your Apple Account when you confirm. The subscription renews automatically for the same period and price unless cancelled at least 24 hours before the end of the current period. Manage or cancel it in your App Store account settings.
 
 GETTING STARTED
 

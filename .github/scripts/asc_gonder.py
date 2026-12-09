@@ -5,7 +5,8 @@ ABONELIKLER=pro ya da pro+gold verilirse abonelik grubu sürümü ve seçilen ab
 (app/magaza/abonelikler.json) aynı gönderime eklenir; zaten ekli olanlar atlanır. Abonelikler
 READY_TO_SUBMIT değilse ya da Apple eklemeyi reddederse sürüm de GÖNDERİLMEZ ve elle yol yazılır.
 
-Uygulama sürümü yalnızca gönderilebilir durumdaysa (PREPARE_FOR_SUBMISSION, reddedilmiş) eklenir. Yayındaki
+Uygulama sürümü yalnızca gönderilebilir durumdaysa (PREPARE_FOR_SUBMISSION, reddedilmiş) ve bağlı build o sürüm için
+derlenmişse (preReleaseVersion = pubspec sürümü; değilse hiçbir şey yazılmadan durulur) eklenir. Yayındaki
 sürümde (ör. Gold'u sonradan tek başına göndermek) yalnızca taslaktaki abonelik öğeleri gönderilir; taslakta
 hiç öğe yoksa hiçbir şey yazılmadan durulur.
 """
@@ -13,14 +14,15 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from asc_abonelik import (SURUM_GONDERILEBILIR, AscHatasi, Asc, Durdur, KOK, gonderime_ekle, iliski,  # noqa: E402
-                          pubspec_surumu, secilen_urunler, spec_dogrula, spec_oku, surum_durumu, uygulama_bul)
+from asc_abonelik import (SURUM_GONDERILEBILIR, AscHatasi, Asc, Durdur, KOK, build_denetle, gonderime_ekle,  # noqa: E402
+                          iliski, pubspec_surumu, secilen_urunler, spec_dogrula, spec_oku, surum_durumu, uygulama_bul)
 
 
 def gonder(asc, islem='gonder', abonelikler='yok', spec=None, pubspec=None, yaz=print) -> int:
     app = uygulama_bul(asc)
     surum = pubspec_surumu(pubspec or os.path.join(KOK, 'app', 'pubspec.yaml'))
-    _, r = asc.istek('GET', f'/v1/apps/{app}/appStoreVersions', params={'filter[platform]': 'IOS', 'filter[versionString]': surum})
+    _, r = asc.istek('GET', f'/v1/apps/{app}/appStoreVersions', params={'filter[platform]': 'IOS', 'filter[versionString]': surum,
+                                                                       'include': 'build'})
     ver = (r.get('data') or [None])[0]
     surum_durum = surum_durumu(ver) if ver else 'sürüm yok'
     surum_eklenir = ver is not None and surum_durum in SURUM_GONDERILEBILIR
@@ -47,6 +49,12 @@ def gonder(asc, islem='gonder', abonelikler='yok', spec=None, pubspec=None, yaz=
     if not surum_eklenir and abonelikler == 'yok':
         yaz(f'!! Sürüm {surum} gönderilebilir durumda değil ({surum_durum}) ve abonelik seçilmedi; gönderilecek bir şey yok.')
         return 1
+    if surum_eklenir:
+        try:
+            build_denetle(asc, ver, surum)
+        except Durdur as e:
+            yaz(f'!! {e}\nSürüm GÖNDERİLMEDİ (hiçbir şey değiştirilmedi).')
+            return 1
 
     secilen = []
     if abonelikler != 'yok':

@@ -60,6 +60,8 @@ jobs:
         run: php tests/bildirim_test.php
       - name: Afet modu (birim)
         run: php tests/afet_test.php
+      - name: Apple IAP anahtarı kurulumu (birim; sahte HTTP, Apple'a istek gitmez)
+        run: php tests/apple_iap_test.php
       - name: Sunucu güncelleyici (sahte GitHub'a karşı; gizli depo anahtarla, açık depo anahtarsız)
         # Root gerekir (betik root denetimi yapar, dosya sahibini değiştirir); her şey geçici klasörde kalır
         run: sudo env "PATH=$PATH" bash tests/guncelleyici_test.sh
@@ -67,6 +69,8 @@ jobs:
         run: php database/migrate.php
       - name: Kopan veritabanı bağlantısı
         run: php tests/db_test.php
+      - name: Özellik bayrağını SSH'tan değiştirme
+        run: php tests/ozellik_test.php
       - name: Uçtan uca API testi
         run: |
           # Birden çok işçi: aynı anda gelen istekler (afet modunu iki üyenin aynı anda başlatması) gerçekten paralel işlenir
