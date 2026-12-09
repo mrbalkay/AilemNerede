@@ -34,10 +34,25 @@ $beklenen = [
     'sos' => 'acil', 'crash_detected' => 'acil',
     'sos_resolved' => 'uyari', 'sos_cancelled' => 'uyari', 'battery_low' => 'uyari',
     'member_joined' => 'uyari', 'member_left' => 'uyari', 'sharing_paused' => 'uyari', 'sharing_resumed' => 'uyari',
+    // Sade görünüm "İyiyim": sıradan bildirim, acil değil
+    'checkin' => 'uyari',
 ];
 foreach ($beklenen as $tur => $k) {
     check("$tur → $k", $kanal($tur) === $k, $kanal($tur));
 }
+
+echo "Ben iyiyim (check-in)\n";
+check('checkin Events::TYPES içinde', in_array('checkin', Events::TYPES, true));
+[$baslik, $metin] = Events::text('checkin', ['name' => 'Ayşe'], 'tr');
+check('checkin başlığı (TR)', $baslik === 'Ayşe: Ben iyiyim' && $metin === '', [$baslik, $metin]);
+[$baslik, $metin] = Events::text('checkin', ['name' => 'Ayşe'], 'en');
+check('checkin başlığı (EN)', $baslik === "Ayşe: I'm OK" && $metin === '', [$baslik, $metin]);
+[, $metin] = Events::text('checkin', ['name' => 'Ayşe', 'lat' => 41.0, 'lng' => 29.0], 'tr');
+// Uygulamada "konumu gör" yok: konum olsa da metin dokununca bir şey açılacağını vaat etmez
+check('checkin konumluysa da metin boş (TR)', $metin === '', $metin);
+[, $metin] = Events::text('checkin', ['name' => 'Ayşe', 'lat' => 41.0, 'lng' => 29.0], 'en');
+check('checkin konumluysa da metin boş (EN)', $metin === '', $metin);
+
 check('her kanalın sesi var (sohbet hariç)', array_diff(array_unique(array_values($beklenen)), array_keys(Push::SESLER)) === []);
 
 echo "FCM mesajı\n";

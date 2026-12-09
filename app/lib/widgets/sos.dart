@@ -10,6 +10,39 @@ import '../services/location_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'sade_olcek.dart';
+
+/// SOS akışı: 5 saniyelik iptal edilebilir geri sayım, ardından konumla birlikte gönderim.
+/// Harita sekmesindeki basılı tutulan SOS düğmesi ve sade görünümdeki "Yardım çağır" kullanır.
+/// [sade]: büyük yazı, düz dil ("ailene") ve yalnızca dev "Vazgeç" düğmesi.
+Future<void> sosGonder(BuildContext context, {bool sade = false}) async {
+  HapticFeedback.heavyImpact();
+  final send = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => sade ? const SadeOlcek(child: SosGeriSayim(sade: true)) : const SosGeriSayim(),
+  );
+  if (send != true || !context.mounted) return;
+  final app = context.read<AppState>();
+  try {
+    final pos = await LocationService.sendNow();
+    await app.api.post('/sos', {
+      if (pos != null) 'lat': pos.latitude,
+      if (pos != null) 'lng': pos.longitude,
+      if (pos != null) 'accuracy': pos.accuracy,
+    });
+    await app.refreshDetail();
+    if (context.mounted) {
+      showInfo(
+          context,
+          sade
+              ? tx('Yardım çağrın ailene iletildi.', 'Your call for help was sent to your family.')
+              : tx('SOS gönderildi. Çemberindeki üyelere iletildi.', 'SOS sent to your circle.'));
+    }
+  } catch (e) {
+    if (context.mounted) showError(context, e);
+  }
+}
 
 /// SOS butonu: yanlışlıkla basılmasın diye 2 saniye basılı tutulur, ardından 5 saniyelik
 /// iptal edilebilir geri sayım başlar.
@@ -34,22 +67,7 @@ class _SosButtonState extends State<SosButton> with SingleTickerProviderStateMix
 
   Future<void> _trigger() async {
     _hold.reset();
-    HapticFeedback.heavyImpact();
-    final send = await showDialog<bool>(context: context, barrierDismissible: false, builder: (_) => const _SosCountdown());
-    if (send != true || !mounted) return;
-    final app = context.read<AppState>();
-    try {
-      final pos = await LocationService.sendNow();
-      await app.api.post('/sos', {
-        if (pos != null) 'lat': pos.latitude,
-        if (pos != null) 'lng': pos.longitude,
-        if (pos != null) 'accuracy': pos.accuracy,
-      });
-      await app.refreshDetail();
-      if (mounted) showInfo(context, tx('SOS gönderildi. Çemberindeki üyelere iletildi.', 'SOS sent to your circle.'));
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
+    await sosGonder(context);
   }
 
   @override
@@ -88,14 +106,18 @@ class _SosButtonState extends State<SosButton> with SingleTickerProviderStateMix
   }
 }
 
-class _SosCountdown extends StatefulWidget {
-  const _SosCountdown();
+/// SOS geri sayım penceresi: süre dolunca ya da "Hemen gönder"le (sade görünümde yok) true, iptalde false döner
+class SosGeriSayim extends StatefulWidget {
+  const SosGeriSayim({super.key, this.sade = false});
+
+  /// Sade görünüm: düz dil, iptal düğmesi dev "Vazgeç"
+  final bool sade;
 
   @override
-  State<_SosCountdown> createState() => _SosCountdownState();
+  State<SosGeriSayim> createState() => _SosGeriSayimState();
 }
 
-class _SosCountdownState extends State<_SosCountdown> {
+class _SosGeriSayimState extends State<SosGeriSayim> {
   int _left = 5;
   Timer? _t;
 
@@ -120,23 +142,54 @@ class _SosCountdownState extends State<_SosCountdown> {
 
   @override
   Widget build(BuildContext context) {
+    final sade = widget.sade;
+    const beyaz = TextStyle(color: Colors.white);
     return AlertDialog(
       backgroundColor: Renk.sos,
-      title: Text(tx('SOS gönderiliyor', 'Sending SOS'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('$_left', style: const TextStyle(color: Colors.white, fontSize: 72, fontWeight: FontWeight.w900)),
-        Text(tx('Acil uyarın ve konumun çemberlerine gönderilecek.', 'Your emergency alert and location will be sent to your circles.'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
+      // Sade görünümde yazı büyük: başlık ve metin kaydırılır, "Vazgeç" (actions) hep ekranda kalır
+      scrollable: sade,
+      title: Text(sade ? tx('Ailene yardım çağrısı gidiyor', 'Calling your family for help') : tx('SOS gönderiliyor', 'Sending SOS'),
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('$_left', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 72, fontWeight: FontWeight.w900)),
+        Text(
+            sade
+                ? tx('Konumun da ailene gönderilecek.', 'Your location will be sent to your family too.')
+                : tx('Acil uyarın ve konumun çemberlerine gönderilecek.', 'Your emergency alert and location will be sent to your circles.'),
+            textAlign: TextAlign.center,
+            style: beyaz),
         const SizedBox(height: 8),
         Text(tx('Hayati tehlikede önce 112\'yi ara.', 'If your life is in danger, call your local emergency number first.'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
       ]),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tx('Hemen gönder', 'Send now'), style: const TextStyle(color: Colors.white))),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Renk.sos, minimumSize: const Size(120, 48)),
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(tx('İptal', 'Cancel')),
-        ),
-      ],
+      // Sade: yanlış dokunuşa karşı yalnızca tüm genişlikte dev "Vazgeç"; hemen gönderme düğmesi yok
+      // (geri sayım kendiliğinden gönderir)
+      actions: sade
+          ? [
+              Semantics(
+                button: true,
+                label: tx('Vazgeç: yardım çağrısını gönderme', "Cancel: don't send the call for help"),
+                excludeSemantics: true,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Renk.sos,
+                    minimumSize: const Size.fromHeight(80),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                    textStyle: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
+                  ),
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: Text(tx('Vazgeç', 'Cancel')),
+                ),
+              ),
+            ]
+          : [
+              TextButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tx('Hemen gönder', 'Send now'), style: beyaz)),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Renk.sos, minimumSize: const Size(120, 48)),
+                onPressed: () => Navigator.of(context).pop(false),
+                child: Text(tx('İptal', 'Cancel')),
+              ),
+            ],
     );
   }
 }

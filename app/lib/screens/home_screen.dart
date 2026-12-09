@@ -12,6 +12,7 @@ import 'feed_tab.dart';
 import 'map_tab.dart';
 import 'me_tab.dart';
 import 'places_tab.dart';
+import 'sade_ekran.dart';
 import 'yolculuk_rizasi.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -108,6 +109,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final sosActive = context.select<AppState, bool>((a) => a.detail?.members.any((m) => m.sosId != null && !m.isMe) ?? false);
+    // Sade görünüm: sekmeler yerine tek ekran. Afet bildirimi yine afet ekranını üstüne açar.
+    if (context.select<AppState, bool>((a) => a.sadeGorunumEtkin)) return const SadeEkran();
     return Scaffold(
       body: IndexedStack(index: _tab, children: const [MapTab(), PlacesTab(), FeedTab(), MeTab()]),
       bottomNavigationBar: NavigationBar(

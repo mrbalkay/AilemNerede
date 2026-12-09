@@ -13,10 +13,18 @@ use AilemNerede\Core\Response;
 use AilemNerede\Core\V;
 use AilemNerede\Services\Circles;
 use AilemNerede\Services\Events;
+use AilemNerede\Services\Features;
 
-/** SOS ve çember akışı */
+/** SOS, "Ben iyiyim" ve çember akışı */
 final class SafetyController
 {
+    /** Sade görünüm ve "Ben iyiyim" bayrağı */
+    public const SADE_BAYRAK = 'sade_gorunum';
+    /** Bu süre içindeki ikinci "Ben iyiyim" yeni olay ve bildirim üretmez (kişi ve çember başına, sn) */
+    public const CHECKIN_ARALIK_SN = 60;
+    /** Kişi ve çember başına saatte en çok bu kadar "Ben iyiyim" olayı */
+    public const CHECKIN_SAATTE = 20;
+
     /**
      * SOS gönder: kullanıcının üye olduğu tüm çemberlere acil bildirim ve konum gider.
      * Konum paylaşımı kapalı olsa bile SOS konumu iletilir (kullanıcının açık eylemi).
@@ -58,6 +66,56 @@ final class SafetyController
         });
 
         return new Response(['sos' => self::load($id)], 201);
+    }
+
+    /**
+     * POST /circles/{id}/checkin {lat?, lng?, accuracy?}: sade görünümdeki "İyiyim" düğmesi. Akışa checkin yazılır,
+     * çemberdeki diğer herkese sıradan (acil olmayan) bildirim gider; konum verildiyse olay verisinde saklanır.
+     * Bu çemberde konum paylaşımı kapalıysa konum yazılmaz (SOS'un aksine; "İyiyim" paylaşım ayarını aşmaz).
+     * 60 sn içindeki ikinci basış 200 {duplicate: true} döner (uygulama yine "iletildi" der); saatte 20'den fazlası 429.
+     */
+    public static function checkin(Request $req): Response
+    {
+        $uid = Auth::id();
+        Features::require(self::SADE_BAYRAK, $uid);
+        $cid = $req->intParam('id');
+        $uye = Circles::requireMember($cid, $uid);
+        $b = $req->body;
+        $lat = V::num($b, 'lat', -90, 90, false);
+        $lng = V::num($b, 'lng', -180, 180, false);
+        if (($lat === null) !== ($lng === null)) {
+            throw HttpException::badRequest(Dil::t("'lat' ve 'lng' birlikte gönderilmelidir.", "'lat' and 'lng' must be sent together."), ['field' => $lat === null ? 'lat' : 'lng']);
+        }
+        $acc = $lat !== null ? V::num($b, 'accuracy', 0, 100000, false) : null;
+        $data = ['name' => (string) Auth::user()['name']];
+        if ($lat !== null && (int) $uye['sharing_enabled'] === 1) {
+            $data += ['lat' => $lat, 'lng' => $lng, 'accuracy' => $acc];
+        }
+
+        [$row, $yinelenen] = Db::transaction(static function () use ($cid, $uid, $data): array {
+            // Aynı anda iki basış iki olay üretmesin: kişinin üyelik satırı kilitlenir
+            Db::one('SELECT user_id FROM circle_members WHERE circle_id = ? AND user_id = ? FOR UPDATE', [$cid, $uid]);
+            $son = Db::one(
+                "SELECT * FROM events WHERE circle_id = ? AND actor_id = ? AND type = 'checkin'
+                   AND created_at > UTC_TIMESTAMP() - INTERVAL ? SECOND ORDER BY id DESC LIMIT 1",
+                [$cid, $uid, self::CHECKIN_ARALIK_SN]
+            );
+            if ($son !== null) {
+                return [$son, true];
+            }
+            $saatte = (int) Db::value(
+                "SELECT COUNT(*) FROM events WHERE circle_id = ? AND actor_id = ? AND type = 'checkin'
+                   AND created_at > UTC_TIMESTAMP() - INTERVAL 1 HOUR",
+                [$cid, $uid]
+            );
+            if ($saatte >= self::CHECKIN_SAATTE) {
+                throw HttpException::tooMany();
+            }
+            $id = Events::emit($cid, $uid, 'checkin', $data);
+            return [Db::one('SELECT * FROM events WHERE id = ?', [$id]), false];
+        });
+
+        return new Response(['duplicate' => $yinelenen, 'event' => Events::format($row)], $yinelenen ? 200 : 201);
     }
 
     public static function active(Request $req): Response

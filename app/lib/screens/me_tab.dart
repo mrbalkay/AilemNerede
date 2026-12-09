@@ -169,6 +169,15 @@ class _MeTabState extends State<MeTab> {
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => _dilSec(context),
         ),
+        // Cihaza özel (sunucuya gitmez); web'de yok: arama, SMS ve konum paylaşımı telefonda
+        if (app.feature('sade_gorunum') && !kIsWeb)
+          SwitchListTile(
+            secondary: const Icon(Icons.accessibility_new_rounded),
+            title: Text(tx('Sade görünüm', 'Simple view')),
+            subtitle: Text(tx('Büyük yazı ve düğmelerle tek ekran. Yalnızca bu telefonda.', 'One screen with large text and buttons. This phone only.')),
+            value: app.sadeGorunum,
+            onChanged: app.sadeGorunumAyarla,
+          ),
         if (!kIsWeb)
           ListTile(
             leading: const Icon(Icons.music_note_rounded),

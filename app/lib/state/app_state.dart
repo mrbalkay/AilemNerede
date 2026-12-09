@@ -35,7 +35,7 @@ typedef _CemberTuru = ({int cid, List<_Olay> olaylar, DateTime? yoklandi});
 typedef _YerelBildirim = ({int id, String title, String body, String channel, String? payload});
 
 /// Varsayılanı açık bayraklar: bayrak listesi yüklenemezse de açık sayılır
-const _varsayilanAcik = {'activity_status', 'satellite_map', 'history_timeline'};
+const _varsayilanAcik = {'activity_status', 'satellite_map', 'history_timeline', 'sade_gorunum'};
 
 /// Haritayı yoklama aralığı: çemberde (benden başka) hareket eden biri varsa 5 sn, yoksa 15 sn
 Duration yoklamaAraligi(List<Member> uyeler, {DateTime? simdi}) {
@@ -87,6 +87,10 @@ class AppState extends ChangeNotifier {
   /// Yolculuk özeti rızası; null: hiç sorulmamış (eski hesap), ana ekranda bir kez sorulur.
   bool? tripSummaryConsent;
   bool permissionIntroDone = false;
+
+  /// Sade görünüm (yaşlı aile üyeleri için tek ekran): cihaza özel tercih, sunucuya gitmez.
+  /// Bilerek çıkışta sıfırlanır, oturum düşmesinde kalır. Etkin olup olmadığı için [sadeGorunumEtkin].
+  bool sadeGorunum = false;
   String? pendingJoinCode;
 
   /// Mağazadaki yeni sürüm ("Güncelle" barı); null: güncel ya da bilinmiyor
@@ -145,6 +149,21 @@ class AppState extends ChangeNotifier {
   bool get sharingAnywhere => circles.any((c) => c.sharingEnabled);
   bool feature(String key) => features[key] ?? _varsayilanAcik.contains(key);
 
+  // ---------------- Sade görünüm ----------------
+
+  static const _kSadeGorunum = 'an_sade_gorunum';
+
+  /// Ana ekranda sekmeler yerine sade ekran. Sunucu bayrağı (sade_gorunum) kapatılırsa cihaz normal
+  /// görünüme döner; tercih silinmez, bayrak yeniden açılınca geri gelir. Web'de yok (arama, SMS
+  /// ve konum paylaşımı telefonda).
+  bool get sadeGorunumEtkin => !kIsWeb && sadeGorunum && feature('sade_gorunum');
+
+  Future<void> sadeGorunumAyarla(bool acik) async {
+    sadeGorunum = acik;
+    notifyListeners();
+    await _prefs.setBool(_kSadeGorunum, acik);
+  }
+
   // ---------------- Güncelleme ----------------
 
   /// Açılışta ve öne her gelişte (en çok saatte bir) mağazadaki sürümü sorar. Web hep günceldir.
@@ -174,6 +193,7 @@ class AppState extends ChangeNotifier {
     // Bağlantı yok ekranının otomatik denemelerinde saatlik sınır geçerli
     if (!arkaPlan) unawaited(guncellemeDenetle(zorla: status != AppStatus.offline));
     permissionIntroDone = await _prefs.getBool('an_perm_intro_done') ?? false;
+    sadeGorunum = await _prefs.getBool(_kSadeGorunum) ?? false;
     _readJoinCodeFromUrl();
     final String? token;
     try {
@@ -372,16 +392,33 @@ class AppState extends ChangeNotifier {
 
   Future<void> _loadFeatures() async {
     try {
-      final r = await api.get('/features');
-      features = (r['flags'] as Map<String, dynamic>).map((k, v) => MapEntry(k, v == true));
-      premium = (r['premium'] as Map?)?['active'] == true;
-      kendiAbonelik = KendiAbonelik.fromJson((r['premium'] as Map?)?['own']);
-      magazaUrunleri = ((r['store'] as Map?)?['products'] as List?)?.whereType<String>().toList() ?? const [];
-      goldIlgi = (r['gold'] as Map?)?['interested'] == true;
-      sigorta = r['insurance'] is Map<String, dynamic> ? SigortaAyari.fromJson(r['insurance'] as Map<String, dynamic>) : const SigortaAyari();
+      await _bayraklariOku();
     } catch (_) {
       features = {};
     }
+  }
+
+  /// Öne gelişte ve sunucu "özellik kapalı" dediğinde bayraklar yeniden okunur: ör. sade görünümün
+  /// acil geri alınması uygulamanın yeniden açılmasını beklemez. Alınamazsa eskileri kalır
+  /// (çevrimdışı öne gelişte açık özellikler kapanmasın).
+  Future<void> bayraklariYenile() async {
+    try {
+      await _bayraklariOku();
+    } catch (e) {
+      debugPrint('Özellik bayrakları yenilenemedi: $e');
+      return;
+    }
+    notifyListeners();
+  }
+
+  Future<void> _bayraklariOku() async {
+    final r = await api.get('/features');
+    features = (r['flags'] as Map<String, dynamic>).map((k, v) => MapEntry(k, v == true));
+    premium = (r['premium'] as Map?)?['active'] == true;
+    kendiAbonelik = KendiAbonelik.fromJson((r['premium'] as Map?)?['own']);
+    magazaUrunleri = ((r['store'] as Map?)?['products'] as List?)?.whereType<String>().toList() ?? const [];
+    goldIlgi = (r['gold'] as Map?)?['interested'] == true;
+    sigorta = r['insurance'] is Map<String, dynamic> ? SigortaAyari.fromJson(r['insurance'] as Map<String, dynamic>) : const SigortaAyari();
   }
 
   /// Paketler ekranı: satın alma ya da Gold ön gösterimi açıksa ya da çember zaten Pro ise görünür
@@ -421,15 +458,16 @@ class AppState extends ChangeNotifier {
         await api.post('/auth/logout');
       } catch (_) {}
     }
-    await _signOutLocal();
+    await _signOutLocal(bilerek: true);
   }
 
   Future<void> deleteAccount(String password) async {
     await api.delete('/me', {'password': password});
-    await _signOutLocal();
+    await _signOutLocal(bilerek: true);
   }
 
-  Future<void> _signOutLocal() async {
+  /// [bilerek]: kullanıcı çıkış yaptı ya da hesabını sildi. Oturum düşmesinde (401, askı) false.
+  Future<void> _signOutLocal({bool bilerek = false}) async {
     _cikisSuruyor = true;
     try {
       _poll?.cancel();
@@ -443,6 +481,13 @@ class AppState extends ChangeNotifier {
       _sonOlay.clear();
       _sonYoklama.clear();
       unawaited(_prefs.remove(_kPaylasimSon));
+      // Sade görünüm hesaba değil kuruluma bağlı. Bilerek çıkışta silinir (başka biri giriş yaparsa
+      // normal görünümle başlar); oturum düşmesinde kalır: aynı kişi yeniden girince kullanamadığı
+      // sekmeli görünümle karşılaşmasın (uzaktan açma yok).
+      if (bilerek) {
+        sadeGorunum = false;
+        unawaited(_prefs.remove(_kSadeGorunum));
+      }
       // Çembere ait afet önbelleği (üyelerin durumları) çıkışta silinir; SMS kişileri ve afet çantası
       // kişinin cihazına aittir, kalır
       unawaited(afetOnbelleginiSil());
@@ -659,7 +704,7 @@ class AppState extends ChangeNotifier {
   static const bildirimTurleri = {
     'arrive', 'leave', 'sos', 'sos_resolved', 'sos_cancelled', 'battery_low', 'member_joined',
     'member_left', 'sharing_paused', 'sharing_resumed', 'crash_detected', 'trip_completed',
-    'afet_basladi', 'afet_iyi', 'afet_yardim', 'afet_duzeltme',
+    'afet_basladi', 'afet_iyi', 'afet_yardim', 'afet_duzeltme', 'checkin',
   };
 
   /// Özet bildirimine katlanmayan, her zaman ayrı gösterilen türler
@@ -744,7 +789,11 @@ class AppState extends ChangeNotifier {
       if (pushAbroadConsent) PushService.yenidenDene();
       _startPolling();
       // 15 sn beklemeden: harita, Akış, yerler ve kaçırılan bildirimler hemen yenilenir
-      if (status == AppStatus.ready && !_cikisSuruyor) unawaited(_tick(tam: true));
+      if (status == AppStatus.ready && !_cikisSuruyor) {
+        unawaited(_tick(tam: true));
+        // Bayraklar da: sunucudan kapatılan özellik (ör. sade görünüm) soğuk açılışı beklemeden kapanır
+        unawaited(bayraklariYenile());
+      }
       if (sharingAnywhere && permissionIntroDone && !_cikisSuruyor) {
         // Konum izni Ayarlar'dan değiştirilmiş olabilir: iOS akışı yeni izne göre yeniden kurulur
         if (status == AppStatus.ready) unawaited(LocationService.start());

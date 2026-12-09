@@ -19,6 +19,8 @@ final class Events
         'crash_detected', 'trip_completed',
         // afet modu (AFAD verisiyle ya da elle başlatılan "İyi misin?")
         'afet_soru', 'afet_durum', 'afet_basladi', 'afet_iyi', 'afet_yardim', 'afet_duzeltme', 'afet_bitti',
+        // sade görünüm "Ben iyiyim" (konum verildiyse olay verisinde)
+        'checkin',
     ];
 
     /**
@@ -129,6 +131,9 @@ final class Events
                 'acil',
             ],
             'trip_completed' => ["🚗 $who", self::tripText($d, $lang), 'surus'],
+            // Sıradan bildirim (acil değil). Konum olay verisinde saklansa da uygulamada "konumu gör" yok;
+            // metin dokununca konum açılacağını vaat etmez.
+            'checkin' => [$t("$who: Ben iyiyim", "$who: I'm OK"), '', 'uyari'],
             default => [null, '', 'uyari'],
         };
     }

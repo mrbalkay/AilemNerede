@@ -70,6 +70,7 @@ jobs:
           php tests/hesap_test.php http://127.0.0.1:8080
           php tests/paket_test.php http://127.0.0.1:8080
           php tests/afet_api_test.php http://127.0.0.1:8080
+          php tests/sade_api_test.php http://127.0.0.1:8080
       - name: Saklama süresi temizliği
         run: php cron/temizlik.php
       - name: Kurulum sihirbazı ve yönetim paneli testi

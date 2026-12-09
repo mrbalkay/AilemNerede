@@ -48,7 +48,7 @@ Layout::head('Privacy notice (KVKK)', 'Ailem Nerede? privacy notice under the Tu
     <tr><td>Motion status</td><td>A status label (still, walking, running, cycling, driving) derived by your phone's operating system from its motion sensors, or estimated from the speed of your location. Raw motion sensor data never leaves the phone and is not processed</td></tr>
     <tr><td>Image</td><td>Your profile photo, if you choose to add one (resized on the server; the location and device information inside it is removed)</td></tr>
     <tr><td>Device</td><td>Battery level and charging status, device platform and model, app version, app installation ID, notification token</td></tr>
-    <tr><td>Safety</td><td>SOS alerts and the optional SOS message</td></tr>
+    <tr><td>Safety</td><td>SOS alerts and the optional SOS message; "I'm OK" messages and, in circles where your location sharing is on, your location at the moment you send one</td></tr>
     <tr><td>Disaster mode</td><td>Your reply in disaster mode ("I'm OK" / "I need help"), your optional short note (which may contain health information), your location and its accuracy at the moment you send the reply, the time of the reply and whether you were asked; your circle's family meeting points. The people you would notify by SMS and your emergency kit list are kept only on your phone and are not passed to us</td></tr>
     <tr><td>Subscription</td><td>If you buy Pro: the store (App Store / Google Play), product, subscription status, expiry date, auto-renewal status, the store's transaction number and, on Google Play, the purchase token. Your payment and card details stay with the store and are not passed to us</td></tr>
     <tr><td>Insurance quote request</td><td>If you request a quote: your phone number, the insurance type you choose, your note and the record of your explicit consent to passing these to the agency; if you tapped "Notify me when Gold launches", that request. Your answers to the insurance suggestion questions stay on your phone and are not processed</td></tr>
@@ -68,6 +68,7 @@ Layout::head('Privacy notice (KVKK)', 'Ailem Nerede? privacy notice under the Tu
     <li><strong>Showing your profile photo to the people in your circle:</strong> the explicit consent you give by adding the photo yourself (KVKK Art. 5/1). You can remove the photo at any time.</li>
     <li><strong>In disaster mode (the "Are you OK?" question after an earthquake), letting your family know how you are and showing your reply and optional note together with your location to your circle:</strong> performance of the service for family communication after a disaster (KVKK Art. 5/2-c) and protection of life or physical integrity in cases of actual impossibility (KVKK Art. 5/2-b). Because an "I need help" reply and the note may count as health data, they are processed under KVKK Art. 6/3 only for this purpose and only as far as necessary, and are deleted after 30 days. Who is asked is determined from the official earthquake data published by AFAD (Earthquake Department) and the last location of members who keep location sharing on. Replying is optional.</li>
     <li><strong>Delivering the SOS alert to your circle:</strong> your explicit consent and, where necessary, protection of life in cases of actual impossibility (KVKK Art. 5/2-b).</li>
+    <li><strong>Delivering your "I'm OK" message to your circles:</strong> performance of the service (KVKK Art. 5/2-c). Your location is added only in circles where your sharing is on.</li>
     <li><strong>Ensuring the security of the service and preventing misuse:</strong> legitimate interest (KVKK Art. 5/2-f).</li>
     <li><strong>Fulfilling legal obligations and meeting the requests of competent authorities:</strong> being expressly provided for by law, and legal obligation (KVKK Art. 5/2-a, ç).</li>
   </ul>
@@ -97,7 +98,7 @@ Layout::head('Privacy notice (KVKK)', 'Ailem Nerede? privacy notice under the Tu
     <li>"Notify me when Gold launches" request: until you undo it or delete your account</li>
     <li>Profile photo: until you remove it or delete your account</li>
     <li>Password reset and email change codes: 1 day after they expire</li>
-    <li>Circle activity feed (arrival/departure and trip summary notifications, SOS records): <?= $eventDays ?> days</li>
+    <li>Circle activity feed (arrival/departure and trip summary notifications, SOS and "I'm OK" records): <?= $eventDays ?> days</li>
     <li>Disaster mode replies, notes, location at the time of the reply and disaster mode entries in the circle activity feed (such as "Are you OK?", "needs help", "is OK"): 30 days</li>
     <li>Family meeting points: until you or someone in your circle deletes them, or the circle is deleted</li>
     <li>App usage days and website visit statistics: 400 days</li>

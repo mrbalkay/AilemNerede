@@ -74,6 +74,9 @@ Layout::head('Privacy policy', 'What data Ailem Nerede? collects, why, and how i
   <h2>SOS</h2>
   <p>When you press the SOS button, your location at that moment is sent to all your circles as an emergency alert, even if your sharing is turned off. This is an exception because you start it yourself.</p>
 
+  <h2>"I'm OK" message</h2>
+  <p>When you press the "I'm OK" button in the simple view, an "I'm OK" message is sent to all your circles. Your location at that moment is added only for circles where your location sharing is on; circles where it is off get the message without a location. The entry is kept as long as other entries in the circle activity feed. The simple view setting is stored only on your phone.</p>
+
   <h2>Disaster mode</h2>
   <p>Disaster mode lets a family see how everyone is doing on one screen after an earthquake. It is not an early warning system: it works only from the official data on earthquakes that have already happened, as published by AFAD (Türkiye's Disaster and Emergency Management Authority, Earthquake Department). In an emergency, call 112.</p>
   <ul>
