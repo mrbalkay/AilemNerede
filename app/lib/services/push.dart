@@ -19,7 +19,9 @@ FirebaseOptions? _options() {
   final appId = ios ? AppConfig.firebaseIosAppId : AppConfig.firebaseAndroidAppId;
   if (appId.isEmpty) return null;
   return FirebaseOptions(
-    apiKey: AppConfig.firebaseApiKey,
+    apiKey: ios && AppConfig.firebaseIosApiKey.isNotEmpty
+        ? AppConfig.firebaseIosApiKey
+        : AppConfig.firebaseApiKey,
     appId: appId,
     messagingSenderId: AppConfig.firebaseSenderId,
     projectId: AppConfig.firebaseProjectId,

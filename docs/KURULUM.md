@@ -162,7 +162,7 @@ Depo > Settings > Secrets and variables > Actions.
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | Android sürüm imzası |
 | `IOS_CERTIFICATE_P12_BASE64`, `IOS_CERTIFICATE_PASSWORD`, `IOS_PROVISION_PROFILE_BASE64`, `IOS_TEAM_ID` | iOS imzalı IPA |
 | `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_API_KEY` | TestFlight'a otomatik gönderim |
-| `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_ANDROID_APP_ID`, `FIREBASE_IOS_APP_ID` | Bildirimler. İsteğe bağlı: aynı değerler `app/firebase-ayarlari.json`'da da durabilir (gizli değiller); secret tanımlıysa o öncelikli |
+| `FIREBASE_API_KEY`, `FIREBASE_IOS_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_ANDROID_APP_ID`, `FIREBASE_IOS_APP_ID` | Bildirimler. İsteğe bağlı: aynı değerler `app/firebase-ayarlari.json`'da da durabilir (gizli değiller); secret tanımlıysa o öncelikli |
 | `SHOREBIRD_TOKEN` | Uzaktan küçük güncelleme (OTA, Shorebird API anahtarı). Kurulum ve kullanım: [OTA.md](OTA.md) |
 
 Bir secret tanımlı değilse ilgili adım atlanır, derleme yine çalışır: Android debug anahtarıyla imzalanır, iOS imzasız derlenir, bildirimler yalnızca uygulama açıkken gelir, yayın atlanır, `SHOREBIRD_TOKEN` yoksa düz flutter derlemesi alınır (o sürüme uzaktan yama gönderilemez).
@@ -181,7 +181,7 @@ Uygulama kapalıyken "Okula vardı", SOS gibi bildirimlerin anında gelmesi içi
    - `FIREBASE_PROJECT_ID` = `project_info.project_id`
    - `FIREBASE_SENDER_ID` = `project_info.project_number`
    - `FIREBASE_ANDROID_APP_ID` = `client[0].client_info.mobilesdk_app_id`
-3. iOS uygulaması ekleyin: paket kimliği `net.balkay.ailemnerede`. `GoogleService-Info.plist` içindeki `GOOGLE_APP_ID` değerini `FIREBASE_IOS_APP_ID` secret'ına girin. Secrets girildikten sonra uygulamayı yeniden derleyin (Actions > Uygulama > Run workflow).
+3. iOS uygulaması ekleyin: paket kimliği `net.balkay.ailemnerede`. `GoogleService-Info.plist` içindeki `GOOGLE_APP_ID` değeri `FIREBASE_IOS_APP_ID`, `API_KEY` değeri `FIREBASE_IOS_API_KEY` olur (Firebase iOS için ayrı anahtar üretir; boş bırakılırsa iOS'ta da `FIREBASE_API_KEY` kullanılır). Değerleri girdikten sonra uygulamayı yeniden derleyin (Actions > Uygulama > Run workflow); yayımdaki sürüme Shorebird yamasıyla da ulaşır (docs/OTA.md).
 4. iOS için Firebase > Proje ayarları > Cloud Messaging > APNs kimlik doğrulama anahtarı yükleyin (Apple Developer > Keys > APNs).
 5. Proje ayarları > Hizmet hesapları > **Yeni özel anahtar oluştur**. İnen JSON dosyasını sunucuya kurun; dosyayı sunucuya yüklemeniz ya da `config.php`'yi elle değiştirmeniz gerekmez. Sunucuda root olarak:
    ```bash
