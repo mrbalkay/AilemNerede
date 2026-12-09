@@ -232,7 +232,7 @@ read -rsp 'GitHub anahtarı: ' T; echo
 
 ```bash
 [ -n "$T" ] && rm -f /root/otomatik-guncelle.sh \
-  && printf 'header = "Authorization: Bearer %s"\n' "$T" | curl -fsSL -K - -H 'Accept: application/vnd.github.raw' -H 'X-GitHub-Api-Version: 2022-11-28' -o /root/otomatik-guncelle.sh https://api.github.com/repos/mrbalkay/AilemNerede/contents/server/deploy/otomatik-guncelle.sh \
+  && printf 'header = "Authorization: Bearer %s"\n' "$T" | curl -fsSL -K - -H 'Accept: application/vnd.github.raw' -H 'X-GitHub-Api-Version: 2022-11-28' -o /root/otomatik-guncelle.sh 'https://api.github.com/repos/mrbalkay/AilemNerede/contents/server/deploy/otomatik-guncelle.sh?ref=main' \
   && printf '%s\n' "$T" | bash /root/otomatik-guncelle.sh --anahtar \
   && AN_KULLANICI=balkay bash /root/otomatik-guncelle.sh --kur; unset T
 ```
