@@ -57,6 +57,8 @@ final class Events
                     'circle_id' => $circleId,
                     'actor_id' => $actorId ?? 0,
                     'ref_id' => $refId ?? 0,
+                    // Olay zamanı (UTC): uygulama SOS'un aynı basışını iki yoldan (push, yedek) iki kez çalmaz
+                    'created_at' => gmdate('Y-m-d\TH:i:s\Z'),
                 ], $channel);
             }
         }

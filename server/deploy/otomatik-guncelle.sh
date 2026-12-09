@@ -27,6 +27,9 @@
 # Apple IAP anahtarı: ailemnerede-guncelle --apple-anahtar   (abonelik doğrulaması: Issuer ID, Key ID ve .p8'i
 #                     sorar, Apple'da dener, config/apple-iap*.php olarak kaydeder; config.php'ye dokunmaz)
 #                     ailemnerede-guncelle --apple-anahtar --dene   (kayıtlı anahtarı Apple'da dener)
+# Firebase (push):   ailemnerede-guncelle --firebase-anahtar   (hizmet hesabı JSON'unu sorar, Google'da dener,
+#                     config/firebase*.php olarak kaydeder ve bildirimleri açar; config.php'ye dokunmaz)
+#                     ailemnerede-guncelle --firebase-anahtar --dene   (kayıtlı hesapla erişim jetonu alır)
 # Özellik bayrağı:   ailemnerede-guncelle --ozellik [premium|gold_sale|crash_detection ac|kapat]
 #                     (yönetim paneli > Özellikler ile aynı; işlem günlüğüne yazılır. Argümansız: durumlar)
 # Kaldırma:          ailemnerede-guncelle --kaldir
@@ -303,6 +306,39 @@ apple_anahtar() {
   printf '%s\n%s\n%s' "$APPLE_ISSUER" "$APPLE_KEY" "$APPLE_PEM" | site_php deploy/apple-iap-kur.php
 }
 
+# Firebase hizmet hesabı JSON'u root'un kabuğunda okunur (paketteki koda terminal verilmez), PHP'ye boruyla verilir.
+# Süslü ayraçlar dengelenince (JSON bitti) okuma biter; en çok 200 satır. İstem yalnızca terminalde gösterilir;
+# JSON yazılırken ekranda görünmez. Değer süreç listesinde görünmez (printf iç komut).
+firebase_girdisi_oku() {
+  local s="" n=0 d=0 basladi="" ac kapa
+  FIREBASE_JSON=""
+  if [ -t 0 ]; then
+    echo "Firebase konsolu > Proje ayarları > Hizmet hesapları > Yeni özel anahtar oluştur"
+    echo "İnen JSON dosyasının tüm içeriğini yapıştırın (görünmez; son } satırından sonra Enter):"
+  fi
+  while [ "$n" -lt 200 ] && { IFS= read -rs s || [ -n "$s" ]; }; do
+    FIREBASE_JSON+="$s"$'\n'
+    n=$((n + 1))
+    ac="${s//[^\{]/}"
+    kapa="${s//[^\}]/}"
+    d=$((d + ${#ac} - ${#kapa}))
+    if [ -n "$ac" ]; then basladi=1; fi
+    if [ -n "$basladi" ] && [ "$d" -le 0 ]; then break; fi
+    s=""
+  done
+  if [ -t 0 ]; then echo; fi
+}
+
+firebase_anahtar() {
+  kok_mu
+  if [ ! -f "$HEDEF/deploy/firebase-kur.php" ] || [ "$#" -gt 0 ]; then
+    site_php deploy/firebase-kur.php "$@" < /dev/null
+    return
+  fi
+  firebase_girdisi_oku
+  printf '%s' "$FIREBASE_JSON" | site_php deploy/firebase-kur.php
+}
+
 ozellik() {
   kok_mu
   site_php deploy/ozellik.php "$@" < /dev/null
@@ -314,6 +350,16 @@ apple_durum() {
   if [ -f "$HEDEF/deploy/apple-iap-kur.php" ]; then
     d="$(site_php deploy/apple-iap-kur.php --durum < /dev/null 2> /dev/null \
       | sed -n 's/^Apple IAP anahtarı: \(var\|yok\)$/\1/p')" || true
+  fi
+  echo "${d:-bilinmiyor (sunucudaki paket eski ya da PHP çalışmadı; root olarak çalıştırın)}"
+}
+
+# "var" / "yok" (hizmet hesabının kendisi ve projesi gösterilmez)
+firebase_durum() {
+  local d=""
+  if [ -f "$HEDEF/deploy/firebase-kur.php" ]; then
+    d="$(site_php deploy/firebase-kur.php --durum < /dev/null 2> /dev/null \
+      | sed -n 's/^Firebase hizmet hesabı: \(var\|yok\)$/\1/p')" || true
   fi
   echo "${d:-bilinmiyor (sunucudaki paket eski ya da PHP çalışmadı; root olarak çalıştırın)}"
 }
@@ -383,6 +429,7 @@ durum() {
     echo "Anahtar:    yok (depo herkese açıksa gerekmez; gizliyse: $KOMUT --anahtar)"
   fi
   echo "Apple IAP anahtarı: $(apple_durum)"
+  echo "Firebase hizmet hesabı: $(firebase_durum)"
   gecici_ac
   if varlik_indir SURUM.txt "$gecici/SURUM.txt" 20; then
     echo "GitHub'da:  $(sed -n 2p "$gecici/SURUM.txt")"
@@ -484,6 +531,7 @@ case "${1:-}" in
   --anahtar) anahtar_kaydet ;;
   --anahtar-sil) anahtar_sil ;;
   --apple-anahtar) shift; apple_anahtar "$@" ;;
+  --firebase-anahtar) shift; firebase_anahtar "$@" ;;
   --ozellik) shift; ozellik "$@" ;;
   --sessiz) SESSIZ=1 guncelle ;;
   --zorla) guncelle --zorla ;;

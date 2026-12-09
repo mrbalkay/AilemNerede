@@ -71,7 +71,7 @@ paket() {
   # Sunucuda root'un sitenin kullanıcısıyla çalıştırdığı gerçek PHP komutları (--apple-anahtar, --ozellik, --durum)
   cp -a src/. "$p/src/"
   cp config/config.example.php "$p/config/"
-  cp deploy/apple-iap-kur.php deploy/ozellik.php "$p/deploy/"
+  cp deploy/apple-iap-kur.php deploy/firebase-kur.php deploy/ozellik.php "$p/deploy/"
   rm -f "$SRV/public_html.zip"
   (cd "$T/paket" && zip -qr "$SRV/public_html.zip" public_html)
   printf '%s-abc\nSürüm: %s\n' "$1" "$1" > "$SRV/SURUM.txt"
@@ -246,11 +246,13 @@ cmp -s "$BETIK" "$AN_KOMUT" || basarisiz 'Kurulu güncelleyici değişmemeliydi'
 adim '--help: Apple anahtarı ve özellik seçenekleri yazılı'
 calistir 0 bash "$BETIK" --help
 icerir "$CIKTI" '--apple-anahtar'
+icerir "$CIKTI" '--firebase-anahtar'
 icerir "$CIKTI" '--ozellik'
 
 adim '--durum: Apple IAP anahtarı yok'
 calistir 0 bash "$BETIK" --durum
 icerir "$CIKTI" 'Apple IAP anahtarı: yok'
+icerir "$CIKTI" 'Firebase hizmet hesabı: yok'
 
 # Deneme anahtarı (EC P-256); Apple'a hiçbir adımda istek gitmez: girdiler Apple'a sormadan önce reddedilir
 APPLE_PEM="$(openssl ecparam -name prime256v1 -genkey -noout 2> /dev/null | openssl pkcs8 -topk8 -nocrypt)"
@@ -278,13 +280,44 @@ icerir "$CIKTI" 'Apple IAP anahtarı: var'
 icermez "$CIKTI" "$APPLE_PARCA"
 icermez "$CIKTI" '57246542'
 
+# Deneme hizmet hesabı (RSA); Google'a hiçbir adımda istek gitmez: girdiler Google'a sormadan önce reddedilir
+FB_PEM="$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2> /dev/null)"
+FB_PARCA="$(printf '%s\n' "$FB_PEM" | sed -n 3p | cut -c5-40)"
+[ -n "$FB_PARCA" ] || basarisiz 'Deneme hizmet hesabı üretilemedi'
+FB_JSON="$(printf '%s\n' "$FB_PEM" | php -r 'echo json_encode(["type" => "service_account", "project_id" => "ailem-nerede-1a2b3", "private_key" => stream_get_contents(STDIN),
+  "client_email" => "x@ailem-nerede-1a2b3.iam.gserviceaccount.com", "token_uri" => "https://oauth2.googleapis.com/token"], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);')"
+
+adim "--firebase-anahtar: borudan okur; yanlış girdi kaydedilmez, Google'a sorulmaz, anahtar görünmez"
+calistir 1 bash -c 'printf "%s\n" "$1" | sed "s/service_account/authorized_user/" | "$0" --firebase-anahtar' "$AN_KOMUT" "$FB_JSON"
+icerir "$CIKTI" 'service_account'
+icerir "$CIKTI" 'kaydedilmedi'
+icermez "$CIKTI" "Google'a soruluyor"
+icermez "$CIKTI" "$FB_PARCA"
+icermez "$CIKTI" 'BEGIN'
+olmamali "$AN_HEDEF/config/firebase.php"
+olmamali "$AN_HEDEF/config/firebase-hizmet-hesabi.php"
+calistir 2 "$AN_KOMUT" --firebase-anahtar --bilinmeyen < /dev/null
+calistir 1 "$AN_KOMUT" --firebase-anahtar --dene < /dev/null
+icerir "$CIKTI" 'Firebase hizmet hesabı: yok'
+
+adim '--durum: kayıtlı Firebase hizmet hesabı "var" görünür (kendisi görünmez)'
+printf '<?php return %s;\n' "$(printf '%s' "$FB_JSON" | php -r 'var_export(stream_get_contents(STDIN));')" > "$AN_HEDEF/config/firebase-hizmet-hesabi.php"
+printf '%s\n' "<?php return ['enabled' => true, 'service_account_file' => __DIR__ . '/firebase-hizmet-hesabi.php'];" > "$AN_HEDEF/config/firebase.php"
+calistir 0 bash "$BETIK" --durum
+icerir "$CIKTI" 'Firebase hizmet hesabı: var'
+icermez "$CIKTI" "$FB_PARCA"
+icermez "$CIKTI" 'ailem-nerede-1a2b3'
+
 adim 'Güncelleme Apple anahtar dosyalarına dokunmaz'
 cp -p "$AN_HEDEF/config/apple-iap.php" "$AN_HEDEF/config/apple-iap-anahtari.php" "$T/"
+cp -p "$AN_HEDEF/config/firebase.php" "$AN_HEDEF/config/firebase-hizmet-hesabi.php" "$T/"
 paket deneme4
 calistir 0 "$AN_KOMUT"
 olmali "$AN_HEDEF/src/deneme4.php"
 cmp -s "$T/apple-iap.php" "$AN_HEDEF/config/apple-iap.php" || basarisiz 'config/apple-iap.php değişti'
 cmp -s "$T/apple-iap-anahtari.php" "$AN_HEDEF/config/apple-iap-anahtari.php" || basarisiz 'config/apple-iap-anahtari.php değişti'
+cmp -s "$T/firebase.php" "$AN_HEDEF/config/firebase.php" || basarisiz 'config/firebase.php değişti'
+cmp -s "$T/firebase-hizmet-hesabi.php" "$AN_HEDEF/config/firebase-hizmet-hesabi.php" || basarisiz 'config/firebase-hizmet-hesabi.php değişti'
 
 adim '--apple-anahtar: sunucudaki paket eskiyse (komut yoksa) önce güncellemesi söylenir'
 mv "$AN_HEDEF/deploy/apple-iap-kur.php" "$T/apple-iap-kur.php"
@@ -293,6 +326,12 @@ icerir "$CIKTI" 'güncelleyin'
 calistir 0 bash "$BETIK" --durum
 icerir "$CIKTI" 'Apple IAP anahtarı: bilinmiyor'
 mv "$T/apple-iap-kur.php" "$AN_HEDEF/deploy/apple-iap-kur.php"
+mv "$AN_HEDEF/deploy/firebase-kur.php" "$T/firebase-kur.php"
+calistir 1 "$AN_KOMUT" --firebase-anahtar < /dev/null
+icerir "$CIKTI" 'güncelleyin'
+calistir 0 bash "$BETIK" --durum
+icerir "$CIKTI" 'Firebase hizmet hesabı: bilinmiyor'
+mv "$T/firebase-kur.php" "$AN_HEDEF/deploy/firebase-kur.php"
 
 adim '--ozellik: izin listesi dışındaki bayrak ve yanlış işlem reddedilir (veritabanına bağlanmadan)'
 calistir 2 "$AN_KOMUT" --ozellik chat ac
@@ -304,9 +343,9 @@ adim "Paketteki PHP root'un terminalinden ayrı çalışır (TIOCSTI ile termina
 # Komutlar gerçek bir terminalde (script) çalıştırılır. Paketteki betiklerin yerine konan yoklayıcı, kontrol
 # terminaline (/dev/tty) ulaşıp ulaşamadığını ve girdisinin terminal olup olmadığını yazar.
 YOKLAMA="$T/yoklama"
-cp -p "$AN_HEDEF/deploy/apple-iap-kur.php" "$AN_HEDEF/deploy/ozellik.php" "$T/"
+cp -p "$AN_HEDEF/deploy/apple-iap-kur.php" "$AN_HEDEF/deploy/firebase-kur.php" "$AN_HEDEF/deploy/ozellik.php" "$T/"
 mkdir -p "$AN_HEDEF/database"
-for f in deploy/apple-iap-kur.php deploy/ozellik.php database/migrate.php; do
+for f in deploy/apple-iap-kur.php deploy/firebase-kur.php deploy/ozellik.php database/migrate.php; do
   printf '<?php $t = @fopen("/dev/tty", "r"); file_put_contents(%s, "%s tty=" . ($t !== false ? "acik" : "yok") . " girdi=" . (stream_isatty(STDIN) ? "terminal" : "degil") . "\\n", FILE_APPEND); echo "Apple IAP anahtarı: yok\\n";\n' \
     "'$YOKLAMA'" "$f" > "$AN_HEDEF/$f"
 done
@@ -314,21 +353,24 @@ terminalde() { timeout 20 script -qec "$1" /dev/null < /dev/null > /dev/null 2>&
 terminalde "bash '$BETIK' --durum"
 terminalde "'$AN_KOMUT' --ozellik"
 terminalde "'$AN_KOMUT' --apple-anahtar --dene"
+terminalde "'$AN_KOMUT' --firebase-anahtar --dene"
 # Gizli girdi root'un kabuğunda okunur, PHP'ye borudan verilir (terminalden yapıştırma yolu)
 timeout 20 script -qec "'$AN_KOMUT' --apple-anahtar" /dev/null <<< $'57246542-96fe-1a63-e053-0824d011072a\n2X9R4HXF34\n-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----' > /dev/null 2>&1 || true
+timeout 20 script -qec "'$AN_KOMUT' --firebase-anahtar" /dev/null <<< $'{\n"type": "service_account"\n}' > /dev/null 2>&1 || true
 # Elle güncelleme: migration da (config.php varken) terminalden ayrı çalışır
 printf '<?php return [];\n' > "$AN_HEDEF/config/config.php"
 paket deneme5
 terminalde "'$AN_KOMUT'"
 printf '%s\n' "$(cat "$YOKLAMA" 2> /dev/null)" | sed 's/^/    | /'
-for f in deploy/apple-iap-kur.php deploy/ozellik.php database/migrate.php; do
+for f in deploy/apple-iap-kur.php deploy/firebase-kur.php deploy/ozellik.php database/migrate.php; do
   icerir "$(cat "$YOKLAMA" 2> /dev/null)" "$f tty="
 done
-[ "$(grep -c . "$YOKLAMA")" -eq 5 ] || basarisiz 'Beş çalıştırmanın beşi de yoklanmalıydı'
+# --durum (Apple + Firebase), --ozellik, Apple --dene ve girdi, Firebase --dene ve girdi, güncelleme (migration)
+[ "$(grep -c . "$YOKLAMA")" -eq 8 ] || basarisiz 'Sekiz çalıştırmanın sekizi de yoklanmalıydı'
 icermez "$(cat "$YOKLAMA")" 'tty=acik'
 icermez "$(cat "$YOKLAMA")" 'girdi=terminal'
 rm -rf "$AN_HEDEF/database" "$AN_HEDEF/config/config.php"
-cp -p "$T/apple-iap-kur.php" "$T/ozellik.php" "$AN_HEDEF/deploy/"
+cp -p "$T/apple-iap-kur.php" "$T/firebase-kur.php" "$T/ozellik.php" "$AN_HEDEF/deploy/"
 
 adim "--apple-anahtar terminalde: istemler root'un kabuğundan gelir, girdi PHP'ye borudan ulaşır"
 CIKTI="$(timeout 20 script -qec "'$AN_KOMUT' --apple-anahtar" /dev/null <<< $'yanlis\n2X9R4HXF34\n'"$APPLE_PEM" 2>&1 || true)"
@@ -338,9 +380,18 @@ icerir "$CIKTI" 'Issuer ID biçimi yanlış'
 icermez "$CIKTI" 'Key ID biçimi yanlış'
 icermez "$CIKTI" "Apple'a soruluyor"
 
+adim "--firebase-anahtar terminalde: istem root'un kabuğundan gelir, JSON PHP'ye borudan ulaşır, ekranda görünmez"
+CIKTI="$(timeout 20 script -qec "'$AN_KOMUT' --firebase-anahtar" /dev/null <<< "${FB_JSON/service_account/authorized_user}" 2>&1 || true)"
+# (script girdiyi okuma başlamadan terminale yazar; o anki yankı testin yapaylığıdır, gösterilmez)
+printf '%s\n' "$CIKTI" | grep -v -- '-----\|PRIVATE\|^[A-Za-z0-9+/=]\{20,\}' | sed 's/^/    | /'
+icerir "$CIKTI" 'Hizmet hesapları > Yeni özel anahtar oluştur'
+icerir "$CIKTI" 'service_account'
+icermez "$CIKTI" "Google'a soruluyor"
+
 adim 'Günlüklerde ve isteklerde anahtar yok'
 anahtar_gorunmez "$(cat "$AN_GUNLUK")" 'güncelleyici günlüğü'
 icermez "$(cat "$AN_GUNLUK")" "$APPLE_PARCA"
+icermez "$(cat "$AN_GUNLUK")" "$FB_PARCA"
 anahtar_gorunmez "$(cat "$T/istekler.log" "$T/sunucu.log")" 'sahte GitHub günlüğü (istek adresleri)'
 olmamali "$AN_KOMUT.yeni"
 [ -z "$(find /tmp -maxdepth 1 -name 'ailemnerede-guncelle.*' -newer "$T/desenler" 2> /dev/null)" ] \

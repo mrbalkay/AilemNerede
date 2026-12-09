@@ -13,6 +13,11 @@ on:
         description: 'iOS: önceki CI çalıştırmalarının bıraktığı "Created via API" geliştirme sertifikalarını iptal et (Apple sertifika sınırı dolduysa)'
         type: boolean
         default: false
+      platform:
+        description: 'Derlenecek platform (yalnızca Android APK gerekiyorsa android: iOS işi atlanır)'
+        type: choice
+        options: [both, android, ios]
+        default: both
 
 env:
   FLUTTER_VERSION: '3.50.2'
@@ -59,7 +64,8 @@ jobs:
     name: Android (APK + AAB)
     needs: denetim
     # Mağaza derlemesi yalnızca elle (Run workflow) ya da v* etiketiyle alınır; her push'ta değil.
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    # Elle başlatmada platform: ios seçildiyse atlanır (etiket derlemesi her zaman ikisini de alır).
+    if: (github.event_name == 'workflow_dispatch' && inputs.platform != 'ios') || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: app } }
     env:
@@ -151,7 +157,8 @@ jobs:
     name: iOS
     needs: denetim
     # Mağaza derlemesi yalnızca elle (Run workflow) ya da v* etiketiyle alınır; her push'ta değil.
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    # Elle başlatmada platform: android seçildiyse atlanır (etiket derlemesi her zaman ikisini de alır).
+    if: (github.event_name == 'workflow_dispatch' && inputs.platform != 'android') || startsWith(github.ref, 'refs/tags/v')
     # Yamalar sürümle aynı macOS/Xcode'la derlenmeli (OTA iş akışı da bunu kullanır). Sabitlemek için
     # depo değişkeni IOS_RUNNER (ör. macos-26); boşsa macos-latest.
     runs-on: ${{ vars.IOS_RUNNER || 'macos-latest' }}

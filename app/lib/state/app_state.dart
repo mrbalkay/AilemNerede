@@ -18,6 +18,7 @@ import '../services/ota_guncelleme.dart' show OtaRizaSorusuKaydi, otaPlatformu;
 import '../services/bildirim_yonlendirme.dart';
 import '../services/kaza_algilama.dart';
 import '../services/kaza_yonlendirme.dart';
+import '../services/sos_yedek.dart';
 import '../services/push.dart';
 import '../widgets/common.dart';
 import '../screens/kaza_algilama_ekrani.dart' show kazaRizasiGovdesi;
@@ -1087,6 +1088,8 @@ class AppState extends ChangeNotifier {
     final secilen = <FeedEvent>[];
     final afetDurumlari = <FeedEvent>[];
     for (final o in yeni) {
+      // Push gösterir. SOS burada işaretlenmez: push'un gerçekten geldiği bilinmiyor (kayıt başarılı olsa da
+      // sunucuda FCM kapalı olabilir); gelirse push yolu işaretler, gelmezse Firebase'siz yedek gösterir
       if (o.telafi ? telafiPushIle : push) continue;
       if (o.olay.type == 'afet_durum') {
         // Kişiye göre hedeflenir: ne gösterileceği çemberin kontrolüne bakılarak belirlenir
@@ -1098,6 +1101,10 @@ class AppState extends ChangeNotifier {
       final e = o.olay;
       // Aynı uyarı kişinin her çemberine ayrı yazılır (pil, yolculuk): bir kez gösterilir
       if (!gorulen.add('${e.type}|${e.actorId}|${e.refId}|${e.title}|${e.body}')) continue;
+      // Arka plan servisi (Firebase'siz yedek), push ya da öbür ortak çemberin olayı bu basışı zaten
+      // gösterdiyse yeniden çalmaz. Aynı etkin SOS'a yeniden basılırsa (yeni olay, aynı ref_id) çalar.
+      final sosNo = e.type == 'sos' ? e.refId : null;
+      if (sosNo != null && !await SosYedekBildirimi.isaretle(sosNo, e.createdAt)) continue;
       secilen.add(e);
     }
     final sos = secilen.where((e) => _sosTurleri.contains(e.type));

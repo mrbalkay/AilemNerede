@@ -32,9 +32,11 @@ return [
 
     // Firebase Cloud Messaging (Android + iOS bildirimleri)
     // Firebase konsolu > Proje ayarları > Hizmet hesapları > Yeni özel anahtar oluştur
+    // Kurulum: ailemnerede-guncelle --firebase-anahtar (docs/KURULUM.md bölüm 3). Yazdığı config/firebase.php
+    // bu iki değerin yerine geçer; config.php'yi elle değiştirmek gerekmez.
     'fcm' => [
         'enabled' => false,
-        // İndirilen JSON'u PHP dosyasına çevirin (docs/KURULUM.md): JSON dosyası public_html altında indirilebilir olurdu
+        // JSON metnini döndüren PHP dosyası: JSON dosyası public_html altında indirilebilir olurdu
         'service_account_file' => __DIR__ . '/firebase-hizmet-hesabi.php',
     ],
 
