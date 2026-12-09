@@ -222,6 +222,16 @@ Future<void> aboneligiYonet() => launchUrl(
       mode: LaunchMode.externalApplication,
     );
 
+/// Kullanım koşulları (abonelik koşullarını da içeren EULA) ve gizlilik politikası; Apple 3.1.2 satın alma
+/// ekranında ikisine de çalışan bağlantı ister. Dil uygulamanınkidir.
+Uri kosullarAdresi() => Uri.parse('${AppConfig.siteBase}${tx('/kosullar', '/en/terms')}');
+Uri gizlilikAdresi() => Uri.parse('${AppConfig.siteBase}${tx('/gizlilik', '/en/privacy')}');
+
+/// Abonelik adı, süresi ve fiyatı tek satırda ("Pro aylık: 1 ay, ₺99,99"); düğme metni kısa kalır
+String abonelikOzeti(String tier, MagazaUrunu u) => u.yillik
+    ? tx('${paketAdi(tier)} yıllık: 1 yıl, ${u.fiyat}', '${paketAdi(tier)} yearly: 1 year, ${u.fiyat}')
+    : tx('${paketAdi(tier)} aylık: 1 ay, ${u.fiyat}', '${paketAdi(tier)} monthly: 1 month, ${u.fiyat}');
+
 /// Bir paketin satın alma bölümü: mağaza fiyatlarıyla aylık ve yıllık düğmeler, yasal metin, geri yükleme.
 class _SatinAl extends StatelessWidget {
   const _SatinAl({required this.tier, required this.cemberAdi, this.cemberId, this.baskaCember, this.kendi});
@@ -237,7 +247,7 @@ class _SatinAl extends StatelessWidget {
   /// Kişinin yükseltilecek aboneliği (Gold kartında, Pro aboneliği olan için)
   final KendiAbonelik? kendi;
 
-  void _ac(String yol) => launchUrl(Uri.parse('${AppConfig.siteBase}$yol'), mode: LaunchMode.externalApplication);
+  void _ac(Uri adres) => launchUrl(adres, mode: LaunchMode.externalApplication);
 
   @override
   Widget build(BuildContext context) {
@@ -249,6 +259,12 @@ class _SatinAl extends StatelessWidget {
     final buMagaza = baska != null && baska.platform == magaza;
     final yukseltilecek = kendi;
     final urunler = tier == 'gold' ? s.goldUrunleri : s.proUrunleri;
+    // Aşağıdaki satın alma düğmeleri görünüyor mu (taşıma ya da başka mağazadan yükseltme durumunda görünmez)
+    final satilabilir = baska == null &&
+        !(yukseltilecek != null && yukseltilecek.platform != magaza) &&
+        !s.yukleniyor &&
+        s.hazir &&
+        urunler.isNotEmpty;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (baska != null) ...[
         Text(
@@ -316,6 +332,10 @@ class _SatinAl extends StatelessWidget {
       if (s.bilgi != null)
         Padding(padding: const EdgeInsets.only(top: 8), child: Text(s.bilgi!, style: const TextStyle(color: Renk.deniz, fontWeight: FontWeight.w600))),
       const SizedBox(height: 8),
+      // Satın alma düğmeleri görünüyorsa her aboneliğin adı, süresi ve fiyatı ayrıca yazılır
+      if (satilabilir)
+        for (final u in urunler)
+          Text(abonelikOzeti(tier, u), style: const TextStyle(fontSize: 12, color: Renk.murekkep, fontWeight: FontWeight.w700, height: 1.4)),
       Text(
         tx(
           '$ad, "$cemberAdi" çemberinin tüm üyeleri için geçerlidir. Ödeme, onayınla ${ios ? 'Apple Kimliği' : 'Google Play'} hesabından alınır. '
@@ -328,8 +348,8 @@ class _SatinAl extends StatelessWidget {
         style: const TextStyle(fontSize: 12, color: Renk.gri, height: 1.4),
       ),
       Wrap(children: [
-        TextButton(onPressed: () => _ac(tx('/kosullar', '/en/terms')), child: Text(tx('Kullanım koşulları', 'Terms of use'))),
-        TextButton(onPressed: () => _ac(tx('/gizlilik', '/en/privacy')), child: Text(tx('Gizlilik politikası', 'Privacy policy'))),
+        TextButton(onPressed: () => _ac(kosullarAdresi()), child: Text(tx('Kullanım koşulları (EULA)', 'Terms of Use (EULA)'))),
+        TextButton(onPressed: () => _ac(gizlilikAdresi()), child: Text(tx('Gizlilik politikası', 'Privacy Policy'))),
         TextButton(onPressed: s.isleniyor ? null : s.geriYukle, child: Text(tx('Satın alımları geri yükle', 'Restore purchases'))),
       ]),
     ]);

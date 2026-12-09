@@ -58,6 +58,22 @@ class GonderTesti(unittest.TestCase):
         self.assertEqual(self.gonder('pro'), 0, '\n'.join(self.cikti))
         self.assertEqual(len(self.sahte.postlar('/v1/reviewSubmissionItems')), 2)  # grup + SV1
 
+    def test_bagli_build_baska_surumunse_gonderilmez(self):
+        hazir_magaza(self.sahte)
+        self.sahte.build_surumleri = {'B1': '1.1.0'}
+        self.assertEqual(self.gonder('pro'), 1)
+        self.assertEqual(self.sahte.gonderimler['RS1']['state'], 'READY_FOR_REVIEW')
+        m = '\n'.join(self.cikti)
+        self.assertIn('1.1.0', m)
+        self.assertIn('GÖNDERİLMEDİ', m)
+
+    def test_build_bagli_degilse_gonderilmez(self):
+        hazir_magaza(self.sahte)
+        self.sahte.surumler[0]['build'] = None
+        self.assertEqual(self.gonder('yok'), 1)
+        self.assertEqual(self.sahte.gonderimler['RS1']['state'], 'READY_FOR_REVIEW')
+        self.assertIn('build', '\n'.join(self.cikti))
+
     def test_hazir_olmayan_abonelikle_gonderilmez(self):
         hazir_magaza(self.sahte)
         self.sahte.abonelikler['S0']['state'] = 'MISSING_METADATA'

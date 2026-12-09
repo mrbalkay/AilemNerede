@@ -213,6 +213,8 @@ Varsayılan hedef `/home/$AN_KULLANICI/web/ailemnerede.balkay.net/public_html`'d
 - Erişim anahtarını gir ya da yenile: `ailemnerede-guncelle --anahtar` (sil: `--anahtar-sil`)
 - Günlük: `/var/log/ailemnerede-guncelle.log`. Zamanlanmış görev ayrıntıyı yalnızca günlüğe yazar; bir hata ilk kez çıktığında cron root'a bir e-posta gönderir, aynı hata tekrarlandıkça yeniden göndermez.
 - Kapat: `ailemnerede-guncelle --kaldir`
+- Apple In-App Purchase anahtarını kur ya da yenile: `ailemnerede-guncelle --apple-anahtar` (bölüm 4.3)
+- Mağaza bayrağını aç/kapat: `ailemnerede-guncelle --ozellik premium ac` (bölüm 4.3)
 
 #### Gizli depo
 
@@ -251,6 +253,30 @@ Anahtarın süresi dolarsa ya da silinirse güncelleyici günlüğe açık bir h
 4. Actions > `VPS'e yayın` > Run workflow. Ya da `main` dalına gönderin.
 
 Yayın; web uygulamasını derler, `public_html` paketini üretir, `rsync` ile yükler ve yeni migration'ları uygular. `config/config.php`, kurulum kilidi, Firebase ve mağaza anahtarları sunucuda kalır. Kurulum sihirbazı henüz çalıştırılmadıysa migration adımı atlanır.
+
+### 4.3 Apple abonelik anahtarı ve mağaza bayrakları (SSH)
+
+Pro aboneliğinin Apple satın alımları sunucuda App Store Server API ile doğrulanır. Anahtar PHP dosyası elle düzenlenmeden tek komutla kurulur.
+
+1. App Store Connect > **Kullanıcılar ve Erişim** (Users and Access) > **Entegrasyonlar** (Integrations) > **In-App Purchase** > **+** ile anahtar oluşturun. TestFlight'a yükleme için kullanılan App Store Connect API anahtarı (Team Keys) bu iş için geçmez.
+2. Sayfanın üstündeki **Issuer ID**'yi ve anahtarın 10 karakterlik **Key ID**'sini not edin, `.p8` dosyasını indirin. Apple bu dosyayı **yalnızca bir kez** indirtir; güvenli bir yerde saklayın.
+3. Sunucuda root olarak:
+   ```bash
+   ailemnerede-guncelle --apple-anahtar
+   ```
+   Issuer ID, Key ID ve `.p8` içeriğini sorar (`.p8` yapıştırılırken görünmez; `-----END PRIVATE KEY-----` satırından sonra Enter). Biçimleri denetler, anahtarı Apple'da dener, `config/apple-iap.php` ve `config/apple-iap-anahtari-KEYID.php` dosyalarını sitenin kullanıcısıyla (PHP-FPM okuyabilsin diye) 640 izinle yazar. `config.php` değişmez; güncellemeler ve `VPS'e yayın` bu dosyalara dokunmaz. Apple anahtarı reddederse (HTTP 401) kaydedilmez ve nedenleri sıralanır.
+4. Kayıtlı anahtarı yeniden denemek: `ailemnerede-guncelle --apple-anahtar --dene`. Var mı: `ailemnerede-guncelle --durum` (`Apple IAP anahtarı: var/yok`; anahtar gösterilmez).
+
+Ayrıntı ve sonraki adımlar: [TAM-PAKET.md](TAM-PAKET.md) > "Pro ve Gold aboneliğini açma".
+
+Mağaza bayrakları yönetim paneli dışında SSH'tan da açılıp kapatılabilir; sitenin veritabanı ayarları kullanılır, değişiklik yönetim paneli işlem günlüğüne yazılır (IP yerine `SSH`):
+
+```bash
+ailemnerede-guncelle --ozellik                  # premium, gold_sale, crash_detection durumları
+ailemnerede-guncelle --ozellik premium ac       # ya da: kapat
+```
+
+Yalnızca bu üç bayrak değiştirilebilir; `gold_sale`, `crash_detection` açık değilken açılmaz. Güncelleyici kurulu değilse sitenin kullanıcısıyla `php deploy/apple-iap-kur.php` ve `php deploy/ozellik.php premium ac` aynı işi yapar.
 
 ## 5. Uygulama imzalama
 

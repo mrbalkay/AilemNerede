@@ -33,6 +33,17 @@ final class Config
         $local = is_file($dir . '/config.php') ? require $dir . '/config.php' : [];
         self::$data = array_replace_recursive($example, is_array($local) ? $local : []);
 
+        // Apple In-App Purchase anahtarı (deploy/apple-iap-kur.php yazar): config.php'ye dokunmadan
+        // store.apple'ın kimlik alanlarını verir; varsa config.php'deki değerlerin yerine geçer. Okunamazsa yok sayılır.
+        $apple = is_readable($dir . '/apple-iap.php') ? require $dir . '/apple-iap.php' : null;
+        if (is_array($apple)) {
+            foreach (['issuer_id', 'key_id', 'private_key_file'] as $k) {
+                if (is_string($apple[$k] ?? null) && $apple[$k] !== '') {
+                    self::$data['store']['apple'][$k] = $apple[$k];
+                }
+            }
+        }
+
         foreach (self::ENV_MAP as $env => $key) {
             $value = getenv($env);
             if ($value !== false && $value !== '') {

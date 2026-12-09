@@ -53,7 +53,7 @@
         "tr": {"ad": "Pro 1 Ay", "aciklama": "90 gün geçmiş, 100 yer ve sürüş raporu"},
         "en-US": {"ad": "Pro Monthly", "aciklama": "90-day history, 100 places, driving report"}
       },
-      "inceleme_notu": "Auto-renewable subscription (1 month) for the Pro plan: 90 days of location history instead of 30, 100 places per circle instead of 30, and a driving report. One purchase covers the buyer's whole family circle; the server validates the transaction with the App Store Server API. Where to buy: sign in with the demo account (App Review Information), then Me > Plans > Pro > Monthly. Restore: 'Restore purchases' on the same screen. Works in the sandbox environment. Manage or cancel: Me > Plans > Manage subscription."
+      "inceleme_notu": "Auto-renewable subscription (1 month) for the Pro plan: 90 days of location history instead of 30, 100 places per circle instead of 30, and a driving report. One purchase covers the buyer's whole family circle; the server validates the transaction with the App Store Server API. Where to buy: sign in with the demo account (App Review Information), then Me > Plans > Pro > Monthly. Restore: 'Restore purchases' on the same screen. Works in the sandbox environment. Manage or cancel: Me > Plans > Manage subscription. After purchase, the driving report: Map > tap Emma or Leo > Driving report (the demo circle has sample trips from the last three weeks)."
     },
     {
       "kimlik": "ailemnerede_pro_yillik",
@@ -67,7 +67,7 @@
         "tr": {"ad": "Pro 12 Ay", "aciklama": "90 gün geçmiş, 100 yer ve sürüş raporu"},
         "en-US": {"ad": "Pro Yearly", "aciklama": "90-day history, 100 places, driving report"}
       },
-      "inceleme_notu": "Auto-renewable subscription (1 year) for the Pro plan: 90 days of location history instead of 30, 100 places per circle instead of 30, and a driving report. One purchase covers the buyer's whole family circle; the server validates the transaction with the App Store Server API. Where to buy: sign in with the demo account (App Review Information), then Me > Plans > Pro > Yearly. Restore: 'Restore purchases' on the same screen. Works in the sandbox environment. Manage or cancel: Me > Plans > Manage subscription."
+      "inceleme_notu": "Auto-renewable subscription (1 year) for the Pro plan: 90 days of location history instead of 30, 100 places per circle instead of 30, and a driving report. One purchase covers the buyer's whole family circle; the server validates the transaction with the App Store Server API. Where to buy: sign in with the demo account (App Review Information), then Me > Plans > Pro > Yearly. Restore: 'Restore purchases' on the same screen. Works in the sandbox environment. Manage or cancel: Me > Plans > Manage subscription. After purchase, the driving report: Map > tap Emma or Leo > Driving report (the demo circle has sample trips from the last three weeks)."
     }
   ]
 }

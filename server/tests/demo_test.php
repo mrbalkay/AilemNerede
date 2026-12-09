@@ -90,6 +90,9 @@ try {
     $ykayit = gmdate('Y-m-d H:i:s', time() - 3600) . '.000';
     Db::run('INSERT INTO locations (user_id, lat, lng, accuracy, battery, charging, recorded_at) VALUES (?, 39.9, 32.85, 10, 50, 0, ?), (?, 39.91, 32.86, 10, 49, 0, ?)', [$yabanciId, $ykayit, $yabanciId, $ykayit]);
     Db::run('INSERT INTO last_locations (user_id, lat, lng, accuracy, battery, charging, recorded_at) VALUES (?, 39.91, 32.86, 10, 49, 0, ?)', [$yabanciId, $ykayit]);
+    Db::insert('trips', ['user_id' => $yabanciId, 'started_at' => gmdate('Y-m-d H:i:s', time() - 86400 * 3), 'ended_at' => gmdate('Y-m-d H:i:s', time() - 86400 * 3 + 900), 'distance_m' => 4200]);
+    Db::insert('subscriptions', ['user_id' => $yabanciId, 'circle_id' => $yabanciC, 'platform' => 'apple', 'product_id' => 'ailemnerede_pro_aylik',
+        'original_transaction_id' => 'yabanci-sandbox', 'status' => 'active', 'environment' => 'sandbox', 'expires_at' => gmdate('Y-m-d H:i:s', time() + 3600)]);
     foreach (['arrive', 'leave'] as $tip) {
         Db::insert('events', ['circle_id' => $yabanciC, 'actor_id' => $yabanciId, 'type' => $tip, 'place_id' => $yabanciYer, 'data' => '{"name":"Gerçek","place_name":"Home"}', 'created_at' => gmdate('Y-m-d H:i:s', time() - 1800)]);
     }
@@ -102,6 +105,8 @@ try {
         'last' => Db::one('SELECT lat, lng, battery, recorded_at FROM last_locations WHERE user_id = ?', [$yabanciId]),
         'events' => Db::all('SELECT id, type, place_id, data, created_at FROM events WHERE circle_id = ? ORDER BY id', [$yabanciC]),
         'consents' => (int) Db::value('SELECT COUNT(*) FROM consents WHERE user_id = ?', [$yabanciId]),
+        'trips' => Db::all('SELECT id, started_at, distance_m FROM trips WHERE user_id = ? ORDER BY id', [$yabanciId]),
+        'subscriptions' => Db::all('SELECT id, status, environment FROM subscriptions WHERE user_id = ? ORDER BY id', [$yabanciId]),
     ];
     $yabanciIlk = $yabanciDurum();
 
@@ -125,6 +130,7 @@ try {
         'consents' => (int) Db::value('SELECT COUNT(*) FROM consents'),
         'events' => (int) Db::value('SELECT COUNT(*) FROM events'),
         'locations' => (int) Db::value('SELECT COUNT(*) FROM locations'),
+        'trips' => (int) Db::value('SELECT COUNT(*) FROM trips'),
     ];
     $ilk = $sayilar();
     $demoOlaylar = static fn () => Db::all("SELECT id, actor_id, type, place_id, created_at FROM events WHERE circle_id <> ? AND type IN ('arrive','leave') ORDER BY id", [$yabanciC]);
@@ -164,6 +170,19 @@ try {
     check('Alex şifresi ortamdan; Emma/Leo bu şifreyle giremez', password_verify($sifre, $u['alex']['password_hash']) && !password_verify($sifre, $u['emma']['password_hash']) && !password_verify($sifre, $u['leo']['password_hash']));
     $riza = Db::all('SELECT type, granted FROM consents WHERE user_id = ? ORDER BY type', [$u['alex']['id']]);
     check('rızalar: KVKK + konum evet, yolculuk özeti ve yurt dışı bildirim hayır', array_column($riza, 'granted', 'type') == ['kvkk_notice' => 1, 'location' => 1, 'push_abroad' => 0, 'trip_summary' => 0], $riza);
+    // Pro'nun sürüş raporu incelemede boş görünmesin: Emma ve Leo yolculuk özetini (güncel rıza metniyle) paylaşır
+    foreach (['emma', 'leo'] as $k) {
+        check("$k: yolculuk özeti paylaşılıyor (güncel rıza)", \AilemNerede\Services\Circles::hizGorunur((int) $u[$k]['id']));
+        $y = Db::one('SELECT COUNT(*) n, MIN(started_at) a, MAX(started_at) b, MIN(distance_m) d FROM trips WHERE user_id = ?', [$u[$k]['id']]);
+        check("$k: örnek yolculuklar (son 3 hafta, 7 günden eskiler de var, 30 günlük saklamadan genç)", (int) $y['n'] >= 8
+            && strtotime($y['a'] . ' UTC') < time() - 8 * 86400 && strtotime($y['a'] . ' UTC') > time() - 25 * 86400
+            && strtotime($y['b'] . ' UTC') > time() - 86400 && (int) $y['d'] > 1000, $y);
+    }
+    check('yolculuk bitişi başlangıcından sonra ve İstanbul\'da', (int) Db::value(
+        'SELECT COUNT(*) FROM trips WHERE user_id IN (?, ?) AND (ended_at <= started_at OR start_lat NOT BETWEEN 40.8 AND 41.3 OR end_lng NOT BETWEEN 28.6 AND 29.4 OR max_speed_kmh < avg_speed_kmh)',
+        [$u['emma']['id'], $u['leo']['id']]
+    ) === 0);
+    check('Alex\'e örnek yolculuk yazılmaz (gerçek cihazı yazar)', (int) Db::value('SELECT COUNT(*) FROM trips WHERE user_id = ?', [$u['alex']['id']]) === 0);
 
     $c = Db::one("SELECT * FROM circles WHERE name = 'Demo Family' AND id <> ?", [$yabanciC]);
     check('demo çemberi ayrı oluşturuldu', $c !== null, $c);
@@ -183,6 +202,20 @@ try {
     $nerede = static fn (int $uid) => Db::value('SELECT p.name FROM place_presence pp JOIN places p ON p.id = pp.place_id WHERE pp.user_id = ? AND pp.inside = 1', [$uid]);
     check('Emma okulda, Leo evde', $nerede((int) $u['emma']['id']) === 'School' && $nerede((int) $u['leo']['id']) === 'Home');
     check('akışta varış/ayrılış olayları', (int) Db::value("SELECT COUNT(*) FROM events WHERE circle_id = ? AND type IN ('arrive','leave')", [$c['id']]) >= 6);
+
+    echo "Demo çemberindeki sandbox Pro kaydı\n";
+    // İnceleme öncesi deneme ya da önceki incelemecinin satın alımı çemberi Pro bırakırsa Paketler'de satın alma
+    // düğmeleri görünmez: kurulum demo çemberinin sandbox kayıtlarını siler; canlı (production) kayda dokunmaz
+    $abone = static fn (string $txn, string $ortam) => Db::insert('subscriptions', ['user_id' => $u['alex']['id'], 'circle_id' => $c['id'],
+        'platform' => 'apple', 'product_id' => 'ailemnerede_pro_yillik', 'original_transaction_id' => $txn, 'status' => 'active',
+        'environment' => $ortam, 'expires_at' => gmdate('Y-m-d H:i:s', time() + 3600)]);
+    $abone('demo-sandbox', 'sandbox');
+    $abone('demo-canli', 'production');
+    [$kod, $out] = calistir('database/demo_seed.php', $env);
+    $kalan = Db::all('SELECT original_transaction_id t FROM subscriptions WHERE circle_id = ? ORDER BY id', [$c['id']]);
+    check('demo çemberinin sandbox aboneliği silinir, canlı kayıt kalır', $kod === 0 && array_column($kalan, 't') === ['demo-canli'] && str_contains($out, 'sandbox'), [$kalan, $out]);
+    check('demo dışı çemberin sandbox aboneliğine dokunulmaz', $yabanciDurum() == $yabanciIlk, $yabanciDurum());
+    Db::run("DELETE FROM subscriptions WHERE original_transaction_id = 'demo-canli'");
 
     echo "Tazeleme\n";
     $once = $sayilar();

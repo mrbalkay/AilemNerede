@@ -217,19 +217,34 @@ final class Magaza
 
     private static function appleJwt(): string
     {
+        $jwt = self::appleJwtUret(
+            (string) Config::get('store.apple.issuer_id'),
+            (string) Config::get('store.apple.key_id'),
+            (string) self::appleKey(),
+            (string) Config::get('store.apple.bundle_id', Config::get('mobile.ios_bundle_id', ''))
+        );
+        if ($jwt === null) {
+            error_log('[ailemnerede] App Store JWT imzalanamadı');
+            throw self::notConfigured();
+        }
+        return $jwt;
+    }
+
+    /** App Store Server API için ES256 JWT (30 dakika geçerli). İmzalanamazsa null. */
+    public static function appleJwtUret(string $issuerId, string $keyId, string $pem, string $bundleId): ?string
+    {
         $now = time();
-        $header = GoogleAuth::b64((string) json_encode(['alg' => 'ES256', 'kid' => (string) Config::get('store.apple.key_id'), 'typ' => 'JWT']));
+        $header = GoogleAuth::b64((string) json_encode(['alg' => 'ES256', 'kid' => $keyId, 'typ' => 'JWT']));
         $claims = GoogleAuth::b64((string) json_encode([
-            'iss' => (string) Config::get('store.apple.issuer_id'),
+            'iss' => $issuerId,
             'iat' => $now,
             'exp' => $now + 1800,
             'aud' => 'appstoreconnect-v1',
-            'bid' => (string) Config::get('store.apple.bundle_id', Config::get('mobile.ios_bundle_id', '')),
+            'bid' => $bundleId,
         ]));
         $der = '';
-        if (!openssl_sign("$header.$claims", $der, (string) self::appleKey(), OPENSSL_ALGO_SHA256)) {
-            error_log('[ailemnerede] App Store JWT imzalanamadı');
-            throw self::notConfigured();
+        if ($pem === '' || !@openssl_sign("$header.$claims", $der, $pem, OPENSSL_ALGO_SHA256)) {
+            return null;
         }
         return "$header.$claims." . GoogleAuth::b64(self::derToRaw($der));
     }
@@ -251,7 +266,8 @@ final class Magaza
         return $out;
     }
 
-    private static function appleKey(): ?string
+    /** Yapılandırılmış Apple anahtarının PEM metni (dosya yoksa ya da okunamıyorsa null) */
+    public static function appleKey(): ?string
     {
         $file = (string) Config::get('store.apple.private_key_file', '');
         if ($file === '' || !is_readable($file)) {

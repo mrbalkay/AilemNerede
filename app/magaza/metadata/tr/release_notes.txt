@@ -1,5 +1,7 @@
 Bu sürümde:
 
+• Sade görünüm: Akıllı telefonu az kullanan büyüklerimiz için büyük yazı ve büyük düğmelerle tek ekran. "İyiyim" düğmesiyle ailene iyi olduğunu tek dokunuşla bildirirsin; "Yardım çağır" geri sayımla acil uyarı gönderir. Ailenin durumu düz cümlelerle yazılır; yakınlarını ve 112'yi tek dokunuşla ararsın. Ben > Sade görünüm'den açılır, yalnızca o telefonda geçerlidir.
+• Pro: 90 günlük konum geçmişi, çember başına 100 yer ve sürüş raporu. Aylık ya da yıllık abonelik; tek abonelik bütün çemberi kapsar. Ben > Paketler. Bugün kullandığın her şey ücretsiz kalır.
 • Afet modu: AFAD büyük bir deprem yayımladığında depremin yakınındaki aile üyelerine "İyi misin?" diye sorulur. Yanıtlar, son konumlar ve buluşma noktası tek ekranda. Ben > Afet hazırlığı'ndan kendin de başlatabilir, önce deneme olarak gönderebilirsin.
 • İnternetsiz yedek: Yanıtın gönderilemezse seçtiğin kişilere konumunla hazır bir SMS açılır.
 • Afet hazırlığı: Aile buluşma noktası, afet çantası ve son kullanma tarihi hatırlatıcısı, son depremler (Kaynak: AFAD).

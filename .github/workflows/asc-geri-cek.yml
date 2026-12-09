@@ -1,0 +1,55 @@
+name: App Store sürümünü geri çek
+
+# Yalnızca elle çalışır: Actions > App Store sürümünü geri çek > Run workflow
+# İncelemeyi bekleyen (WAITING_FOR_REVIEW) iOS sürümünü incelemeden geri çeker ve sürüm numarasını
+# değiştirir (ör. 1.2.0 → 1.2.5). Build, metinler ve abonelik tanımları değişmez; incelemeye GÖNDERMEZ.
+#   durum     salt okunur (varsayılan): gönderimi, içindeki tüm öğeleri ve yapılacakları yazar; önce bunu çalıştırın
+#   geri-cek  gönderimi iptal eder, sürüm düzenlenebilir olana kadar bekler, numarayı değiştirir
+# İptal gönderimin tamamını geri çeker: gönderimde sürümden başka öğe varsa diger_ogelerle_de olmadan reddedilir.
+# Reddedilmiş sürümün açık (UNRESOLVED_ISSUES) gönderimi de iptal edilir (Apple ikinci gönderim açtırmaz).
+# Tekrar çalıştırılabilir: ikinci çalıştırma (zaten geri çekilmiş, zaten 1.2.5) hiçbir şey yazmaz.
+# Sürüm ya da gönderim IN_REVIEW ise (Apple incelemeye başladıysa) reddedilir; incelemedeyken_de ile yine de geri çekilir.
+# surum, app/pubspec.yaml sürümüyle aynı değilse hiçbir şey yapılmaz.
+# Betik: .github/scripts/asc_geri_cek.py. Sıra: docs/MAGAZA.md > "1.2.5 yayın sırası".
+on:
+  workflow_dispatch:
+    inputs:
+      islem:
+        description: 'durum: salt okunur, geri-cek: incelemeden geri çek ve sürüm numarasını değiştir'
+        type: choice
+        options: [durum, geri-cek]
+        default: durum
+      surum:
+        description: 'Yeni sürüm numarası (app/pubspec.yaml ile aynı olmalı)'
+        type: string
+        required: true
+        default: '1.2.5'
+      incelemedeyken_de:
+        description: 'Apple incelemeye başladıysa (IN_REVIEW) da geri çek (inceleme yarıda kalır)'
+        type: boolean
+        default: false
+      diger_ogelerle_de:
+        description: 'Gönderimde sürümden başka öğeler (abonelik vb.) varsa onları da geri çek'
+        type: boolean
+        default: false
+
+concurrency: { group: magaza, cancel-in-progress: false }
+
+jobs:
+  geri-cek:
+    name: Geri çek (${{ inputs.islem }}, ${{ inputs.surum }})
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Sürümler sabit; App Store Connect anahtarı bu adımda ortamda yok
+      - run: pip install --quiet 'pyjwt[crypto]==2.15.1' 'cryptography==51.0.1' 'requests==2.34.2'
+      # Girdiler betiğe ortamdan verilir (komut satırına gömülmez)
+      - run: python3 .github/scripts/asc_geri_cek.py
+        env:
+          ASC_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ISLEM: ${{ inputs.islem }}
+          SURUM: ${{ inputs.surum }}
+          INCELEMEDEYKEN_DE: ${{ inputs.incelemedeyken_de }}
+          DIGER_OGELERLE_DE: ${{ inputs.diger_ogelerle_de }}

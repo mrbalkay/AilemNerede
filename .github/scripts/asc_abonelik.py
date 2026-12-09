@@ -259,7 +259,8 @@ def inceleme_korumasi(asc, app_id):
         for d in INCELEMEDE:
             if d in durumlar:
                 raise Durdur(f'Sürüm {a.get("versionString")} incelemede ({d}). İnceleme sürerken abonelik kurulmaz ve '
-                             'gönderime eklenmez; inceleme bitince yeniden çalıştırın (durum işlemi her zaman çalışır).')
+                             'gönderime eklenmez; inceleme bitince yeniden çalıştırın ya da sürümü önce "App Store sürümünü '
+                             'geri çek" iş akışıyla geri çekin (durum işlemi her zaman çalışır).')
 
 
 # ---------------------------------------------------------------- kurulum (adım 1-10)
@@ -785,6 +786,25 @@ def pubspec_surumu(yol):
         return f.read().split('version:')[1].split()[0].split('+')[0]
 
 
+def build_denetle(asc, ver, surum):
+    """Sürüme bağlı build'in o sürüm için derlendiğini doğrular; değilse Durdur.
+
+    Geri çekilip yeniden adlandırılan sürüm (1.2.0 → 1.2.5) eski build'ini taşır: Apple bunu ya reddeder ya da
+    inceleme ekibi eski ikiliyi görür. Doğru build'i asc-hazirla bağlar (TestFlight'ta VALID olunca).
+    """
+    bid = iliski(ver, 'build').get('id')
+    if not bid:
+        raise Durdur(f'Sürüm {surum} için build bağlı değil; {surum} build\'i TestFlight\'ta işlenince (VALID) '
+                     'asc-hazirla iş akışını çalıştırın.')
+    _, r = asc.istek('GET', f'/v1/builds/{bid}/preReleaseVersion')
+    build_surumu = ((r.get('data') or {}).get('attributes') or {}).get('version')
+    if build_surumu != surum:
+        raise Durdur(f'Sürüm {surum}\'e bağlı build {build_surumu or "?"} sürümü için derlenmiş (geri çekilen sürümden kalmış '
+                     f'olabilir); {surum} ile gönderilemez. {surum} build\'i TestFlight\'ta işlenince (VALID) asc-hazirla '
+                     'iş akışını yeniden çalıştırın; o build\'i bağlar.')
+    return bid
+
+
 def taslak_gonderim(asc, app_id):
     data, _ = asc.hepsi('/v1/reviewSubmissions', {'filter[app]': app_id, 'filter[platform]': 'IOS', 'filter[state]': 'READY_FOR_REVIEW'})
     if data:
@@ -799,8 +819,8 @@ def gonder_ekle(asc, app_id, spec, secilen, pubspec, yaz=print):
     vs, _ = asc.hepsi(f'/v1/apps/{app_id}/appStoreVersions', {'filter[platform]': 'IOS', 'filter[versionString]': surum, 'include': 'build'})
     ver = vs[0] if vs else None
     yeni = ver is not None and surum_durumu(ver) in SURUM_GONDERILEBILIR
-    if yeni and not iliski(ver, 'build').get('id'):
-        raise Durdur(f'Sürüm {surum} için build bağlı değil; önce asc-hazirla iş akışını çalıştırın.')
+    if yeni:
+        build_denetle(asc, ver, surum)
     if not yeni:
         grup = _grup_bul(asc, app_id, spec)
         data, _ = asc.hepsi(f'/v1/subscriptionGroups/{grup["id"]}/subscriptions', {'limit': 200})
