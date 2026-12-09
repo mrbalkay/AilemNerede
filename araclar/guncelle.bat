@@ -23,8 +23,10 @@ exit /b %KOD%
 #   2. bu dosyanın yanındaki github-anahtari.txt (ilk satır)
 # GitHub CLI'ın (gh) girişi kullanılmaz: o anahtar genellikle tüm depolarınıza yazma yetkisi verir.
 # github-anahtari.txt'yi kimseyle paylaşmayın, hiçbir depoya eklemeyin (depoda .gitignore'dadır).
-# git kuruluysa kaynak kod git ile alınır; anahtar kullanılmaz, git'in kendi GitHub girişi
-# (Git Credential Manager) gerekir. Anahtar paket ve git'siz (zip) indirmede kullanılır.
+# git kuruluysa kaynak kod git ile alınır. Anahtar varsa git'e yalnızca bu çalıştırma için ve
+# yalnızca depo adresinin sunucusuna verilir (komut satırına ve git ayarlarına yazılmaz); yoksa
+# git'in kendi GitHub girişi (Git Credential Manager) kullanılır. git yine alamazsa ve anahtar
+# varsa kaynak kod zip olarak indirilir.
 #
 # Değiştirilebilir: AN_DEPO (sahip/ad), AN_PAKET_ETIKETI; deneme için: AN_PAKET_URL (anahtarsız
 # paket adresi), AN_KAYNAK_URL (git clone adresi), AN_KAYNAK_ZIP_URL (anahtarsız zip adresi), AN_API
@@ -119,6 +121,36 @@ function PaketIndir($ad, $hedef) {
 }
 
 # Anahtarsız indirmede 404: depo gizli olabilir
+# Anahtarı git'e ortam değişkenleriyle verir (git 2.31+: GIT_CONFIG_COUNT). Yalnızca https adresinin
+# kendi sunucusuna gönderilir; git ayar dosyalarına ve komut satırına yazılmaz. İş bitince GitAnahtarKaldir.
+function GitAnahtarVer($adres) {
+    $env:GIT_TERMINAL_PROMPT = '0'
+    $env:GCM_INTERACTIVE = 'never'
+    if (-not $anahtar -or $adres -notmatch '^(https://[^/]+/)') { return }
+    $kapsam = $Matches[1]
+    $b64 = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$anahtar"))
+    $env:GIT_CONFIG_COUNT = '1'
+    $env:GIT_CONFIG_KEY_0 = "http.$kapsam.extraheader"
+    $env:GIT_CONFIG_VALUE_0 = "AUTHORIZATION: basic $b64"
+}
+function GitAnahtarKaldir {
+    foreach ($ad in 'GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0', 'GIT_TERMINAL_PROMPT', 'GCM_INTERACTIVE') {
+        Remove-Item -LiteralPath "Env:$ad" -ErrorAction SilentlyContinue
+    }
+}
+
+# Kaynak kodun zip'i: anahtar varsa API zipball (yönlendirme anahtarsız), yoksa herkese açık adres
+function KaynakZip($yeniRepo) {
+    $zip = Join-Path $gecici 'kaynak.zip'
+    if ($anahtar) { ApiIstegi "repos/$depo/zipball/main" 'application/vnd.github+json' $zip }
+    else { Indir $kaynakZipAdres $zip }
+    $acik = Join-Path $gecici 'kaynak'
+    Expand-Archive -LiteralPath $zip -DestinationPath $acik -Force
+    $ic = Get-ChildItem -LiteralPath $acik -Directory | Select-Object -First 1
+    Move-Item -LiteralPath $ic.FullName -Destination $yeniRepo
+    Set-Content -LiteralPath (Join-Path $yeniRepo $zipIsareti) -Value 'guncelle.bat bu klasörü her çalıştırmada yeniden indirir; buradaki değişiklikler silinir.' -Encoding UTF8
+}
+
 function GizliDepoIpucu($hata) {
     if (-not $anahtar -and $hata.Exception.Message -match '404') {
         Write-Host 'Depo gizliyse GitHub erişim anahtarı gerekir (guncelle.bat dosyasının başındaki açıklamaya bakın).' -ForegroundColor Yellow
@@ -167,8 +199,12 @@ try {
         Toparla $repo
         $git = Get-Command git -ErrorAction SilentlyContinue
         if ($git -and (Test-Path -LiteralPath (Join-Path $repo '.git'))) {
-            git -C $repo fetch --quiet origin main
-            if ($LASTEXITCODE -ne 0) { throw 'git fetch başarısız.' }
+            GitAnahtarVer ([string](git -C $repo remote get-url origin))
+            try { git -C $repo fetch --quiet origin main } finally { GitAnahtarKaldir }
+            if ($LASTEXITCODE -ne 0) {
+                if ($anahtar) { throw "git fetch başarısız. git 2.31'den eskiyse güncelleyin ya da repo klasörünü silin (zip ile yeniden indirilir)." }
+                throw "git fetch başarısız (depo gizliyse github-anahtari.txt gerekir; dosyanın başındaki açıklamaya bakın)."
+            }
             git -C $repo checkout --quiet main
             if ($LASTEXITCODE -ne 0) { throw 'main dalına geçilemedi (kaydedilmemiş değişiklik olabilir).' }
             git -C $repo merge --ff-only --quiet origin/main
@@ -176,19 +212,20 @@ try {
             Write-Host ('repo güncel: ' + (git -C $repo log -1 --format='%h %s'))
         } else {
             $yeniRepo = Join-Path $gecici 'repo'
+            $gitIle = $false
             if ($git) {
-                git clone --quiet --branch main $kaynakAdres $yeniRepo
-                if ($LASTEXITCODE -ne 0) { throw "git clone başarısız (depo gizliyse git'in GitHub'a giriş yapmış olması gerekir)." }
-            } else {
-                $zip = Join-Path $gecici 'kaynak.zip'
-                if ($anahtar) { ApiIstegi "repos/$depo/zipball/main" 'application/vnd.github+json' $zip }
-                else { Indir $kaynakZipAdres $zip }
-                $acik = Join-Path $gecici 'kaynak'
-                Expand-Archive -LiteralPath $zip -DestinationPath $acik -Force
-                $ic = Get-ChildItem -LiteralPath $acik -Directory | Select-Object -First 1
-                Move-Item -LiteralPath $ic.FullName -Destination $yeniRepo
-                Set-Content -LiteralPath (Join-Path $yeniRepo $zipIsareti) -Value 'guncelle.bat bu klasörü her çalıştırmada yeniden indirir; buradaki değişiklikler silinir.' -Encoding UTF8
+                GitAnahtarVer $kaynakAdres
+                try { git clone --quiet --branch main $kaynakAdres $yeniRepo } finally { GitAnahtarKaldir }
+                if ($LASTEXITCODE -eq 0) {
+                    $gitIle = $true
+                } elseif ($anahtar) {
+                    Write-Host 'git clone başarısız; kaynak kod zip olarak indiriliyor.' -ForegroundColor Yellow
+                    Sil $yeniRepo
+                } else {
+                    throw "git clone başarısız (depo gizliyse github-anahtari.txt gerekir; dosyanın başındaki açıklamaya bakın)."
+                }
             }
+            if (-not $gitIle) { KaynakZip $yeniRepo }
             if ((Test-Path -LiteralPath $repo) -and -not (Test-Path -LiteralPath (Join-Path $repo $zipIsareti))) {
                 # Bizim indirmediğimiz ya da git ile alınmış bir klasör: içindekiler kaybolmasın
                 $yedek = 'repo-yedek-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
@@ -196,8 +233,8 @@ try {
                 Write-Host "Önceki repo klasörü yedeklendi: $(Join-Path $kok $yedek)"
             }
             Yerlestir $yeniRepo $repo
-            if ($git) { Write-Host ('repo indirildi: ' + (git -C $repo log -1 --format='%h %s')) }
-            else { Write-Host 'repo indirildi (git kurulu değil, zip olarak; her çalıştırmada yenilenir).' }
+            if ($gitIle) { Write-Host ('repo indirildi: ' + (git -C $repo log -1 --format='%h %s')) }
+            else { Write-Host 'repo indirildi (zip olarak; her çalıştırmada yenilenir).' }
         }
     } catch {
         $hatali = $true

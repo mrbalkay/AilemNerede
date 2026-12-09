@@ -396,6 +396,23 @@ jobs:
             Istendi '^GET /indir/kaynak/main\.zip yetki=yok$'
             YetkiDenetle; AnahtarGorunmez $o
 
+            Write-Host '--- gizli depo: git var ama clone başarısız (eski git / erişim yok): zipball ile devam'
+            $h = Join-Path $t 'h'
+            New-Item -ItemType Directory $h | Out-Null
+            Copy-Item araclar\guncelle.bat $h
+            $env:AN_GITHUB_ANAHTAR = $anahtar
+            $kaynakYedek = $env:AN_KAYNAK_URL
+            $env:AN_KAYNAK_URL = 'https://127.0.0.1:1/yok.git'
+            GunlukSifirla
+            try {
+              if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw 'git PATH içinde olmalı' }
+              $o = Calistir $h
+            } finally { $env:AN_KAYNAK_URL = $kaynakYedek; Remove-Item Env:\AN_GITHUB_ANAHTAR }
+            if ($o -notmatch 'zip olarak indiriliyor') { throw 'clone başarısızken zip yedeğine geçilmedi' }
+            Olmali "$h\repo\README.md"; Olmali "$h\repo\.guncelle-zip"; Olmamali "$h\repo\.git"; Olmali "$h\vps\public_html\index.php"; Temiz $h
+            Istendi '^GET /repos/[^/]+/[^/]+/zipball/main yetki=dogru$'
+            YetkiDenetle; AnahtarGorunmez $o
+
             Write-Host '--- güvenli olmayan AN_API (http, yerel değil): anahtar gönderilmez'
             $env:AN_API = 'http://192.0.2.1:9'
             GunlukSifirla
