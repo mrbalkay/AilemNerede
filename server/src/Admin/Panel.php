@@ -51,7 +51,7 @@ final class Panel
             Pages\Kullanicilar::show();
         } elseif ($get && preg_match('#^/kullanicilar/(\d+)$#', $sub, $m)) {
             Pages\KullaniciDetay::show((int) $m[1]);
-        } elseif (!$get && preg_match('#^/kullanicilar/(\d+)/(askiya-al|askidan-cikar|sil)$#', $sub, $m)) {
+        } elseif (!$get && preg_match('#^/kullanicilar/(\d+)/(askiya-al|askidan-cikar|sil|kaza-beta-ac|kaza-beta-kapat)$#', $sub, $m)) {
             Pages\KullaniciDetay::post((int) $m[1], $m[2]);
         } elseif ($get && $sub === '/pro') {
             Pages\Pro::show();

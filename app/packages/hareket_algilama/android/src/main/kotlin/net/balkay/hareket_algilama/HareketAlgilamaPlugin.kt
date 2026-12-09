@@ -20,19 +20,24 @@ import io.flutter.plugin.common.MethodChannel
 /**
  * Telefonun hareket algılaması (Activity Transition API). Her Flutter motoruna (uygulama ve konum
  * paylaşımının ön plan servisi) ayrı kaydolur; son geçiş ortak tercih dosyasında tutulur.
+ * Kaza algılamanın ivmeölçer örnekleyicisi de aynı motora ayrı kanallarla kaydolur ([KazaOrnekleyici]).
  */
 class HareketAlgilamaPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private lateinit var kanal: MethodChannel
     private lateinit var baglam: Context
+    private var kaza: KazaOrnekleyici? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         baglam = binding.applicationContext
         kanal = MethodChannel(binding.binaryMessenger, "net.balkay/hareket_algilama")
         kanal.setMethodCallHandler(this)
+        kaza = KazaOrnekleyici(baglam, binding.binaryMessenger)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         kanal.setMethodCallHandler(null)
+        kaza?.kapat()
+        kaza = null
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {

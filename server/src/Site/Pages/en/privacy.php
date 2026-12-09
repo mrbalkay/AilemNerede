@@ -65,6 +65,16 @@ Layout::head('Privacy policy', 'What data Ailem Nerede? collects, why, and how i
     <li>If you tap "Notify me when Gold launches", we only keep the fact that you asked; you can undo it at any time.</li>
   </ul>
 
+  <h2>Crash detection</h2>
+  <p>Crash detection is part of Gold (for now it can also be tried with beta access) and only works if you give separate permission. It does not detect every crash and does not replace 112. In an emergency, call 112.</p>
+  <ul>
+    <li>It only runs while you are in a vehicle: if the phone's motion sensor sees a severe impact followed by the vehicle stopping, you are asked "Are you OK?".</li>
+    <li>If you answer "I'm OK", nothing is sent to the server. If you tap "Call for help" or do not answer within 30 seconds, an emergency notification goes to all your circles with your location at that moment, even if your location sharing is off (like SOS).</li>
+    <li>Only the time of detection, your location, the measured peak impact (g), your speed and the trigger type (no response / help requested) are sent to the server. Raw motion sensor data never leaves your phone.</li>
+    <li>Your crash records are deleted automatically after 90 days and are included in your data download. Your crash data is never given to insurance companies or agencies and is never sold.</li>
+    <li>The app never calls 112 on its own; you tap the "Call 112" button yourself. You can withdraw your permission at any time; detection stops and your crash records are deleted.</li>
+  </ul>
+
   <h2>Profile photo</h2>
   <p>Adding a profile photo is optional. The photo is resized and re-saved on our server; in the process the location and device information inside the photo (EXIF) is removed. Only people in the same circle as you can see your photo; it has no public address. You can remove the photo at any time; if you delete your account, the photo is deleted too.</p>
 

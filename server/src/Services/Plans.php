@@ -57,6 +57,15 @@ final class Plans
         );
     }
 
+    /** Kişinin üye olduğu çemberlerden en az biri Gold mu (Pro yetmez) */
+    public static function userIsGold(int $userId): bool
+    {
+        return (bool) Db::value(
+            'SELECT 1 FROM circle_members m WHERE m.user_id = ? AND m.circle_id IN (' . self::proCircleSql() . " AND s.tier = '" . self::GOLD . "') LIMIT 1",
+            [$userId]
+        );
+    }
+
     /**
      * Kişinin kendi satın aldığı, hâlâ geçerli abonelik hangi çemberde.
      * @return array{circle_id:int,circle_name:string,platform:string,tier:string}|null

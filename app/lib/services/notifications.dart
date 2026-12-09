@@ -9,6 +9,8 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../l10n/dil.dart';
 import 'bildirim_yonlendirme.dart';
+import 'kaza_algilama.dart' show KazaYaniti;
+import 'kaza_yonlendirme.dart';
 import 'yasam_dongusu.dart';
 
 /// Uygulama içi (yerel) bildirimler. Push gelmediğinde veya uygulama açıkken kullanılır.
@@ -100,6 +102,8 @@ class LocalNotifications {
     'leave' => 'ayrilis',
     'trip_completed' => 'surus',
     'sos' || 'crash_detected' => 'acil',
+    // Kaza bildirimi geri alındı ("iyi olduğunu bildirdi"): sıradan çember bildirimi
+    'crash_cancelled' => 'uyari',
     // Afet modu: soru, elle başlatma ve yardım isteği acil; diğerleri çember bildirimi
     'afet_soru' || 'afet_basladi' || 'afet_yardim' => 'acil',
     'afet_durum' || 'afet_iyi' || 'afet_duzeltme' => 'uyari',
@@ -122,23 +126,25 @@ class LocalNotifications {
       return;
     }
     await _plugin.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@drawable/ic_notification'),
+      settings: InitializationSettings(
+        android: const AndroidInitializationSettings('@drawable/ic_notification'),
         iOS: DarwinInitializationSettings(
           requestAlertPermission: false,
           requestBadgePermission: false,
           requestSoundPermission: false,
+          notificationCategories: [_kazaKategorisi],
         ),
       ),
-      // Afet bildirimine dokununca ilgili çemberin afet ekranı açılır
-      onDidReceiveNotificationResponse: (r) => BildirimYonlendirme.yukDokunuldu(r.payload),
+      // Afet bildirimine dokununca ilgili çemberin afet ekranı açılır; kaza eylemleri algılamaya gider
+      onDidReceiveNotificationResponse: yanitGeldi,
     );
     await _kanallariKur();
     _ready = true;
     // Uygulama bir yerel bildirime dokunularak açıldıysa
     try {
       final acilis = await _plugin.getNotificationAppLaunchDetails();
-      if (acilis?.didNotificationLaunchApp ?? false) BildirimYonlendirme.yukDokunuldu(acilis!.notificationResponse?.payload);
+      final yanit = acilis?.notificationResponse;
+      if ((acilis?.didNotificationLaunchApp ?? false) && yanit != null) yanitGeldi(yanit);
     } catch (e) {
       debugPrint('Bildirimle açılış okunamadı: $e');
     }
@@ -335,6 +341,100 @@ class LocalNotifications {
       iOS: DarwinNotificationDetails(
         sound: iosSesi(ad),
         interruptionLevel: acilMi ? InterruptionLevel.timeSensitive : InterruptionLevel.active,
+      ),
+    );
+  }
+
+  // ---------------- Kaza algılama ----------------
+
+  /// Kaza geri sayımı bildiriminin sabit kimliği: aşamalar aynı bildirimi günceller
+  static const kazaBildirimNo = 0x7FFFFE00;
+
+  /// iOS bildirim kategorisi (eylemler kategoride tanımlanır)
+  static const kazaKategorisi = 'kaza';
+  static const kazaIyiyimEylemi = 'kaza_iyiyim';
+  static const kazaYardimEylemi = 'kaza_yardim';
+
+  /// Kaza bildiriminin dokunma yükü: dokununca tam ekran açılır
+  static const kazaYuku = 'kaza';
+
+  /// iOS kategorisi. Başlıklar başlatıldığı dildedir (iOS kategoriyi kayıtta sabitler).
+  /// Eylemler uygulamayı açar: yanıt arayüz motoruna gelir.
+  static DarwinNotificationCategory get _kazaKategorisi => DarwinNotificationCategory(
+    kazaKategorisi,
+    actions: [
+      DarwinNotificationAction.plain(kazaIyiyimEylemi, tx('İyiyim', "I'm OK"), options: {DarwinNotificationActionOption.foreground}),
+      DarwinNotificationAction.plain(
+        kazaYardimEylemi,
+        tx('Yardım çağır', 'Call for help'),
+        options: {DarwinNotificationActionOption.foreground, DarwinNotificationActionOption.destructive},
+      ),
+    ],
+  );
+
+  /// Bildirim yanıtı: kaza eylemleri algılamaya, kaza bildirimine dokunuş tam ekrana, diğerleri
+  /// [BildirimYonlendirme]'ye (afet ekranı, üye)
+  @visibleForTesting
+  static void yanitGeldi(NotificationResponse r) {
+    final eylem = switch (r.actionId) {
+      kazaIyiyimEylemi => KazaYaniti.iyiyim,
+      kazaYardimEylemi => KazaYaniti.yardim,
+      _ => null,
+    };
+    if (eylem != null) {
+      unawaited(KazaYonlendirme.yanitla(eylem).catchError((Object e) => debugPrint('Kaza yanıtı iletilemedi: $e')));
+      return;
+    }
+    if (r.payload == kazaYuku) {
+      KazaYonlendirme.ekraniIste();
+      return;
+    }
+    BildirimYonlendirme.yukDokunuldu(r.payload);
+  }
+
+  /// Kaza bildirimi (acil kanalı; iOS'ta zamana duyarlı). [bitis] verilirse geri sayım: Android'de
+  /// geri sayan kronometre ve "İyiyim" / "Yardım çağır" eylemleri, iOS'ta kaza kategorisi. Tam ekran
+  /// niyeti ve kritik uyarı kullanılmaz.
+  static Future<void> kazaGoster({required String title, required String body, DateTime? bitis}) async {
+    if (kIsWeb) return;
+    await init();
+    final ch = acil;
+    final geriSayim = bitis != null;
+    await _plugin.show(
+      id: kazaBildirimNo,
+      title: title,
+      body: body,
+      payload: kazaYuku,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          ch.id,
+          ch.name,
+          channelDescription: ch.description,
+          importance: ch.importance,
+          priority: Priority.max,
+          category: AndroidNotificationCategory.alarm,
+          sound: ch.sound,
+          audioAttributesUsage: ch.audioAttributesUsage,
+          color: const Color(0xFFD7263D),
+          ongoing: geriSayim,
+          autoCancel: !geriSayim,
+          onlyAlertOnce: false,
+          when: bitis?.millisecondsSinceEpoch,
+          showWhen: geriSayim,
+          usesChronometer: geriSayim,
+          chronometerCountDown: geriSayim,
+          actions: geriSayim
+              ? [
+                  AndroidNotificationAction(kazaIyiyimEylemi, tx('İyiyim', "I'm OK"), showsUserInterface: true),
+                  AndroidNotificationAction(kazaYardimEylemi, tx('Yardım çağır', 'Call for help'), showsUserInterface: true),
+                ]
+              : null,
+        ),
+        iOS: DarwinNotificationDetails(
+          sound: iosSesi('acil'),
+          interruptionLevel: InterruptionLevel.timeSensitive,
+          categoryIdentifier: geriSayim ? kazaKategorisi : null,
+        ),
       ),
     );
   }

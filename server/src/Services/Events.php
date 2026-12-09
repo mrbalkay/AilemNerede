@@ -16,7 +16,7 @@ final class Events
         'arrive', 'leave', 'sos', 'sos_resolved', 'sos_cancelled', 'battery_low',
         'member_joined', 'member_left', 'place_created', 'sharing_paused', 'sharing_resumed',
         // tam paket
-        'crash_detected', 'trip_completed',
+        'crash_detected', 'crash_cancelled', 'trip_completed',
         // afet modu (AFAD verisiyle ya da elle başlatılan "İyi misin?")
         'afet_soru', 'afet_durum', 'afet_basladi', 'afet_iyi', 'afet_yardim', 'afet_duzeltme', 'afet_bitti',
         // sade görünüm "Ben iyiyim" (konum verildiyse olay verisinde)
@@ -125,10 +125,21 @@ final class Events
             'member_left' => [$circle, $t("$who çemberden ayrıldı.", "$who left the circle."), 'uyari'],
             'sharing_paused' => ["$who", $t('Konum paylaşımını durdurdu.', 'Paused location sharing.'), 'uyari'],
             'sharing_resumed' => ["$who", $t('Konum paylaşımını yeniden açtı.', 'Turned location sharing back on.'), 'uyari'],
+            // Kesin olmayan ifade: algılama yanılabilir; tetik türü (yanıt yok / yardım istedi) metne eklenir
             'crash_detected' => [
                 $t("🚑 $who kaza geçirmiş olabilir", "🚑 $who may have been in a crash"),
-                $t('Hemen kontrol edin.', 'Check on them right away.'),
+                match ($d['trigger'] ?? null) {
+                    'no_response' => $t('Yanıt vermedi. Hemen kontrol edin.', "They didn't respond. Check on them right away."),
+                    'user_help' => $t('Yardım istedi. Hemen kontrol edin.', 'They asked for help. Check on them right away.'),
+                    default => $t('Hemen kontrol edin.', 'Check on them right away.'),
+                },
                 'acil',
+            ],
+            // "Aslında iyiyim": kaza uyarısının geri alınması, acil değil
+            'crash_cancelled' => [
+                $t("✅ $who iyi olduğunu bildirdi", "✅ $who says they're OK"),
+                $t('Kaza uyarısı yanlış alarmdı.', 'The crash alert was a false alarm.'),
+                'uyari',
             ],
             'trip_completed' => ["🚗 $who", self::tripText($d, $lang), 'surus'],
             // Sıradan bildirim (acil değil). Konum olay verisinde saklansa da uygulamada "konumu gör" yok;

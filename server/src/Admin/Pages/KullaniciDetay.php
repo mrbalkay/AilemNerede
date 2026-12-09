@@ -20,11 +20,13 @@ final class KullaniciDetay
         'location' => 'Konum paylaşımı açık rızası',
         'push_abroad' => 'Bildirimlerin yurt dışı üzerinden iletilmesi',
         'parental' => 'Veli onayı',
+        'trip_summary' => 'Hız ve yolculuk özeti paylaşımı',
+        'crash_detection' => 'Kaza algılama',
     ];
 
     public static function show(int $id, string $error = '', int $status = 200): void
     {
-        $u = Db::one('SELECT id, name, email, age_group, locale, created_at, suspended_at FROM users WHERE id = ?', [$id]);
+        $u = Db::one('SELECT id, name, email, age_group, locale, created_at, suspended_at, kaza_beta FROM users WHERE id = ?', [$id]);
         if ($u === null) {
             View::page('Kullanıcı bulunamadı', 'kullanicilar', static function (): void {
                 echo '<h1>Kullanıcı bulunamadı</h1><p>Hesap silinmiş olabilir. <a href="/yonetim/kullanicilar">Kullanıcı listesine dön</a></p>';
@@ -55,7 +57,8 @@ final class KullaniciDetay
                 . '<dt>Yaş grubu</dt><dd>' . ($u['age_group'] === 'minor' ? '13-17 yaş (veli onaylı)' : 'Yetişkin') . '</dd>'
                 . '<dt>Kayıt</dt><dd>' . View::dt($u['created_at']) . '</dd>'
                 . '<dt>Son 30 günde aktif</dt><dd>' . View::n($active30) . ' gün</dd>'
-                . '<dt>Pro</dt><dd>' . ($pro ? '<span class="durum iyi">Pro</span>' : 'Hayır') . '</dd></dl>';
+                . '<dt>Pro</dt><dd>' . ($pro ? '<span class="durum iyi">Pro</span>' : 'Hayır') . '</dd>'
+                . '<dt>Kaza algılama beta</dt><dd><span data-k="kaza-beta">' . ($u['kaza_beta'] ? 'Açık' : 'Kapalı') . '</span></dd></dl>';
 
             echo '<h2>Çember üyelikleri</h2>' . self::table(['Çember', 'Rol', 'Üye', 'Katılma'], array_map(static fn ($c) => [
                 View::e($c['name']), $c['role'] === 'admin' ? 'Yönetici' : 'Üye', View::n($c['uye']), View::dt($c['joined_at'], false),
@@ -82,6 +85,16 @@ final class KullaniciDetay
                 echo '<form method="post" action="/yonetim/kullanicilar/' . $id . '/askidan-cikar">' . $csrf
                     . '<p>Kullanıcı yeniden giriş yapabilir.</p><button class="dugme ikincil" type="submit">Askıdan çıkar</button></form>';
             }
+            // Gold mağazada yokken kaza algılamayı denemek için; Pro açmaz. Kişi ayrıca uygulamada izin vermelidir.
+            if ($u['kaza_beta']) {
+                echo '<form method="post" action="/yonetim/kullanicilar/' . $id . '/kaza-beta-kapat">' . $csrf
+                    . '<p>Kaza algılama beta erişimi açık. Kapatılırsa kişi Gold çemberde değilse kaza bildirimi gönderemez; kayıtları silinmez.</p>'
+                    . '<button class="dugme ikincil" type="submit">Kaza algılama betasını kapat</button></form>';
+            } else {
+                echo '<form method="post" action="/yonetim/kullanicilar/' . $id . '/kaza-beta-ac">' . $csrf
+                    . '<p>Kaza algılamayı Gold paket olmadan denemesi için beta erişimi verir. Özellik bayrağı açık olmalı ve kişi uygulamada izin vermelidir.</p>'
+                    . '<button class="dugme ikincil" type="submit">Kaza algılama betasını aç</button></form>';
+            }
             echo '<form method="post" action="/yonetim/kullanicilar/' . $id . '/sil" class="tehlike">' . $csrf
                 . '<p>Hesap ve bağlı tüm veriler kalıcı olarak silinir; yönettiği çemberlerde yönetim başka üyeye geçer. Geri alınamaz.</p>'
                 . '<div class="alan"><label for="onay">Onay için kullanıcının e-posta adresini yazın</label><input id="onay" name="onay" type="text" autocomplete="off" required></div>'
@@ -107,6 +120,13 @@ final class KullaniciDetay
                 Accounts::unsuspend($id);
                 AdminAuth::audit('user.unsuspend', $target);
                 View::redirect("/yonetim/kullanicilar/$id?m=askidan-cikti");
+                return;
+            case 'kaza-beta-ac':
+            case 'kaza-beta-kapat':
+                $ac = $action === 'kaza-beta-ac';
+                Db::run('UPDATE users SET kaza_beta = ? WHERE id = ?', [$ac ? 1 : 0, $id]);
+                AdminAuth::audit($ac ? 'user.crash_beta_on' : 'user.crash_beta_off', $target);
+                View::redirect("/yonetim/kullanicilar/$id?m=" . ($ac ? 'kaza-beta-acik' : 'kaza-beta-kapali'));
                 return;
             case 'sil':
                 if (mb_strtolower(trim((string) ($_POST['onay'] ?? ''))) !== mb_strtolower((string) $u['email'])) {

@@ -15,6 +15,9 @@ import 'package:hareket_algilama/hareket_algilama.dart';
 import '../config.dart';
 import 'hareket.dart';
 import 'hareket_takibi.dart';
+import 'kaza_algilama.dart';
+import 'kaza_bildirimi.dart';
+import 'kaza_yonlendirme.dart';
 import '../l10n/dil.dart';
 import 'uploader.dart';
 
@@ -55,6 +58,9 @@ class LocationService {
 
   static StreamSubscription<Position>? _iosSub;
   static HareketTakibi? _iosTakip;
+
+  /// iOS: kaza algılama bu motorda, konum akışıyla birlikte yaşar (sensör yalnızca sürüşte açılır)
+  static KazaAlgilama? _iosKaza;
   static LocationAccess? _iosIzin;
   static Timer? _iosHeartbeat;
   static Timer? _iosZamanAsimi;
@@ -306,12 +312,21 @@ class LocationService {
     _iosGosterge = gosterge;
     _iosIzin = a;
     final takip = _iosTakip = HareketTakibi();
+    if (_iosKaza == null) {
+      final kaza = _iosKaza = kazaAlgilamaKur(ekran: KazaYonlendirme.durumGeldi);
+      // Başsız motordan kalan geri sayım ya da sonuç sürdürülür; bekletilen yanıt iletilir
+      unawaited(kaza.surdur());
+      KazaYonlendirme.yerel = kaza;
+    }
     unawaited(_hareketBaslat());
     _iosAkisKur(a, takip);
     _iosHeartbeat = Timer.periodic(const Duration(minutes: AppConfig.heartbeatMinutes), (_) => sendNow());
     // Park edince akış nokta göndermez: araç durumu zaman aşımıyla biter, yeni durum hemen gider
     _iosZamanAsimi = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (takip.zamanAsimi(DateTime.now())) unawaited(sendNow());
+      if (!takip.zamanAsimi(DateTime.now())) return;
+      // Konum alınamasa da (kapalı otopark) kaza sensörü kapanır
+      unawaited(_iosKaza?.hareketDegisti(takip.durum));
+      unawaited(sendNow());
     });
     if (!yenileme) unawaited(sendNow());
   }
@@ -324,6 +339,7 @@ class LocationService {
 
   static Future<void> _iosNokta(Position p, HareketTakibi takip, {bool force = false}) async {
     final h = await takip.nokta(p);
+    unawaited(_iosKaza?.nokta(kazaKonumu(p), h));
     await LocationUploader.add(p, force: force, activity: h.api);
     if (takip.ayarDegisti(DateTime.now())) {
       LocationUploader.yuklemeAraligi = takip.ayar.yukleme;
@@ -377,18 +393,28 @@ class LocationService {
       }
     } else {
       await _sirayla(_iosDurdur);
+      await _iosKazaKapat();
       await _yerelIzleme(false);
     }
   }
 
+  static Future<void> _iosKazaKapat() async {
+    final kaza = _iosKaza;
+    _iosKaza = null;
+    if (identical(KazaYonlendirme.yerel, kaza)) KazaYonlendirme.yerel = null;
+    await kaza?.kapat();
+  }
+
   /// iOS başsız (arka plan) motoru kapatılmadan önce: bu motorun konum akışı ve zamanlayıcıları
-  /// durdurulur, bekleyen gönderim zamanlanmaz. Yerel tarafa "paylaşım durdu" DENMEZ: paylaşım
+  /// durdurulur, bekleyen gönderim zamanlanmaz. Süren kaza geri sayımı cihazda kayıtlıdır
+  /// (KazaDevri); arayüz motorundaki algılama onu sürdürür. Yerel tarafa "paylaşım durdu" DENMEZ: paylaşım
   /// açık kalır, arayüz motoru akışı kendisi yeniden kurar. Kuyruk kalıcıdır, orada gönderilir.
   static Future<void> motorKapaniyor() async {
     if (!supported || isAndroid) return;
     _motorKapandi = true;
     LocationUploader.durdur();
     await _sirayla(_iosDurdur);
+    await _iosKazaKapat();
   }
 
   @visibleForTesting
@@ -475,6 +501,9 @@ class LocationTaskHandler extends TaskHandler {
   Timer? _zamanAsimi;
   final _takip = HareketTakibi();
 
+  /// Kaza algılama bu isolate'te yaşar; durumu arayüze veri kanalıyla gider (bkz. KazaYonlendirme)
+  KazaAlgilama? _kaza;
+
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
     // Ayrı isolate: dil seçimi ana isolate ile paylaşılmaz, ilk iş olarak yüklenir
@@ -485,10 +514,16 @@ class LocationTaskHandler extends TaskHandler {
     LocationUploader.jetonuHerSeferOku = true;
     // Telefon yeniden başlayınca servis kendiliğinden açılır; hareket geçiş kaydı da yenilenir
     unawaited(LocationService._hareketBaslat());
+    final kaza = _kaza = kazaAlgilamaKur(ekran: (d) => FlutterForegroundTask.sendDataToMain(KazaYonlendirme.hizmetVerisi(d)));
+    // Hizmet yeniden başladıysa süren geri sayım ya da sonuç sürdürülür
+    unawaited(kaza.surdur());
     _akisKur(_takip.ayar);
     // Park edince akış nokta göndermez: araç durumu zaman aşımıyla biter, yeni durum hemen gider
     _zamanAsimi = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (_takip.zamanAsimi(DateTime.now())) _heartbeat();
+      if (!_takip.zamanAsimi(DateTime.now())) return;
+      // Konum alınamasa da (kapalı otopark) kaza sensörü kapanır
+      unawaited(_kaza?.hareketDegisti(_takip.durum));
+      _heartbeat();
     });
     await _heartbeat();
   }
@@ -510,6 +545,7 @@ class LocationTaskHandler extends TaskHandler {
 
   Future<void> _nokta(Position p, {bool force = false}) async {
     final h = await _takip.nokta(p);
+    unawaited(_kaza?.nokta(kazaKonumu(p), h));
     await LocationUploader.add(p, force: force, activity: h.api);
     if (_takip.ayarDegisti(DateTime.now())) {
       LocationUploader.yuklemeAraligi = _takip.ayar.yukleme;
@@ -537,10 +573,30 @@ class LocationTaskHandler extends TaskHandler {
   @override
   void onReceiveData(Object data) {
     if (data == 'now') _heartbeat();
+    final istek = KazaYonlendirme.hizmetIstegi(data);
+    final kaza = _kaza;
+    if (istek == null || kaza == null) return;
+    final yanit = istek.yanit;
+    if (yanit != null) {
+      unawaited(kaza.yanit(yanit));
+    } else if (istek.kapat) {
+      unawaited(kaza.ekraniKapat());
+    } else if (istek.etkinlik) {
+      // Rıza ya da bayrak değişti: ayar önbellek beklenmeden okunur
+      unawaited(kaza.etkinlikDegisti());
+    } else if (istek.durumIste) {
+      // Uygulama sonradan açıldı ya da bildirime dokunuldu: geçerli durum yeniden gönderilir
+      unawaited(kaza.surdur().then((_) {
+        final d = kaza.ekranDurumu;
+        if (d != null) FlutterForegroundTask.sendDataToMain(KazaYonlendirme.hizmetVerisi(d));
+      }));
+    }
   }
 
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    await _kaza?.kapat();
+    _kaza = null;
     _zamanAsimi?.cancel();
     await _sub?.cancel();
     await LocationUploader.flush();

@@ -16,6 +16,7 @@ use AilemNerede\Services\Abonelik;
 use AilemNerede\Services\Circles;
 use AilemNerede\Services\Events;
 use AilemNerede\Services\Features;
+use AilemNerede\Services\Kaza;
 use AilemNerede\Services\Magaza;
 use AilemNerede\Services\Plans;
 use AilemNerede\Services\Push;
@@ -41,6 +42,8 @@ final class PremiumController
             'store' => ['products' => array_keys(Magaza::products())],
             'gold' => ['interested' => (bool) Db::value('SELECT 1 FROM gold_interest WHERE user_id = ?', [$uid])],
             'insurance' => Sigorta::config(),
+            // Kaza algılama: uygunluk (bayrak + Gold ya da beta), rıza durumu ve güncel rıza sürümü
+            'crash_detection' => Kaza::durum($uid),
         ]);
     }
 
@@ -153,35 +156,115 @@ final class PremiumController
 
     // ---------- Kaza algılama ----------
 
+    /**
+     * Telefon kazayı doğruladıktan sonra kişi "Yardım çağır" dediğinde (user_help) ya da geri sayıma
+     * yanıt vermediğinde (no_response) gelir; bütün çemberlere crash_detected gider (SOS gibi, paylaşımdan
+     * bağımsız, konum eklenir). Aynı kişiden 30 dk içinde gelen ikincisi yeni olay açmaz: açık kaydı günceller.
+     * Ham sensör verisi gelmez; yalnızca zaman, konum, tepe g, hız ve tetik türü.
+     */
     public static function crash(Request $req): Response
     {
-        Features::require('crash_detection', Auth::id());
         $uid = Auth::id();
-        RateLimiter::hit('crash:' . $uid, 5, 3600);
+        Kaza::erisimGerekli($uid);
+        RateLimiter::hit('crash:' . $uid, 30, 3600);
         $b = $req->body;
-        $id = Db::insert('crash_events', [
-            'user_id' => $uid,
+        $alanlar = [
             'lat' => V::num($b, 'lat', -90, 90, false),
             'lng' => V::num($b, 'lng', -180, 180, false),
             'g_force' => V::num($b, 'g_force', 0, 100, false),
             'speed_kmh' => V::num($b, 'speed_kmh', 0, 400, false),
-            'status' => 'confirmed',
-            'detected_at' => substr(V::isoToUtc($b['detected_at'] ?? gmdate('c'), 'detected_at'), 0, 19),
-        ]);
+        ];
+        if (($alanlar['lat'] === null) !== ($alanlar['lng'] === null)) {
+            throw HttpException::badRequest(Dil::t("'lat' ve 'lng' birlikte gönderilmelidir.", "'lat' and 'lng' must be sent together."), ['field' => $alanlar['lat'] === null ? 'lat' : 'lng']);
+        }
+        $trigger = V::oneOf($b, 'trigger', ['no_response', 'user_help']);
+        $detected = substr(V::isoToUtc($b['detected_at'] ?? gmdate('c'), 'detected_at'), 0, 19);
+
+        [$id, $yeni] = Db::transaction(static function () use ($uid, $alanlar, $trigger, $detected): array {
+            // Aynı anda gelen iki istek iki olay açmasın
+            Db::one('SELECT id FROM users WHERE id = ? FOR UPDATE', [$uid]);
+            $acik = Db::value(
+                "SELECT id FROM crash_events WHERE user_id = ? AND status = 'confirmed' AND created_at > UTC_TIMESTAMP() - INTERVAL " . Kaza::TEKRAR_DK . ' MINUTE ORDER BY id DESC LIMIT 1',
+                [$uid]
+            );
+            if ($acik !== null) {
+                // Konum ve ölçümler yenisiyle güncellenir; kişi bir kez "yardım" dediyse tetik geri dönmez
+                $set = array_filter($alanlar, static fn ($v) => $v !== null);
+                $sql = implode('', array_map(static fn ($k) => ", $k = ?", array_keys($set)));
+                Db::run(
+                    "UPDATE crash_events SET `trigger` = IF(`trigger` = 'user_help', 'user_help', ?)$sql WHERE id = ?",
+                    array_merge([$trigger], array_values($set), [(int) $acik])
+                );
+                return [(int) $acik, false];
+            }
+            $sonSaat = (int) Db::value('SELECT COUNT(*) FROM crash_events WHERE user_id = ? AND created_at > UTC_TIMESTAMP() - INTERVAL 1 HOUR', [$uid]);
+            if ($sonSaat >= Kaza::SAATLIK_SINIR) {
+                throw HttpException::tooMany();
+            }
+            // `trigger` MySQL'de ayrılmış sözcük: Db::insert sütun adlarını tırnaklamadığı için açık SQL
+            Db::run(
+                "INSERT INTO crash_events (user_id, lat, lng, g_force, speed_kmh, `trigger`, status, detected_at) VALUES (?, ?, ?, ?, ?, ?, 'confirmed', ?)",
+                [$uid, $alanlar['lat'], $alanlar['lng'], $alanlar['g_force'], $alanlar['speed_kmh'], $trigger, $detected]
+            );
+            return [(int) Db::pdo()->lastInsertId(), true];
+        });
+        if (!$yeni) {
+            return new Response(['id' => $id, 'duplicate' => true]);
+        }
         foreach (Circles::ofUser($uid) as $c) {
             Events::emit((int) $c['id'], $uid, 'crash_detected', [
-                'name' => Auth::user()['name'], 'lat' => $b['lat'] ?? null, 'lng' => $b['lng'] ?? null,
+                'name' => Auth::user()['name'], 'lat' => $alanlar['lat'], 'lng' => $alanlar['lng'], 'trigger' => $trigger,
             ], null, $id);
         }
-        return new Response(['id' => $id], 201);
+        return new Response(['id' => $id, 'duplicate' => false], 201);
     }
 
+    /**
+     * Kişinin kendi kaza kaydının durumu. false_alarm ("Aslında iyiyim"): uyarının gittiği çemberlere
+     * crash_cancelled gider; son durumdur, geri alınamaz (responded → 409) ve aynı kayıt için bir çembere
+     * crash_cancelled bir kez gider. Böylece durumu ileri geri çevirerek çembere bildirim yağdırılamaz.
+     * responded: sessizce kaydedilir. Paket ya da bayrak sonradan kapansa da kişi yanlış alarmı geri
+     * alabilsin diye yalnızca kaydın sahibi olmak aranır; kötüye kullanıma karşı hız sınırı vardır.
+     */
     public static function crashStatus(Request $req): Response
     {
-        Features::require('crash_detection', Auth::id());
         $id = $req->intParam('cid');
+        $uid = Auth::id();
+        RateLimiter::hit('crash-status:' . $uid, 30, 3600);
         $status = V::oneOf($req->body, 'status', ['false_alarm', 'responded']);
-        Db::run('UPDATE crash_events SET status = ? WHERE id = ? AND user_id = ?', [$status, $id, Auth::id()]);
+        $once = Db::transaction(static function () use ($id, $uid, $status): string {
+            $r = Db::one('SELECT status FROM crash_events WHERE id = ? AND user_id = ? FOR UPDATE', [$id, $uid]);
+            if ($r === null) {
+                throw HttpException::notFound();
+            }
+            $once = (string) $r['status'];
+            if ($once === 'false_alarm' && $status !== 'false_alarm') {
+                throw HttpException::conflict('crash_closed', Dil::t(
+                    'Bu kayıt yanlış alarm olarak kapatıldı; durumu değiştirilemez.',
+                    'This record was closed as a false alarm; its status cannot be changed.'
+                ));
+            }
+            if ($once !== $status) {
+                Db::run('UPDATE crash_events SET status = ? WHERE id = ?', [$status, $id]);
+            }
+            return $once;
+        });
+        if ($status === 'false_alarm' && $once !== 'false_alarm') {
+            $uyarilan = array_map('intval', array_column(Db::all(
+                "SELECT DISTINCT circle_id FROM events WHERE type = 'crash_detected' AND actor_id = ? AND ref_id = ?",
+                [$uid, $id]
+            ), 'circle_id'));
+            // Durum bir yoldan geri dönmüş olsa da aynı kayıt için bir çembere ikinci crash_cancelled gitmez
+            $iptalEdilen = array_map('intval', array_column(Db::all(
+                "SELECT DISTINCT circle_id FROM events WHERE type = 'crash_cancelled' AND actor_id = ? AND ref_id = ?",
+                [$uid, $id]
+            ), 'circle_id'));
+            foreach (Circles::ofUser($uid) as $c) {
+                if (in_array((int) $c['id'], $uyarilan, true) && !in_array((int) $c['id'], $iptalEdilen, true)) {
+                    Events::emit((int) $c['id'], $uid, 'crash_cancelled', ['name' => Auth::user()['name']], null, $id);
+                }
+            }
+        }
         return new Response(['ok' => true]);
     }
 

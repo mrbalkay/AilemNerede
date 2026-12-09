@@ -15,6 +15,7 @@ final class Yoneticiler
         'admin.create' => 'Yönetici eklendi', 'admin.disable' => 'Yönetici devre dışı', 'admin.enable' => 'Yönetici etkin',
         'admin.password' => 'Şifre değişti', 'admin.totp_on' => 'İki aşamalı doğrulama açıldı', 'admin.totp_off' => 'İki aşamalı doğrulama kapandı',
         'user.suspend' => 'Kullanıcı askıya alındı', 'user.unsuspend' => 'Kullanıcı askıdan çıktı', 'user.delete' => 'Kullanıcı silindi',
+        'user.crash_beta_on' => 'Kaza algılama betası açıldı', 'user.crash_beta_off' => 'Kaza algılama betası kapatıldı',
         'feature.update' => 'Özellik değişti',
     ];
 

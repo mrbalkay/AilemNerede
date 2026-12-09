@@ -4,10 +4,20 @@ import 'package:provider/provider.dart';
 
 import '../api/models.dart';
 import '../l10n/dil.dart';
+import '../map/yol_tarifi.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'member_screen.dart';
+
+/// Kaza bildiriminin (crash_detected) yeri. Sunucu kazanın konumunu, kişinin konum paylaşımı
+/// kapalı olsa da ekler; yoksa ya da başka bir olaysa null.
+({double lat, double lng})? kazaYeri(FeedEvent e) {
+  if (e.type != 'crash_detected') return null;
+  double? sayi(Object? v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}');
+  final lat = sayi(e.data['lat']), lng = sayi(e.data['lng']);
+  return lat == null || lng == null ? null : (lat: lat, lng: lng);
+}
 
 /// Çember akışı: kim nereye vardı, kim ayrıldı, SOS, düşük pil...
 class FeedTab extends StatefulWidget {
@@ -81,13 +91,24 @@ class _FeedTabState extends State<FeedTab> {
                       }
                       final e = _events[i];
                       final sos = e.type == 'sos' || e.type == 'crash_detected';
+                      final yer = kazaYeri(e);
                       return ListTile(
                         leading: CircleAvatar(
                           backgroundColor: sos ? Renk.sos : Renk.turkuazAcik,
                           child: Icon(eventIcon(e.type), color: sos ? Colors.white : Renk.deniz),
                         ),
                         title: Text(e.display, style: TextStyle(fontWeight: sos ? FontWeight.w800 : FontWeight.w600)),
-                        subtitle: Text(_when(e.createdAt)),
+                        subtitle: Text(yer == null ? _when(e.createdAt) : '${_when(e.createdAt)}\n${tx('Kaza yeri: dokun, haritada aç', 'Crash location: tap to open in maps')}'),
+                        isThreeLine: yer != null,
+                        // Kazanın yeri (kişinin şu anki konumu değil); paylaşım kapalıyken de görünür
+                        trailing: yer == null
+                            ? null
+                            : IconButton(
+                                tooltip: tx('Kaza yerine yol tarifi', 'Directions to the crash location'),
+                                icon: const Icon(Icons.directions_rounded, color: Renk.sos),
+                                onPressed: () => yolTarifiAc(context, yer.lat, yer.lng),
+                              ),
+                        onTap: yer == null ? null : () => yolTarifiAc(context, yer.lat, yer.lng),
                       );
                     },
                   ),

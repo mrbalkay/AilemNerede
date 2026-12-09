@@ -298,7 +298,7 @@ class _GoldKarti extends StatelessWidget {
                 ? tx('${sigorta.agencyName} seni arar', '${sigorta.agencyName} will call you')
                 : tx('Lisanslı acentemiz seni arar', 'Our licensed agency will call you'),
             ikon: Icons.request_quote_outlined, renk: Renk.simit, sag: sigorta.available ? onGosterim : yakinda),
-        _Madde(tx('Kaza algılama ve acil durum', 'Crash detection and emergency help'), ikon: Icons.car_crash_outlined, renk: Renk.gri, sag: yakinda),
+        _Madde(tx('Kaza algılama ve çember uyarısı', 'Crash detection and circle alert'), ikon: Icons.car_crash_outlined, renk: Renk.gri, sag: yakinda),
         _Madde(tx('7/24 yol yardımı', '24/7 roadside assistance'), ikon: Icons.support_agent_rounded, renk: Renk.gri, sag: yakinda),
         _Madde(tx('Güvenli sürüşe sigorta indirimi', 'Insurance discount for safe driving'),
             alt: tx('Yalnızca açık rızanla; konum verin asla satılmaz', 'Only with your explicit consent; your location is never sold'),

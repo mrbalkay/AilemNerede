@@ -15,8 +15,11 @@ import '../services/guncelleme.dart';
 import '../services/location_service.dart';
 import '../services/notifications.dart';
 import '../services/bildirim_yonlendirme.dart';
+import '../services/kaza_algilama.dart';
+import '../services/kaza_yonlendirme.dart';
 import '../services/push.dart';
 import '../widgets/common.dart';
+import '../screens/kaza_algilama_ekrani.dart' show kazaRizasiGovdesi;
 import '../screens/yolculuk_rizasi.dart';
 import 'session_store.dart';
 
@@ -86,6 +89,13 @@ class AppState extends ChangeNotifier {
 
   /// Yolculuk özeti rızası; null: hiç sorulmamış (eski hesap), ana ekranda bir kez sorulur.
   bool? tripSummaryConsent;
+
+  /// Kaza algılama rızası (yolculuk rızasından ayrı, sürümlü); null: verilmemiş ya da eski metne verilmiş
+  bool? kazaRizasi;
+
+  /// Sunucu kaza algılamaya erişim verdi (bayrak + Gold ya da yönetim panelinden beta):
+  /// GET /features > crash_detection.eligible
+  bool kazaErisimi = false;
   bool permissionIntroDone = false;
 
   /// Sade görünüm (yaşlı aile üyeleri için tek ekran): cihaza özel tercih, sunucuya gitmez.
@@ -353,6 +363,7 @@ class AppState extends ChangeNotifier {
     pushAbroadConsent = (r['consents'] as Map?)?['push_abroad'] == true;
     final trip = (r['consents'] as Map?)?['trip_summary'];
     tripSummaryConsent = trip is bool ? trip : null;
+    kazaRizasi = kazaRizasiOku(r['consents']);
     circles = (r['circles'] as List).map((c) => CircleSummary.fromJson(c as Map<String, dynamic>)).toList();
     _paylasimiHatirla();
     await _loadFeatures();
@@ -419,7 +430,60 @@ class AppState extends ChangeNotifier {
     magazaUrunleri = ((r['store'] as Map?)?['products'] as List?)?.whereType<String>().toList() ?? const [];
     goldIlgi = (r['gold'] as Map?)?['interested'] == true;
     sigorta = r['insurance'] is Map<String, dynamic> ? SigortaAyari.fromJson(r['insurance'] as Map<String, dynamic>) : const SigortaAyari();
+    // Kaza algılama: eligible (bayrak + Gold ya da beta), consent (güncel metne verilmiş rıza; yoksa null)
+    final kaza = r['crash_detection'];
+    kazaErisimi = kaza is Map && kaza['eligible'] == true;
+    if (kaza is Map && kaza.containsKey('consent')) kazaRizasi = kazaRizasiOku({'crash_detection': kaza['consent']});
+    await _kazaAyariniYaz();
   }
+
+  // ---------------- Kaza algılama ----------------
+
+  /// Kaza algılama bu hesapta kullanılabilir: sunucu bayrağı açık ve erişim (Gold ya da beta) var.
+  /// Web'de yok (sensör ve konum paylaşımı telefonda).
+  bool get kazaAlgilamaKullanilabilir => !kIsWeb && feature('crash_detection') && kazaErisimi;
+
+  /// Algılama açık: kullanılabilir ve rıza verilmiş
+  bool get kazaAlgilamaEtkin => kazaAlgilamaKullanilabilir && kazaRizasi == true;
+
+  /// Ayar (Ben satırı ve ekran) görünür: kullanılabilir ya da rıza verilmiş. Erişim kalksa da
+  /// (bayrak, Gold, beta) kişi rızasını geri alıp kaza kayıtlarını sildirebilmeli.
+  bool get kazaAyariGorunur => kazaAlgilamaKullanilabilir || kazaRizasi == true;
+
+  /// /me consents.crash_detection: true/false; sürüm eskiyse ya da hiç verilmediyse null
+  static bool? kazaRizasiOku(Object? consents) {
+    final v = consents is Map ? consents['crash_detection'] : null;
+    return v is bool ? v : null;
+  }
+
+  /// Konum paylaşımının çalıştığı isolate (Android ön plan hizmeti) cihazdaki ayarı okur; algılamaya
+  /// hemen haber verilir (iOS'ta aynı motorda, Android'de hizmete veriyle). Rıza yoksa (başka cihazdan
+  /// geri alındıysa da) telefondaki aday kayıtları silinir.
+  Future<void> _kazaAyariniYaz() async {
+    await KazaAyari.yaz(kazaAlgilamaEtkin);
+    unawaited(KazaYonlendirme.etkinlikDegisti().catchError((Object e) => debugPrint('Kaza algılamaya haber verilemedi: $e')));
+    if (kazaRizasi != true) await _kazaKayitlariniSil();
+  }
+
+  Future<void> _kazaKayitlariniSil() async {
+    try {
+      await KazaKayitlari.sil();
+    } catch (e) {
+      debugPrint('Kaza kayıtları silinemedi: $e');
+    }
+  }
+
+  /// Ayrı, sürümlü rıza. Geri alınınca algılama durur, telefondaki aday kayıtları silinir (sunucu
+  /// da kişinin kaza kayıtlarını siler).
+  Future<void> setKazaRizasi(bool granted) async {
+    await api.put('/me/consents', kazaRizasiGovdesi(granted));
+    kazaRizasi = granted;
+    await _kazaAyariniYaz();
+    notifyListeners();
+  }
+
+  /// Gönderilen kaza bildiriminden sonra "Aslında iyiyim": çembere crash_cancelled gider
+  Future<void> kazaYanlisAlarm(int kayitId) => api.post('/crash-events/$kayitId/status', {'status': 'false_alarm'});
 
   /// Paketler ekranı: satın alma ya da Gold ön gösterimi açıksa ya da çember zaten Pro ise görünür
   bool get paketlerGorunur => feature('premium') || feature('gold_preview') || (detail?.plan.pro ?? false);
@@ -496,6 +560,18 @@ class AppState extends ChangeNotifier {
       detail = null;
       places = [];
       selectedCircleId = null;
+      kazaRizasi = null;
+      kazaErisimi = false;
+      await KazaAyari.yaz(false);
+      // Telefondaki kaza adayları (konumlu) ve süren geri sayımın kopyası hesaba aittir: aynı telefonda
+      // başka biri giriş yaparsa kalmaz
+      await _kazaKayitlariniSil();
+      try {
+        await KazaDevri.sil();
+      } catch (e) {
+        debugPrint('Kaza devir kaydı silinemedi: $e');
+      }
+      KazaYonlendirme.ekran.value = null;
       _set(AppStatus.signedOut);
     } finally {
       _cikisSuruyor = false;
@@ -703,12 +779,12 @@ class AppState extends ChangeNotifier {
   /// ([_afetBildirimleri]).
   static const bildirimTurleri = {
     'arrive', 'leave', 'sos', 'sos_resolved', 'sos_cancelled', 'battery_low', 'member_joined',
-    'member_left', 'sharing_paused', 'sharing_resumed', 'crash_detected', 'trip_completed',
+    'member_left', 'sharing_paused', 'sharing_resumed', 'crash_detected', 'crash_cancelled', 'trip_completed',
     'afet_basladi', 'afet_iyi', 'afet_yardim', 'afet_duzeltme', 'checkin',
   };
 
   /// Özet bildirimine katlanmayan, her zaman ayrı gösterilen türler
-  static const _sosTurleri = {'sos', 'sos_resolved', 'sos_cancelled', 'crash_detected', 'afet_basladi', 'afet_yardim'};
+  static const _sosTurleri = {'sos', 'sos_resolved', 'sos_cancelled', 'crash_detected', 'crash_cancelled', 'afet_basladi', 'afet_yardim'};
   static const _yerTurleri = {'place_created', 'place_updated', 'place_deleted'};
 
   /// Kimliği henüz bilinmeyen çemberlerin başlangıç noktası. [kayitliIlk]: soğuk açılışta önceki
@@ -972,7 +1048,7 @@ class AppState extends ChangeNotifier {
     final ayri = diger.length > enFazlaBildirim ? diger.sublist(diger.length - enFazlaBildirim) : diger;
     final goster = <_YerelBildirim>[
       for (final e in [...sos, ...ayri])
-        (id: e.id, title: e.title!, body: e.body, channel: LocalNotifications.kanal(e.type), payload: BildirimYonlendirme.yuk(e.type, e.circleId)),
+        (id: e.id, title: e.title!, body: e.body, channel: LocalNotifications.kanal(e.type), payload: BildirimYonlendirme.yuk(e.type, e.circleId, uyeId: e.actorId)),
       ...await _afetBildirimleri(afetDurumlari),
     ]..sort((a, b) => a.id.compareTo(b.id));
     try {
