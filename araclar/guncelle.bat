@@ -14,7 +14,21 @@ exit /b %KOD%
 #   vps\public_html\   VPS'e yüklenecek son paket (CI'ın her main güncellemesinde ürettiği)
 #   vps\SURUM.txt      paketin hangi commit'ten derlendiği
 # Bu dosyayı depo içindeki araclar\ klasöründen değil, kendi klasörüne kopyalayıp çalıştırın.
-# Değiştirilebilir: AN_DEPO (sahip/ad), AN_PAKET_ETIKETI, AN_PAKET_URL (paket adresi, deneme için).
+#
+# Depo gizliyse GitHub erişim anahtarı gerekir. github.com > Settings > Developer settings >
+# Personal access tokens > Fine-grained tokens: yalnızca bu depo (Only select repositories),
+# Repository permissions > Contents: Read-only. Süresi dolunca yenisini oluşturup girin.
+# Anahtar sırayla şuralarda aranır (ekrana hiç yazılmaz):
+#   1. AN_GITHUB_ANAHTAR ortam değişkeni
+#   2. bu dosyanın yanındaki github-anahtari.txt (ilk satır)
+# GitHub CLI'ın (gh) girişi kullanılmaz: o anahtar genellikle tüm depolarınıza yazma yetkisi verir.
+# github-anahtari.txt'yi kimseyle paylaşmayın, hiçbir depoya eklemeyin (depoda .gitignore'dadır).
+# git kuruluysa kaynak kod git ile alınır; anahtar kullanılmaz, git'in kendi GitHub girişi
+# (Git Credential Manager) gerekir. Anahtar paket ve git'siz (zip) indirmede kullanılır.
+#
+# Değiştirilebilir: AN_DEPO (sahip/ad), AN_PAKET_ETIKETI; deneme için: AN_PAKET_URL (anahtarsız
+# paket adresi), AN_KAYNAK_URL (git clone adresi), AN_KAYNAK_ZIP_URL (anahtarsız zip adresi), AN_API
+# (anahtar yalnızca https ya da 127.0.0.1/localhost adresine gönderilir).
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -24,6 +38,9 @@ $ProgressPreference = 'SilentlyContinue'
 $depo = if ($env:AN_DEPO) { $env:AN_DEPO } else { 'mrbalkay/AilemNerede' }
 $etiket = if ($env:AN_PAKET_ETIKETI) { $env:AN_PAKET_ETIKETI } else { 'sunucu-son' }
 $paketAdres = if ($env:AN_PAKET_URL) { $env:AN_PAKET_URL.TrimEnd('/') } else { "https://github.com/$depo/releases/download/$etiket" }
+$kaynakAdres = if ($env:AN_KAYNAK_URL) { $env:AN_KAYNAK_URL } else { "https://github.com/$depo.git" }
+$kaynakZipAdres = if ($env:AN_KAYNAK_ZIP_URL) { $env:AN_KAYNAK_ZIP_URL } else { "https://github.com/$depo/archive/refs/heads/main.zip" }
+$api = if ($env:AN_API) { $env:AN_API.TrimEnd('/') } else { 'https://api.github.com' }
 $kok = ($env:AN_DIZIN).TrimEnd('\')
 $repo = Join-Path $kok 'repo'
 $vps = Join-Path $kok 'vps'
@@ -35,6 +52,78 @@ $zipIsareti = '.guncelle-zip'
 function Baslik($metin) { Write-Host ''; Write-Host "== $metin ==" -ForegroundColor Cyan }
 function Indir($adres, $hedef) { Invoke-WebRequest -Uri $adres -OutFile $hedef -UseBasicParsing }
 function Sil($yol) { if (Test-Path -LiteralPath $yol) { Remove-Item -LiteralPath $yol -Recurse -Force } }
+
+# GitHub erişim anahtarı ve nereden alındığı. Anahtarın kendisi hiçbir yere yazılmaz.
+function AnahtarBul {
+    if ($env:AN_GITHUB_ANAHTAR -and $env:AN_GITHUB_ANAHTAR.Trim()) { return $env:AN_GITHUB_ANAHTAR.Trim(), 'AN_GITHUB_ANAHTAR' }
+    $dosya = Join-Path $kok 'github-anahtari.txt'
+    if (Test-Path -LiteralPath $dosya) {
+        # ReadAllLines BOM'u (UTF-8/UTF-16, Not Defteri) tanır ve atar
+        $satir = [string](@([IO.File]::ReadAllLines($dosya)) | Select-Object -First 1)
+        if ($satir.Trim()) { return $satir.Trim(), 'github-anahtari.txt' }
+    }
+    return $null, $null
+}
+
+# Anahtar yalnızca https adresine (ya da denemedeki yerel sahte sunucuya) gönderilir
+function ApiGuvenliMi($adres) {
+    return ($adres -match '^https://[^/]+(/|$)') -or ($adres -match '^http://(127\.0\.0\.1|localhost)(:\d+)?(/|$)')
+}
+
+# Anahtarla GitHub API isteği; $hedef verilmezse yanıtın metnini döndürür.
+# Yönlendirme elle izlenir: PowerShell 5.1 Authorization başlığını yönlendirilen adrese de gönderir.
+# Bu hem anahtarı indirme sunucusuna (S3, codeload) sızdırır hem de isteğin reddedilmesine yol açar.
+# Yönlendirilen adres (kısa süreli, imzalı) anahtarsız indirilir.
+function ApiIstegi($yol, $tur, $hedef) {
+    $adres = "$api/$yol"
+    $basliklar = @{ Authorization = "Bearer $anahtar"; Accept = $tur; 'X-GitHub-Api-Version' = '2022-11-28' }
+    try {
+        # 5.1'de 3xx yanıt döner ve yalnızca "en çok yönlendirme sayısı aşıldı" uyarısı yazılır (susturulur)
+        $yanit = Invoke-WebRequest -Uri $adres -Headers $basliklar -MaximumRedirection 0 -UseBasicParsing -ErrorAction SilentlyContinue
+    } catch {
+        # 4xx/5xx (PowerShell 7'de 3xx de) hata olarak gelir; yanıt hatanın içindedir
+        $yanit = $_.Exception.Response
+        if (-not $yanit) { throw }
+    }
+    $kod = [int]$yanit.StatusCode
+    if ($kod -ge 300 -and $kod -lt 400) {
+        $yer = $yanit.Headers.Location
+        if (-not $yer) { try { $yer = $yanit.Headers['Location'] } catch { } }
+        $yer = [string](@($yer)[0])
+        if (-not $yer) { throw "GitHub yönlendirme adresi vermedi: $yol" }
+        # Göreli adres gelirse API adresine göre çözülür; tam adres olduğu gibi kullanılır (imza bozulmasın)
+        if ($yer -notmatch '^[a-z][a-z0-9+.-]*://') { $yer = [Uri]::new([Uri]$adres, $yer).AbsoluteUri }
+        Indir $yer $hedef
+    } elseif ($kod -ge 200 -and $kod -lt 300) {
+        if (-not $hedef) { return $yanit.Content }
+        [IO.File]::WriteAllBytes($hedef, $yanit.RawContentStream.ToArray())
+    } elseif ($kod -in 401, 403, 404) {
+        throw ("GitHub erişim anahtarı kabul edilmedi (HTTP $kod; anahtar: $anahtarKaynagi). " +
+            "Anahtar yanlış ya da süresi dolmuş olabilir veya bu depoda 'Contents' okuma izni yoktur. " +
+            'Yeni bir anahtar oluşturup girin (guncelle.bat dosyasının başındaki açıklamaya bakın).')
+    } else {
+        throw "GitHub isteği başarısız: HTTP $kod ($yol)"
+    }
+}
+
+# Son paketin bir dosyası: anahtar varsa sürüm varlığı API'den, yoksa herkese açık adresten
+$varliklar = @{}
+function PaketIndir($ad, $hedef) {
+    if (-not $anahtar) { Indir "$paketAdres/$ad" $hedef; return }
+    if ($varliklar.Count -eq 0) {
+        $surum = ConvertFrom-Json (ApiIstegi "repos/$depo/releases/tags/$etiket" 'application/vnd.github+json' $null)
+        foreach ($v in @($surum.assets)) { $varliklar[$v.name] = $v.id }
+    }
+    if (-not $varliklar.ContainsKey($ad)) { throw "$etiket sürümünde $ad yok." }
+    ApiIstegi "repos/$depo/releases/assets/$($varliklar[$ad])" 'application/octet-stream' $hedef
+}
+
+# Anahtarsız indirmede 404: depo gizli olabilir
+function GizliDepoIpucu($hata) {
+    if (-not $anahtar -and $hata.Exception.Message -match '404') {
+        Write-Host 'Depo gizliyse GitHub erişim anahtarı gerekir (guncelle.bat dosyasının başındaki açıklamaya bakın).' -ForegroundColor Yellow
+    }
+}
 
 # Yeni klasörü yerine koyar; eskisi ancak yenisi yerleştikten sonra silinir
 function Yerlestir($yeni, $hedef) {
@@ -66,6 +155,11 @@ try {
 
     Get-ChildItem -LiteralPath $kok -Directory -Filter '.gecici-*' -Force -ErrorAction SilentlyContinue | ForEach-Object { Sil $_.FullName }
     New-Item -ItemType Directory -Force -Path $gecici | Out-Null
+    $anahtar, $anahtarKaynagi = AnahtarBul
+    if ($anahtar -and -not (ApiGuvenliMi $api)) {
+        throw "AN_API güvenli bir adres değil ($api); GitHub erişim anahtarı yalnızca https adresine gönderilir."
+    }
+    if ($anahtar) { Write-Host "GitHub erişim anahtarı kullanılıyor ($anahtarKaynagi)." }
 
     # ---------- 1. Kaynak kod ----------
     Baslik 'Kaynak kod (main)'
@@ -83,11 +177,12 @@ try {
         } else {
             $yeniRepo = Join-Path $gecici 'repo'
             if ($git) {
-                git clone --quiet --branch main "https://github.com/$depo.git" $yeniRepo
-                if ($LASTEXITCODE -ne 0) { throw 'git clone başarısız.' }
+                git clone --quiet --branch main $kaynakAdres $yeniRepo
+                if ($LASTEXITCODE -ne 0) { throw "git clone başarısız (depo gizliyse git'in GitHub'a giriş yapmış olması gerekir)." }
             } else {
                 $zip = Join-Path $gecici 'kaynak.zip'
-                Indir "https://github.com/$depo/archive/refs/heads/main.zip" $zip
+                if ($anahtar) { ApiIstegi "repos/$depo/zipball/main" 'application/vnd.github+json' $zip }
+                else { Indir $kaynakZipAdres $zip }
                 $acik = Join-Path $gecici 'kaynak'
                 Expand-Archive -LiteralPath $zip -DestinationPath $acik -Force
                 $ic = Get-ChildItem -LiteralPath $acik -Directory | Select-Object -First 1
@@ -107,6 +202,7 @@ try {
     } catch {
         $hatali = $true
         Write-Host ('HATA (kaynak kod): ' + $_.Exception.Message) -ForegroundColor Red
+        GizliDepoIpucu $_
         Write-Host 'VPS paketi yine de hazırlanıyor.'
     }
 
@@ -117,7 +213,7 @@ try {
         $paketDizin = Join-Path $vps 'public_html'
         Toparla $paketDizin
         $yeniSurum = Join-Path $gecici 'SURUM.txt'
-        Indir "$paketAdres/SURUM.txt" $yeniSurum
+        PaketIndir 'SURUM.txt' $yeniSurum
         $eskiSurumDosya = Join-Path $vps 'SURUM.txt'
         $eskiSurum = if (Test-Path -LiteralPath $eskiSurumDosya) { (Get-Content -LiteralPath $eskiSurumDosya -Encoding UTF8 | Select-Object -First 1) } else { $null }
         $yeni = @(Get-Content -LiteralPath $yeniSurum -Encoding UTF8)
@@ -128,7 +224,7 @@ try {
             Write-Host "Son paket: $paketDizin"
         } else {
             $zip = Join-Path $gecici 'public_html.zip'
-            Indir "$paketAdres/public_html.zip" $zip
+            PaketIndir 'public_html.zip' $zip
             $acik = Join-Path $gecici 'paket'
             Expand-Archive -LiteralPath $zip -DestinationPath $acik -Force
             if (-not (Test-Path -LiteralPath (Join-Path $acik 'public_html\index.php'))) { throw 'İndirilen paket beklenen yapıda değil.' }
@@ -160,6 +256,7 @@ try {
     } catch {
         $hatali = $true
         Write-Host ('HATA (VPS paketi): ' + $_.Exception.Message) -ForegroundColor Red
+        GizliDepoIpucu $_
     }
 
     Write-Host ''

@@ -57,6 +57,9 @@ jobs:
         run: php tests/bildirim_test.php
       - name: Afet modu (birim)
         run: php tests/afet_test.php
+      - name: Sunucu güncelleyici (sahte GitHub'a karşı; gizli depo anahtarla, açık depo anahtarsız)
+        # Root gerekir (betik root denetimi yapar, dosya sahibini değiştirir); her şey geçici klasörde kalır
+        run: sudo env "PATH=$PATH" bash tests/guncelleyici_test.sh
       - name: Veritabanı şeması
         run: php database/migrate.php
       - name: Kopan veritabanı bağlantısı
@@ -128,6 +131,7 @@ jobs:
 
   # main'in son paketi hep aynı adresten indirilir (araclar/guncelle.bat bunu kullanır):
   #   https://github.com/<depo>/releases/download/sunucu-son/public_html.zip  (+ SURUM.txt)
+  # Depo gizliyse güncelleyiciler aynı dosyaları GitHub API'sinden erişim anahtarıyla indirir (docs/KURULUM.md 4.1).
   # Pakette ayar dosyası ve anahtar yoktur (paket işi bunu denetler).
   # Yalnızca yayımlanandan daha yeni ve paketi etkileyen bir commit yayımlanır; değişken ya da
   # secret değiştiyse Actions > Sunucu > Run workflow (main) paketi zorla yeniler.
@@ -204,14 +208,18 @@ jobs:
           gh release upload sunucu-son dist/SURUM.txt --clobber -R "$R"
 
   # Güncelleyiciyi gerçek Windows'ta (PowerShell 5.1) dener: paket bu çalıştırmanın paketidir,
-  # yerel bir HTTP sunucusundan verilir; böylece her push'ta ve PR'da çalışır.
+  # yerel bir sahte GitHub sunucusundan verilir; kaynak kod yerel bir git deposundan alınır.
+  # Gerçek GitHub'a gidilmez (depo gizli); böylece her push'ta ve PR'da çalışır.
   guncelleyici:
     name: guncelle.bat (Windows)
     needs: paket
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-        with: { sparse-checkout: araclar }
+        with:
+          sparse-checkout: |
+            araclar
+            .github/scripts
       - uses: actions/download-artifact@v4
         with: { name: sunucu-paketi, path: paket }
       - name: Dene
@@ -242,9 +250,47 @@ jobs:
             Olmamali "$dizin\vps\public_html.eski"; Olmamali "$dizin\repo.eski"
             if (Get-ChildItem -LiteralPath $dizin -Force -Filter '.gecici-*') { throw "Geçici klasör kaldı: $dizin" }
           }
+          function GitYap { git @args; if ($LASTEXITCODE -ne 0) { throw "git $args başarısız" } }
+          # Sahte sunucunun günlüğü: "GET <yol> yetki=yok|dogru|yanlis"
+          $gunluk = Join-Path $t 'sahte-github.log'
+          function GunlukSifirla { Remove-Item $gunluk -ErrorAction SilentlyContinue }
+          function Gunluk { if (Test-Path $gunluk) { @(Get-Content $gunluk) } else { @() } }
+          function Istendi($desen) {
+            if (-not (Gunluk | Where-Object { $_ -match $desen })) { (Gunluk) | Write-Host; throw "Sahte GitHub'a istek gelmedi: $desen" }
+          }
+          function YetkiDenetle {
+            # Anahtar API'ye gitmeli, yönlendirilen indirme adresine (S3/codeload yerine /indir/) gitmemeli
+            Istendi '^GET /indir/.* yetki=yok$'
+            if (Gunluk | Where-Object { $_ -match '^GET /indir/' -and $_ -notmatch 'yetki=yok$' }) { (Gunluk) | Write-Host; throw 'Anahtar yönlendirilen adrese de gönderildi' }
+            if (Gunluk | Where-Object { $_ -match '^GET /repos/' -and $_ -notmatch 'yetki=dogru$' }) { (Gunluk) | Write-Host; throw 'API isteği doğru anahtarla yapılmadı' }
+          }
+          $anahtar = 'sahte-anahtar-123'
+          function AnahtarGorunmez($o) { if ($o.Contains($anahtar) -or $o.Contains('yanlis-anahtar-456')) { throw 'Anahtar çıktıda göründü' } }
+
+          # Kaynak kod: gerçek depo yerine yerel bir git deposu (clone) ve zip (anahtarsız adres / zipball)
+          $kaynak = Join-Path $t 'kaynak.git'
+          $is = Join-Path $t 'kaynak-is'
+          GitYap init --quiet --bare $kaynak
+          GitYap init --quiet $is
+          Set-Content "$is\README.md" '# Ailem Nerede? (deneme)'
+          GitYap -C $is add README.md
+          GitYap -C $is -c user.name=deneme -c user.email=deneme@example.com commit --quiet -m deneme
+          GitYap -C $is push --quiet $kaynak HEAD:refs/heads/main
+          GitYap -C $kaynak symbolic-ref HEAD refs/heads/main
+          $zipKok = Join-Path $t 'AilemNerede-main'
+          New-Item -ItemType Directory $zipKok | Out-Null
+          Copy-Item "$is\README.md" $zipKok
+          New-Item -ItemType Directory (Join-Path $srv 'kaynak') | Out-Null
+          Compress-Archive -Path $zipKok -DestinationPath (Join-Path $srv 'kaynak\main.zip')
+          $env:AN_KAYNAK_URL = $kaynak
+          $env:AN_KAYNAK_ZIP_URL = 'http://127.0.0.1:8765/kaynak/main.zip'
+          # Anahtar bulunursa gerçek GitHub'a değil sahte sunucuya gidilsin
+          $env:AN_API = 'http://127.0.0.1:8765'
 
           Paket 'deneme-1' $null
-          $sunucu = Start-Process python -ArgumentList '-m', 'http.server', '8765', '--bind', '127.0.0.1', '--directory', $srv -PassThru -WindowStyle Hidden
+          $env:AN_SAHTE_ANAHTAR = $anahtar
+          $sunucu = Start-Process python -ArgumentList '.github\scripts\guncelleyici_sahte_github.py', '8765', $srv, $gunluk -PassThru -WindowStyle Hidden
+          Remove-Item Env:\AN_SAHTE_ANAHTAR
           try {
             for ($i = 0; $i -lt 30; $i++) { try { Invoke-WebRequest 'http://127.0.0.1:8765/SURUM.txt' -UseBasicParsing | Out-Null; break } catch { Start-Sleep 1 } }
             $env:AN_PAKET_URL = 'http://127.0.0.1:8765'
@@ -297,6 +343,78 @@ jobs:
             Copy-Item araclar\guncelle.bat "$c\araclar"
             $o = Calistir "$c\araclar" 1
             Olmamali "$c\araclar\repo"; Olmamali "$c\araclar\vps"
+
+            Write-Host '--- gizli depo: anahtar dosyası (BOM ile), git ile; paket API ve yönlendirmeyle gelir'
+            $d = Join-Path $t 'd'
+            New-Item -ItemType Directory $d | Out-Null
+            Copy-Item araclar\guncelle.bat $d
+            Set-Content "$d\github-anahtari.txt" $anahtar -Encoding UTF8
+            # Anahtar varken herkese açık paket adresi kullanılmamalı
+            $env:AN_PAKET_URL = 'http://127.0.0.1:8765/yok'
+            GunlukSifirla
+            $o = Calistir $d
+            Olmali "$d\repo\.git"; Olmali "$d\vps\public_html\index.php"; Temiz $d
+            if ((Get-Content "$d\vps\SURUM.txt" -Encoding UTF8)[0] -ne 'deneme-2') { throw 'SURUM.txt API ile indirilmedi' }
+            Istendi '^GET /repos/[^/]+/[^/]+/releases/tags/sunucu-son yetki=dogru$'
+            Istendi '^GET /repos/[^/]+/[^/]+/releases/assets/\d+ yetki=dogru$'
+            Istendi '^GET /indir/public_html\.zip yetki=yok$'
+            YetkiDenetle; AnahtarGorunmez $o
+
+            Write-Host '--- GitHub CLI girişi kullanılmaz (geniş yetkili anahtar): anahtarsız, herkese açık adresten'
+            $g = Join-Path $t 'g'
+            $ghDizin = Join-Path $t 'gh-sahte'
+            New-Item -ItemType Directory $g, $ghDizin | Out-Null
+            Copy-Item araclar\guncelle.bat $g
+            Set-Content "$ghDizin\gh.cmd" @('@echo off', "if `"%1 %2`"==`"auth token`" (echo $anahtar& exit /b 0)", 'exit /b 1') -Encoding ASCII
+            $env:AN_PAKET_URL = 'http://127.0.0.1:8765'
+            GunlukSifirla
+            $yol = $env:PATH
+            $env:PATH = "C:\Windows\system32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0;$ghDizin"
+            try {
+              if (Get-Command git -ErrorAction SilentlyContinue) { throw 'git PATH dışında olmalı' }
+              if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw 'sahte gh PATH içinde olmalı' }
+              $o = Calistir $g
+            } finally { $env:PATH = $yol; $env:AN_PAKET_URL = 'http://127.0.0.1:8765/yok' }
+            Olmali "$g\vps\public_html\index.php"; Temiz $g
+            if (Gunluk | Where-Object { $_ -match '^GET /repos/' -or $_ -notmatch 'yetki=yok$' }) { (Gunluk) | Write-Host; throw 'gh anahtarı GitHub isteğinde kullanıldı' }
+            AnahtarGorunmez $o
+
+            Write-Host '--- gizli depo: anahtar ortam değişkeninden, git olmadan (zipball)'
+            $e = Join-Path $t 'e f'
+            New-Item -ItemType Directory $e | Out-Null
+            Copy-Item araclar\guncelle.bat $e
+            $env:AN_GITHUB_ANAHTAR = $anahtar
+            GunlukSifirla
+            $yol = $env:PATH
+            $env:PATH = 'C:\Windows\system32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0'
+            try {
+              if (Get-Command git -ErrorAction SilentlyContinue) { throw 'git PATH dışında olmalı' }
+              $o = Calistir $e
+            } finally { $env:PATH = $yol; Remove-Item Env:\AN_GITHUB_ANAHTAR }
+            Olmali "$e\repo\README.md"; Olmali "$e\repo\.guncelle-zip"; Olmali "$e\vps\public_html\app\index.html"; Temiz $e
+            Istendi '^GET /repos/[^/]+/[^/]+/zipball/main yetki=dogru$'
+            Istendi '^GET /indir/kaynak/main\.zip yetki=yok$'
+            YetkiDenetle; AnahtarGorunmez $o
+
+            Write-Host '--- güvenli olmayan AN_API (http, yerel değil): anahtar gönderilmez'
+            $env:AN_API = 'http://192.0.2.1:9'
+            GunlukSifirla
+            try { $o = Calistir $d 1 } finally { $env:AN_API = 'http://127.0.0.1:8765' }
+            if ($o -notmatch 'AN_API') { throw 'güvenli olmayan AN_API açıklanmadı' }
+            if (Gunluk) { (Gunluk) | Write-Host; throw 'güvenli olmayan AN_API ile istek yapıldı' }
+            AnahtarGorunmez $o
+            Olmali "$d\vps\public_html\index.php"
+
+            Write-Host '--- yanlış anahtar (ortam değişkeni dosyadan önce gelir): açık hata, anahtar görünmez'
+            $env:AN_GITHUB_ANAHTAR = 'yanlis-anahtar-456'
+            GunlukSifirla
+            try { $o = Calistir $d 1 } finally { Remove-Item Env:\AN_GITHUB_ANAHTAR }
+            if ($o -notmatch 'Contents') { throw 'anahtar hatası açıklanmadı' }
+            if ($o -notmatch 'AN_GITHUB_ANAHTAR') { throw 'anahtarın kaynağı söylenmedi' }
+            if ($o -cnotmatch 'repo g') { throw 'kaynak kod adımı çalışmadı' }
+            Istendi 'yetki=yanlis$'
+            AnahtarGorunmez $o
+            Olmali "$d\vps\public_html\index.php"
           } finally {
             Stop-Process -Id $sunucu.Id -ErrorAction SilentlyContinue
           }
