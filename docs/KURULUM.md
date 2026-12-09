@@ -162,7 +162,7 @@ Depo > Settings > Secrets and variables > Actions.
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | Android sürüm imzası |
 | `IOS_CERTIFICATE_P12_BASE64`, `IOS_CERTIFICATE_PASSWORD`, `IOS_PROVISION_PROFILE_BASE64`, `IOS_TEAM_ID` | iOS imzalı IPA |
 | `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_API_KEY` | TestFlight'a otomatik gönderim |
-| `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_ANDROID_APP_ID`, `FIREBASE_IOS_APP_ID` | Bildirimler |
+| `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_ANDROID_APP_ID`, `FIREBASE_IOS_APP_ID` | Bildirimler. İsteğe bağlı: aynı değerler `app/firebase-ayarlari.json`'da da durabilir (gizli değiller); secret tanımlıysa o öncelikli |
 | `SHOREBIRD_TOKEN` | Uzaktan küçük güncelleme (OTA, Shorebird API anahtarı). Kurulum ve kullanım: [OTA.md](OTA.md) |
 
 Bir secret tanımlı değilse ilgili adım atlanır, derleme yine çalışır: Android debug anahtarıyla imzalanır, iOS imzasız derlenir, bildirimler yalnızca uygulama açıkken gelir, yayın atlanır, `SHOREBIRD_TOKEN` yoksa düz flutter derlemesi alınır (o sürüme uzaktan yama gönderilemez).
@@ -176,7 +176,7 @@ Uygulama kapalıyken "Okula vardı", SOS gibi bildirimlerin anında gelmesi içi
 - **Firebase ile** SOS ve diğer bildirimler anında gelir. Yedek yine çalışır: push ile gelen SOS ikinci kez çalmaz.
 
 1. https://console.firebase.google.com adresinde proje oluşturun.
-2. Android uygulaması ekleyin: paket adı `net.balkay.ailemnerede`. `google-services.json` dosyasını **indirmenize gerek yok**; içindeki değerleri secrets'a girin:
+2. Android uygulaması ekleyin: paket adı `net.balkay.ailemnerede`. `google-services.json` dosyasını **indirmenize gerek yok**; içindeki değerleri secrets'a girin ya da `app/firebase-ayarlari.json` dosyasına aynı anahtar adlarıyla yazın (Firebase uygulama ayarları gizli değildir, her uygulama paketinin içinde durur; gizli olan yalnızca 5. adımdaki hizmet hesabı anahtarıdır):
    - `FIREBASE_API_KEY` = `client[0].api_key[0].current_key`
    - `FIREBASE_PROJECT_ID` = `project_info.project_id`
    - `FIREBASE_SENDER_ID` = `project_info.project_number`
