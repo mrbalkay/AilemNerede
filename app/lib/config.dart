@@ -56,6 +56,9 @@ class AppConfig {
 
   // Firebase (bildirimler). Boşsa bildirimler yalnızca uygulama açıkken yoklama ile gelir.
   static const firebaseApiKey = String.fromEnvironment('FIREBASE_API_KEY');
+  /// Firebase iOS için ayrı bir API anahtarı üretir (GoogleService-Info.plist > API_KEY). Boşsa
+  /// iOS'ta da [firebaseApiKey] kullanılır.
+  static const firebaseIosApiKey = String.fromEnvironment('FIREBASE_IOS_API_KEY');
   static const firebaseProjectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
   static const firebaseSenderId = String.fromEnvironment('FIREBASE_SENDER_ID');
   static const firebaseAndroidAppId = String.fromEnvironment('FIREBASE_ANDROID_APP_ID');
