@@ -44,6 +44,18 @@ final class Config
             }
         }
 
+        // Firebase hizmet hesabı (deploy/firebase-kur.php yazar): config.php'ye dokunmadan fcm'yi açar ve hesap
+        // dosyasını gösterir; varsa config.php'deki değerlerin yerine geçer. Okunamazsa yok sayılır.
+        $firebase = is_readable($dir . '/firebase.php') ? require $dir . '/firebase.php' : null;
+        if (is_array($firebase)) {
+            if (is_bool($firebase['enabled'] ?? null)) {
+                self::$data['fcm']['enabled'] = $firebase['enabled'];
+            }
+            if (is_string($firebase['service_account_file'] ?? null) && $firebase['service_account_file'] !== '') {
+                self::$data['fcm']['service_account_file'] = $firebase['service_account_file'];
+            }
+        }
+
         foreach (self::ENV_MAP as $env => $key) {
             $value = getenv($env);
             if ($value !== false && $value !== '') {

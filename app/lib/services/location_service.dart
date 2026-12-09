@@ -18,6 +18,7 @@ import 'hareket_takibi.dart';
 import 'kaza_algilama.dart';
 import 'kaza_bildirimi.dart';
 import 'kaza_yonlendirme.dart';
+import 'sos_yedek.dart';
 import '../l10n/dil.dart';
 import 'uploader.dart';
 
@@ -323,6 +324,9 @@ class LocationService {
     _iosHeartbeat = Timer.periodic(const Duration(minutes: AppConfig.heartbeatMinutes), (_) => sendNow());
     // Park edince akış nokta göndermez: araç durumu zaman aşımıyla biter, yeni durum hemen gider
     _iosZamanAsimi = Timer.periodic(const Duration(minutes: 1), (_) {
+      // Firebase'siz SOS yedeği: süreç arka plan konumuyla canlıyken (en iyi çaba). Öndeyken uygulama içi
+      // yoklama (15 sn) SOS'u zaten gösterir
+      if (!_onPlanda()) unawaited(SosYedekBildirimi.denetle());
       if (!takip.zamanAsimi(DateTime.now())) return;
       // Konum alınamasa da (kapalı otopark) kaza sensörü kapanır
       unawaited(_iosKaza?.hareketDegisti(takip.durum));
@@ -499,6 +503,9 @@ void locationTaskCallback() {
 class LocationTaskHandler extends TaskHandler {
   StreamSubscription<Position>? _sub;
   Timer? _zamanAsimi;
+
+  /// Firebase'siz SOS yedeği: uygulama kapalıyken de çemberdeki SOS dakikada bir sorulur (bkz. [SosYedekBildirimi])
+  Timer? _sosDenetimi;
   final _takip = HareketTakibi();
 
   /// Kaza algılama bu isolate'te yaşar; durumu arayüze veri kanalıyla gider (bkz. KazaYonlendirme)
@@ -512,6 +519,7 @@ class LocationTaskHandler extends TaskHandler {
     LocationUploader.onSessionLost = () => FlutterForegroundTask.stopService();
     // Ayrı isolate: ana isolate çıkış yapmış olabilir, jeton her gönderimde yeniden okunur
     LocationUploader.jetonuHerSeferOku = true;
+    SosYedekBildirimi.jetonuHerSeferOku = true;
     // Telefon yeniden başlayınca servis kendiliğinden açılır; hareket geçiş kaydı da yenilenir
     unawaited(LocationService._hareketBaslat());
     final kaza = _kaza = kazaAlgilamaKur(ekran: (d) => FlutterForegroundTask.sendDataToMain(KazaYonlendirme.hizmetVerisi(d)));
@@ -525,6 +533,8 @@ class LocationTaskHandler extends TaskHandler {
       unawaited(_kaza?.hareketDegisti(_takip.durum));
       _heartbeat();
     });
+    // Konum yanıtı listeyi az önce getirdiyse istek atılmaz (servis kilidi açık tutar, zamanlayıcı çalışır)
+    _sosDenetimi = Timer.periodic(SosYedekBildirimi.denetimAraligi, (_) => unawaited(SosYedekBildirimi.denetle()));
     await _heartbeat();
   }
 
@@ -595,9 +605,11 @@ class LocationTaskHandler extends TaskHandler {
 
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    // Zamanlayıcılar önce: kapanış adımlarından biri takılsa da servis kapandıktan sonra ağa çıkılmaz
+    _zamanAsimi?.cancel();
+    _sosDenetimi?.cancel();
     await _kaza?.kapat();
     _kaza = null;
-    _zamanAsimi?.cancel();
     await _sub?.cancel();
     await LocationUploader.flush();
   }

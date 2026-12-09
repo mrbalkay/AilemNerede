@@ -169,7 +169,11 @@ Bir secret tanımlı değilse ilgili adım atlanır, derleme yine çalışır: A
 
 ## 3. Firebase (bildirimler)
 
-Uygulama kapalıyken "Okula vardı", SOS gibi bildirimlerin gelmesi için Firebase Cloud Messaging gerekir. Firebase olmadan da uygulama çalışır; bildirimler uygulama açıkken görünür.
+Uygulama kapalıyken "Okula vardı", SOS gibi bildirimlerin anında gelmesi için Firebase Cloud Messaging gerekir. Firebase olmadan da uygulama çalışır:
+
+- **SOS (Firebase'siz yedek):** Android'de konum paylaşımı açık olan telefon, uygulama kapalı (kaydırılarak kapatılmış) olsa bile arka plan servisiyle çemberdeki etkin SOS'u en geç yaklaşık 1 dakika içinde öğrenir ve alarm sesli yerel bildirim gösterir. Servis her konum gönderiminde ve konum gönderilmese de dakikada bir kendi sunucumuza (`GET /sos/incoming`) sorar; aynı SOS bir kez çalar. iOS'ta bu yalnızca uygulama açıkken ya da arka planda konum güncellerken çalışır. Konum paylaşmayan (yalnızca izleyen) üyelerin telefonunda arka plan servisi olmadığı için Firebase'siz SOS uygulama açılınca görünür.
+- **Diğer bildirimler** (varış, ayrılış, pil vb.) Firebase olmadan yalnızca uygulama açıkken (ya da arka planda canlıyken) görünür.
+- **Firebase ile** SOS ve diğer bildirimler anında gelir. Yedek yine çalışır: push ile gelen SOS ikinci kez çalmaz.
 
 1. https://console.firebase.google.com adresinde proje oluşturun.
 2. Android uygulaması ekleyin: paket adı `net.balkay.ailemnerede`. `google-services.json` dosyasını **indirmenize gerek yok**; içindeki değerleri secrets'a girin:
@@ -177,15 +181,17 @@ Uygulama kapalıyken "Okula vardı", SOS gibi bildirimlerin gelmesi için Fireba
    - `FIREBASE_PROJECT_ID` = `project_info.project_id`
    - `FIREBASE_SENDER_ID` = `project_info.project_number`
    - `FIREBASE_ANDROID_APP_ID` = `client[0].client_info.mobilesdk_app_id`
-3. iOS uygulaması ekleyin: paket kimliği `net.balkay.ailemnerede`. `GoogleService-Info.plist` içindeki `GOOGLE_APP_ID` değerini `FIREBASE_IOS_APP_ID` secret'ına girin.
+3. iOS uygulaması ekleyin: paket kimliği `net.balkay.ailemnerede`. `GoogleService-Info.plist` içindeki `GOOGLE_APP_ID` değerini `FIREBASE_IOS_APP_ID` secret'ına girin. Secrets girildikten sonra uygulamayı yeniden derleyin (Actions > Uygulama > Run workflow).
 4. iOS için Firebase > Proje ayarları > Cloud Messaging > APNs kimlik doğrulama anahtarı yükleyin (Apple Developer > Keys > APNs).
-5. Proje ayarları > Hizmet hesapları > Yeni özel anahtar oluştur. İnen JSON dosyasını sunucuya yükleyip PHP dosyasına çevirin (JSON olarak `public_html` altında indirilebilir olurdu), sonra JSON'u silin:
+5. Proje ayarları > Hizmet hesapları > **Yeni özel anahtar oluştur**. İnen JSON dosyasını sunucuya kurun; dosyayı sunucuya yüklemeniz ya da `config.php`'yi elle değiştirmeniz gerekmez. Sunucuda root olarak:
    ```bash
-   cd /home/KULLANICI/web/ailemnerede.balkay.net/public_html
-   php -r 'echo "<?php return ".var_export(file_get_contents("indirilen.json"),true).";\n";' > config/firebase-hizmet-hesabi.php
-   chmod 640 config/firebase-hizmet-hesabi.php && rm indirilen.json
+   ailemnerede-guncelle --firebase-anahtar
    ```
-   `config.php` içinde `fcm.enabled` değerini `true` yapın.
+   İstemde JSON dosyasının tüm içeriğini yapıştırıp son `}` satırından sonra Enter'a basın (yapıştırılan metin ekranda görünmez). Komut biçimi denetler, Google'dan bildirim izni olan bir erişim jetonu alarak hesabı dener (hiçbir bildirim gönderilmez) ve `config/firebase-hizmet-hesabi.php` ile `config/firebase.php` dosyalarını yazar (izin 640). Bildirimler bununla açılır; `config.php` değişmez. Google hesabı reddederse hiçbir şey yazılmaz. Anahtar çıktıda, günlükte ve süreç listesinde görünmez; güncellemeler bu dosyalara dokunmaz.
+   - Kayıtlı hesabı yeniden dene: `ailemnerede-guncelle --firebase-anahtar --dene`
+   - Durum: `ailemnerede-guncelle --durum` ("Firebase hizmet hesabı: var/yok")
+   - Güncelleyici bu seçeneği tanımıyorsa (eski kurulum) bölüm 4.1'deki kurulum adımlarını root olarak yeniden çalıştırın; güncelleyici kendini güncellemez.
+   - Güncelleyici kurulu değilse sitenin kullanıcısıyla: `cd public_html && php deploy/firebase-kur.php < indirilen.json && rm indirilen.json`
 
 **KVKK notu:** Bildirim metinleri Google ve Apple sunucularından (yurt dışı) geçer. Bu yüzden uygulama push bildirimini yalnızca kullanıcı "Uygulama kapalıyken de bildirim al" seçeneğine açık rıza verdiğinde etkinleştirir (`push_abroad` rızası). Konum verisi bildirimlerle gönderilmez.
 
@@ -216,6 +222,7 @@ Varsayılan hedef `/home/$AN_KULLANICI/web/ailemnerede.balkay.net/public_html`'d
 - Günlük: `/var/log/ailemnerede-guncelle.log`. Zamanlanmış görev ayrıntıyı yalnızca günlüğe yazar; bir hata ilk kez çıktığında cron root'a bir e-posta gönderir, aynı hata tekrarlandıkça yeniden göndermez.
 - Kapat: `ailemnerede-guncelle --kaldir`
 - Apple In-App Purchase anahtarını kur ya da yenile: `ailemnerede-guncelle --apple-anahtar` (bölüm 4.3)
+- Firebase hizmet hesabını kur ya da yenile: `ailemnerede-guncelle --firebase-anahtar` (bölüm 3)
 - Mağaza bayrağını aç/kapat: `ailemnerede-guncelle --ozellik premium ac` (bölüm 4.3)
 
 #### Gizli depo

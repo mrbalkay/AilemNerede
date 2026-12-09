@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api.dart';
 import '../state/session_store.dart';
+import 'sos_yedek.dart';
 
 /// Konum noktalarını sıraya alır ve sunucuya toplu gönderir.
 /// İnternet yokken noktalar cihazda bekler (en fazla [_maxQueue]), bağlantı gelince gönderilir.
@@ -212,12 +213,14 @@ class LocationUploader {
       while (queue.isNotEmpty) {
         final chunk = queue.take(_batch).toList();
         final battery = await _batteryInfo();
-        await _api.post('/locations', {
+        final yanit = await _api.post('/locations', {
           'points': chunk,
           'battery': ?battery,
         });
         _lastUpload = saat();
         _basarili();
+        // Yanıt çemberdeki etkin SOS'ları taşır (Firebase'siz yedek); gönderimi bekletmez
+        unawaited(SosYedekBildirimi.yanitGeldi(yanit));
         // Gönderim sırasında yeni nokta eklenmiş olabilir: yalnızca gönderilenleri çıkar
         final sent = chunk.map((p) => p['recorded_at']).toSet();
         queue = await _kuyrukIslem(() async {

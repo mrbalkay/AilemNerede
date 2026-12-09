@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 /// Bildirime dokununca açılacak ekran: `afet_*` türleri ilgili çemberin afet ekranını, kaza
-/// bildirimi (crash_detected) kişiyi haritada açar. Diğer bildirimler uygulamayı açar.
+/// bildirimi (crash_detected) ve SOS kişiyi haritada açar. Diğer bildirimler uygulamayı açar.
 ///
 /// Kaynaklar: push (FCM, uygulama kapalıyken ya da arka plandayken dokunulan bildirim) ve yerel
 /// bildirimler (uygulama içi yoklama, ön planda gelen push). Ana ekran [bekleyen]'i dinler; oturum
@@ -13,15 +13,15 @@ class BildirimYonlendirme {
   /// Haritada gösterilmeyi bekleyen üye (kaza bildirimi)
   static final bekleyenUye = ValueNotifier<({int cember, int uye})?>(null);
 
-  /// Dokununca kişiyi haritada açan türler
-  static const uyeTurleri = {'crash_detected'};
+  /// Dokununca kişiyi haritada açan türler (kaza ve SOS: gönderen kişi)
+  static const uyeTurleri = {'crash_detected', 'sos'};
 
   /// Afet bildirimi türleri (sunucudaki Events türleriyle aynı)
   static const afetTurleri = {'afet_soru', 'afet_durum', 'afet_basladi', 'afet_iyi', 'afet_yardim', 'afet_duzeltme'};
 
   static bool afetTuru(String? tur) => tur != null && afetTurleri.contains(tur);
 
-  /// Yerel bildirimin dokunma yükü: "afet:<çember>" ya da (kaza) "uye:<çember>:<üye>"; yoksa null
+  /// Yerel bildirimin dokunma yükü: "afet:<çember>" ya da (kaza, SOS) "uye:<çember>:<üye>"; yoksa null
   static String? yuk(String tur, int cemberId, {int? uyeId}) {
     if (afetTuru(tur)) return 'afet:$cemberId';
     if (uyeTurleri.contains(tur) && uyeId != null) return 'uye:$cemberId:$uyeId';
@@ -36,7 +36,7 @@ class BildirimYonlendirme {
     return c == null || u == null ? null : (cember: c, uye: u);
   }
 
-  /// Push verisinden (type, circle_id, actor_id) çember ve üye; kaza bildirimi değilse null
+  /// Push verisinden (type, circle_id, actor_id) çember ve üye; kaza ya da SOS bildirimi değilse null
   static ({int cember, int uye})? veridenUye(Map<String, dynamic> veri) {
     if (!uyeTurleri.contains(veri['type']?.toString())) return null;
     final c = int.tryParse(veri['circle_id']?.toString() ?? ''), u = int.tryParse(veri['actor_id']?.toString() ?? '');

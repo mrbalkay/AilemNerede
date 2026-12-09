@@ -24,6 +24,12 @@ final class SafetyController
     public const CHECKIN_ARALIK_SN = 60;
     /** Kişi ve çember başına saatte en çok bu kadar "Ben iyiyim" olayı */
     public const CHECKIN_SAATTE = 20;
+    /**
+     * Firebase'siz yedek bildirim: bundan eski (dakika) ve hâlâ kapatılmamış SOS'lar listelenmez. Telefonu
+     * uzun süre kapalı kalan kişiye saatler önceki uyarı yeni bir alarm gibi çalmasın; uygulamanın gösterildi
+     * kaydı (3 gün) bu süreden uzundur, aynı SOS yeniden çalmaz.
+     */
+    public const GELEN_SOS_DK = 120;
 
     /**
      * SOS gönder: kullanıcının üye olduğu tüm çemberlere acil bildirim ve konum gider.
@@ -130,6 +136,52 @@ final class SafetyController
             [$uid]
         );
         return new Response(['alerts' => array_map([self::class, 'out'], $rows)]);
+    }
+
+    /**
+     * GET /sos/incoming: kişinin çemberlerindeki BAŞKALARININ etkin SOS'ları (bildirim için gereken kadar).
+     * Push (Firebase) kurulu olmasa ya da yurt dışı aktarım rızası verilmemiş olsa da Android arka plan
+     * servisi bununla dakikada bir yoklar; konum yükleme yanıtı da aynı listeyi taşır.
+     */
+    public static function incoming(Request $req): Response
+    {
+        $uid = Auth::id();
+        // Servis dakikada bir sorar; aynı kişinin birkaç cihazına yer kalsın
+        RateLimiter::hit('sos-gelen:' . $uid, 300, 3600);
+        return new Response(['active_sos' => self::gelenler($uid), 'server_time' => gmdate('Y-m-d\TH:i:s\Z')]);
+    }
+
+    /**
+     * Kişinin üye olduğu çemberlerdeki diğer üyelerin son [GELEN_SOS_DK] dakikada açılmış etkin SOS'ları.
+     * Konum, ileti ya da geçmiş içermez: kimlik, gönderen, ad, ortak çember (dokununca açılacak), açılış ve
+     * son basış zamanı (pressed_at: aynı etkin SOS'a yeniden basılınca ilerler, uygulama yeniden çalar).
+     * Çemberden ayrılan kişi (üyelik satırı silinir) ne görür ne görünür.
+     * @return list<array{id:int,user_id:int,name:string,circle_id:int,created_at:?string,pressed_at:?string}>
+     */
+    public static function gelenler(int $uid): array
+    {
+        $rows = Db::all(
+            'SELECT s.id, s.user_id, u.name, MIN(me.circle_id) AS circle_id, s.created_at,
+                    (SELECT MAX(ev.created_at) FROM events ev
+                      WHERE ev.actor_id = s.user_id AND ev.created_at >= s.created_at AND ev.type = \'sos\' AND ev.ref_id = s.id) AS pressed_at
+               FROM circle_members me
+               JOIN circle_members them ON them.circle_id = me.circle_id AND them.user_id <> me.user_id
+               JOIN sos_alerts s ON s.user_id = them.user_id
+               JOIN users u ON u.id = s.user_id
+              WHERE me.user_id = ? AND s.status = \'active\' AND s.created_at > UTC_TIMESTAMP() - INTERVAL ' . self::GELEN_SOS_DK . ' MINUTE
+              GROUP BY s.id, s.user_id, u.name, s.created_at
+              ORDER BY s.id',
+            [$uid]
+        );
+        return array_map(static fn (array $r): array => [
+            'id' => (int) $r['id'],
+            'user_id' => (int) $r['user_id'],
+            'name' => (string) $r['name'],
+            'circle_id' => (int) $r['circle_id'],
+            'created_at' => Circles::iso((string) $r['created_at']),
+            // Olay yazılamamışsa (olmamalı) açılış zamanı
+            'pressed_at' => Circles::iso((string) ($r['pressed_at'] ?? $r['created_at'])),
+        ], $rows);
     }
 
     /** SOS'u sahibi iptal eder ya da çemberden biri "ilgilendim" diye kapatır */

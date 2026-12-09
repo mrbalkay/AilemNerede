@@ -8,6 +8,7 @@ import 'package:ailemnerede/api/api.dart';
 import 'package:ailemnerede/services/location_service.dart';
 import 'package:ailemnerede/services/notifications.dart';
 import 'package:ailemnerede/services/push.dart';
+import 'package:ailemnerede/services/sos_yedek.dart';
 import 'package:ailemnerede/services/uploader.dart';
 import 'package:ailemnerede/state/app_state.dart';
 import 'package:ailemnerede/state/session_store.dart';
@@ -319,6 +320,19 @@ void main() {
       await bosalt(t);
       expect(bildirimler, isEmpty);
       expect(await prefs.getInt('an_last_event_1'), 102);
+      app.dispose();
+    }, variant: _ios);
+
+    testWidgets('push çalışıyor sayılırken atlanan SOS gösterildi diye işaretlenmez (push gerçekten gelmeyebilir; yedek gösterebilmeli)', (t) async {
+      final app = await ac(t);
+      app.setForeground(true);
+      await bosalt(t);
+      expect(PushService.active, isTrue);
+      olaylar.add({...olay(102), 'type': 'sos', 'ref_id': 77, 'title': '🚨 Eş yardım istiyor!'});
+      await t.pump(AppState.onPlanAraligi);
+      await bosalt(t);
+      expect(bildirimler, isEmpty, reason: 'push gösterir');
+      expect(await SosYedekBildirimi.isaretle(77), isTrue, reason: 'push\'un geldiği bilinmiyor: Firebase\'siz yedek 2 dk sonra gösterebilir');
       app.dispose();
     }, variant: _ios);
 

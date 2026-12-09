@@ -30,28 +30,11 @@ final class GoogleAuth
         }
 
         $now = time();
-        $header = self::b64((string) json_encode(['alg' => 'RS256', 'typ' => 'JWT']));
-        $claims = self::b64((string) json_encode([
-            'iss' => $sa['client_email'],
-            'scope' => $scope,
-            'aud' => $sa['token_uri'] ?? 'https://oauth2.googleapis.com/token',
-            'iat' => $now,
-            'exp' => $now + 3600,
-        ]));
-        $signature = '';
-        if (!openssl_sign("$header.$claims", $signature, $sa['private_key'], OPENSSL_ALGO_SHA256)) {
+        [$status, $json] = self::jetonIste($sa, $scope);
+        if ($status === -1) {
             error_log('[ailemnerede] Google JWT imzalanamadı');
             return null;
         }
-        $jwt = "$header.$claims." . self::b64($signature);
-
-        [$status, $resp] = self::http(
-            'POST',
-            $sa['token_uri'] ?? 'https://oauth2.googleapis.com/token',
-            http_build_query(['grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer', 'assertion' => $jwt]),
-            ['Content-Type: application/x-www-form-urlencoded']
-        );
-        $json = json_decode($resp, true);
         if ($status !== 200 || !is_array($json) || !isset($json['access_token'])) {
             error_log("[ailemnerede] Google erişim jetonu alınamadı ($status)");
             return null;
@@ -62,6 +45,39 @@ final class GoogleAuth
         ]), LOCK_EX);
         @chmod($cache, 0600);
         return (string) $json['access_token'];
+    }
+
+    /**
+     * Önbelleğe bakmadan erişim jetonu ister (kurulum denemesi de kullanır). JWT imzalanamazsa [-1, null].
+     * @param array<string,string> $sa
+     * @param (callable(string,string,?string,list<string>):array{0:int,1:string})|null $http
+     * @return array{0:int,1:mixed} HTTP kodu ve çözülmüş yanıt
+     */
+    public static function jetonIste(array $sa, string $scope, ?callable $http = null): array
+    {
+        $http ??= [self::class, 'http'];
+        $now = time();
+        $uri = $sa['token_uri'] ?? 'https://oauth2.googleapis.com/token';
+        $header = self::b64((string) json_encode(['alg' => 'RS256', 'typ' => 'JWT']));
+        $claims = self::b64((string) json_encode([
+            'iss' => $sa['client_email'],
+            'scope' => $scope,
+            'aud' => $uri,
+            'iat' => $now,
+            'exp' => $now + 3600,
+        ]));
+        $signature = '';
+        if (!@openssl_sign("$header.$claims", $signature, $sa['private_key'], OPENSSL_ALGO_SHA256)) {
+            return [-1, null];
+        }
+        $jwt = "$header.$claims." . self::b64($signature);
+        [$status, $resp] = $http(
+            'POST',
+            $uri,
+            http_build_query(['grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer', 'assertion' => $jwt]),
+            ['Content-Type: application/x-www-form-urlencoded']
+        );
+        return [(int) $status, json_decode((string) $resp, true)];
     }
 
     public static function b64(string $s): string

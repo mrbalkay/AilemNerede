@@ -73,7 +73,7 @@ final class LocationController
             ];
         }
         if ($points === []) {
-            return new Response(['accepted' => 0, 'server_time' => gmdate('Y-m-d\TH:i:s\Z')]);
+            return new Response(['accepted' => 0, 'server_time' => gmdate('Y-m-d\TH:i:s\Z'), 'active_sos' => SafetyController::gelenler($uid)]);
         }
         usort($points, static fn ($a, $b) => strcmp($a['recorded_at'], $b['recorded_at']));
 
@@ -155,6 +155,8 @@ final class LocationController
         return new Response([
             'accepted' => count($points),
             'server_time' => gmdate('Y-m-d\TH:i:s\Z'),
+            // Firebase'siz yedek: arka plan servisi çemberdeki etkin SOS'ları yerel bildirimle gösterir
+            'active_sos' => SafetyController::gelenler($uid),
         ]);
     }
 

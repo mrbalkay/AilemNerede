@@ -404,8 +404,45 @@ check('SOS gönderme 201', $s === 201 && ($r['sos']['status'] ?? '') === 'active
 $sosId = $r['sos']['id'] ?? 0;
 [$s, $r] = call('GET', '/sos/active', null, $A);
 check('Ebeveyn aktif SOS görüyor', count($r['alerts'] ?? []) === 1, $r);
+
+// Firebase'siz yedek: konum yükleme yanıtı ve GET /sos/incoming başkalarının etkin SOS'larını verir
+$sosOzeti = static fn (array $r): array => array_values(array_filter($r['active_sos'] ?? [], static fn ($a) => ($a['id'] ?? 0) === $sosId));
+[$s, $r] = call('POST', '/locations', ['points' => [['lat' => 41.0, 'lng' => 29.0, 'accuracy' => 10, 'recorded_at' => iso(-3)]]], $A);
+$o = $sosOzeti($r)[0] ?? [];
+check('Konum yanıtında çemberdeki etkin SOS var', $s === 200 && ($o['user_id'] ?? 0) === $bId && ($o['circle_id'] ?? 0) === $cid
+    && ($o['name'] ?? '') === 'Can' && is_string($o['created_at'] ?? null), $r);
+check('SOS özeti konum içermez', $o !== [] && array_keys($o) === ['id', 'user_id', 'name', 'circle_id', 'created_at', 'pressed_at'], $o);
+check('İlk basışta son basış zamanı açılış zamanıdır', ($o['pressed_at'] ?? null) === ($o['created_at'] ?? ''), $o);
+// Art arda basma: aynı etkin SOS güncellenir, son basış zamanı ilerler (uygulama yeniden çalar)
+db()->prepare('UPDATE sos_alerts SET created_at = UTC_TIMESTAMP() - INTERVAL 5 MINUTE WHERE id = ?')->execute([$sosId]);
+db()->prepare("UPDATE events SET created_at = UTC_TIMESTAMP() - INTERVAL 5 MINUTE WHERE type = 'sos' AND ref_id = ?")->execute([$sosId]);
+[$s, $r] = call('POST', '/sos', ['lat' => 41.031, 'lng' => 29.011, 'accuracy' => 8], $B);
+check('Yeniden basış aynı SOS', $s === 201 && ($r['sos']['id'] ?? 0) === $sosId, $r);
+[$s, $r] = call('GET', '/sos/incoming', null, $A);
+$o = $sosOzeti($r)[0] ?? [];
+check('Yeniden basışta son basış zamanı ilerler, açılış zamanı kalır', $s === 200 && is_string($o['pressed_at'] ?? null)
+    && strtotime((string) $o['pressed_at']) - strtotime((string) ($o['created_at'] ?? '')) >= 280, $o);
+$p = pushes(fn ($x) => ($x['data']['type'] ?? '') === 'sos' && ($x['data']['ref_id'] ?? 0) === $sosId && in_array($aId, $x['users'] ?? [], true), 2);
+check('SOS push\'u basış zamanını taşır (uygulama aynı basışı iki yoldan çalmaz)', count($p) >= 2
+    && abs(strtotime((string) (end($p)['data']['created_at'] ?? '')) - strtotime((string) $o['pressed_at'])) <= 5, $p);
+[$s, $r] = call('POST', '/locations', ['points' => [['lat' => 41.03, 'lng' => 29.01, 'accuracy' => 10, 'recorded_at' => iso(-2)]]], $B);
+check('Kişi kendi SOS\'unu yedek listede görmez', $s === 200 && is_array($r['active_sos'] ?? null) && $sosOzeti($r) === [], $r);
+[$s, $r] = call('GET', '/sos/incoming', null, $A);
+check('GET /sos/incoming: çemberdeki etkin SOS ve sunucu saati', $s === 200 && count($sosOzeti($r)) === 1 && !isset($sosOzeti($r)[0]['lat'])
+    && is_string($r['server_time'] ?? null), $r);
+[$s, $r] = call('GET', '/sos/incoming', null, $G);
+check('Çember dışındaki kişi SOS\'u görmez', $s === 200 && is_array($r['active_sos'] ?? null) && $sosOzeti($r) === [], $r);
+[$s, $r] = call('GET', '/sos/incoming');
+check('GET /sos/incoming jetonsuz 401', $s === 401, $r);
+db()->prepare('UPDATE sos_alerts SET created_at = UTC_TIMESTAMP() - INTERVAL 3 HOUR WHERE id = ?')->execute([$sosId]);
+[$s, $r] = call('GET', '/sos/incoming', null, $A);
+check('Saatler önce açılıp kapatılmamış SOS yedek listede yok', $s === 200 && $sosOzeti($r) === [], $r);
+db()->prepare('UPDATE sos_alerts SET created_at = UTC_TIMESTAMP() - INTERVAL 1 MINUTE WHERE id = ?')->execute([$sosId]);
+
 [$s, $r] = call('POST', "/sos/$sosId/resolve", null, $A);
 check('Ebeveyn SOS kapatıyor', $s === 200 && $r['sos']['status'] === 'resolved', $r);
+[$s, $r] = call('GET', '/sos/incoming', null, $A);
+check('Kapatılan SOS yedek listeden çıkar', $s === 200 && $sosOzeti($r) === [], $r);
 
 echo "Tam paket altyapısı\n";
 [$s, $r] = call('GET', '/features', null, $A);
@@ -563,7 +600,7 @@ check('Dil testi hesapları silindi', $s === 204, $r);
 
 echo "KVKK hakları\n";
 [$s, $r] = call('GET', '/me/export', null, $B);
-check('Verilerimi indir', $s === 200 && count($r['locations'] ?? []) === 5 && count($r['consents'] ?? []) === 4 && in_array('age_13_plus', array_column($r['consents'] ?? [], 'type'), true), ['status' => $s, 'loc' => count($r['locations'] ?? [])]);
+check('Verilerimi indir', $s === 200 && count($r['locations'] ?? []) === 6 && count($r['consents'] ?? []) === 4 && in_array('age_13_plus', array_column($r['consents'] ?? [], 'type'), true), ['status' => $s, 'loc' => count($r['locations'] ?? [])]);
 [$s, $r] = call('POST', '/auth/logout', null, $A2);
 check('Çıkış 204', $s === 204, $r);
 [$s, $r] = call('GET', '/me', null, $A2);

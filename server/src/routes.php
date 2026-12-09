@@ -74,6 +74,7 @@ return static function (Router $r): void {
     // Güvenlik ve akış
     $r->add('POST', '/sos', [S::class, 'sos']);
     $r->add('GET', '/sos/active', [S::class, 'active']);
+    $r->add('GET', '/sos/incoming', [S::class, 'incoming']);
     $r->add('POST', '/sos/{sid}/resolve', [S::class, 'resolve']);
     $r->add('GET', '/circles/{id}/events', [S::class, 'events']);
     // Sade görünüm "Ben iyiyim" (sade_gorunum bayrağıyla açılır; herkese ücretsiz)

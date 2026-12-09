@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:ailemnerede/services/notifications.dart';
+import 'package:ailemnerede/services/sos_yedek.dart';
 import 'package:ailemnerede/state/app_state.dart';
 import 'package:ailemnerede/state/session_store.dart';
 import 'package:flutter/services.dart';
@@ -280,6 +281,35 @@ void main() {
     await bosalt(t);
     expect(gosterilen(), containsAll([107, AppState.ozetBildirimNo]));
     expect(gosterilen().where((id) => id != AppState.ozetBildirimNo), hasLength(6), reason: '5 olay + SOS');
+    app.dispose();
+  }, variant: _ios);
+
+  testWidgets('Arka plan servisinin (Firebase\'siz yedek) gösterdiği SOS uygulama içinde yeniden çalmaz', (t) async {
+    final app = await ac(t);
+    await SosYedekBildirimi.isaretle(55); // servis isolate'i bu SOS'u gösterdi
+    sunucu.olay(1, 'sos', ref: 55); // 101
+    sunucu.olay(1, 'sos', ref: 56); // 102: henüz kimse göstermedi
+    await t.pump(AppState.onPlanAraligi);
+    await bosalt(t);
+    expect(gosterilen(), [102]);
+    expect(await SosYedekBildirimi.isaretle(56), isFalse, reason: 'servis de 56\'yı yeniden göstermez');
+    app.dispose();
+  }, variant: _ios);
+
+  testWidgets('Aynı etkin SOS\'a yeniden basılınca uygulama içinde yeniden çalar; aynı basışın öbür çemberdeki kopyası çalmaz', (t) async {
+    sunucu.cemberler = [1, 2];
+    final app = await ac(t);
+    sunucu.olay(1, 'sos', ref: 57, once: const Duration(minutes: 3)); // 101
+    sunucu.olay(2, 'sos', ref: 57, once: const Duration(minutes: 3)); // 102: aynı basış, ikinci çember
+    await t.pump(AppState.onPlanAraligi);
+    await bosalt(t);
+    expect(gosterilen(), [101]);
+    // Sunucu 30 dk içindeki ikinci basışta aynı SOS kimliğiyle yeni olay yazar
+    sunucu.olay(1, 'sos', ref: 57, once: Duration.zero); // 103
+    sunucu.olay(2, 'sos', ref: 57, once: Duration.zero); // 104
+    await t.pump(AppState.onPlanAraligi);
+    await bosalt(t);
+    expect(gosterilen(), [101, 103], reason: 'yeniden basış yeniden çalar');
     app.dispose();
   }, variant: _ios);
 

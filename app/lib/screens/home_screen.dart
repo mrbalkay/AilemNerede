@@ -69,8 +69,8 @@ class _HomeScreenState extends State<HomeScreen> {
         .whenComplete(() => _kazaEkraniAcik = false);
   }
 
-  /// Kaza bildirimine (crash_detected) dokunuldu: çember seçilir, kişi haritada gösterilir. Kişinin
-  /// konumu görünmüyorsa (paylaşımı kapalı) akış açılır: kazanın yeri oradaki olayda.
+  /// Kaza (crash_detected) ya da SOS bildirimine dokunuldu: çember seçilir, kişi haritada gösterilir. Kişinin
+  /// konumu görünmüyorsa (paylaşımı kapalı) akış açılır: kazanın / SOS'un yeri oradaki olayda.
   Future<void> _uyeBildirimi() async {
     final u = BildirimYonlendirme.bekleyenUye.value;
     if (u == null || !mounted) return;

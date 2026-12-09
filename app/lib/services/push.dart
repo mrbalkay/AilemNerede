@@ -11,6 +11,7 @@ import '../state/session_store.dart';
 import 'bildirim_yonlendirme.dart';
 import 'location_service.dart';
 import 'notifications.dart';
+import 'sos_yedek.dart';
 
 FirebaseOptions? _options() {
   if (!AppConfig.firebaseConfigured || kIsWeb) return null;
@@ -37,6 +38,7 @@ Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
   if (message.data['type'] == 'location_request') {
     await LocationService.sendNow();
   }
+  await PushService.arkaPlanMesaji(message.data);
 }
 
 /// Firebase Cloud Messaging. Yapılandırılmamışsa veya kullanıcı yurt dışı aktarım
@@ -52,7 +54,27 @@ class PushService {
   /// [active] değiştiğinde haber verir
   static final degisti = ValueNotifier<bool>(false);
 
-  static void _aktif(bool v) => degisti.value = v;
+  static void _aktif(bool v) {
+    // Arka plan servisi okur: push çalışırken yeni SOS'u önce push'a bırakır
+    unawaited(SosYedekBildirimi.pushDurumu(v));
+    degisti.value = v;
+  }
+
+  /// Push verisindeki SOS kimliği (ref_id); SOS değilse null
+  static int? sosKimligi(Map<String, dynamic> veri) {
+    if (veri['type']?.toString() != 'sos') return null;
+    return int.tryParse(veri['ref_id']?.toString() ?? '');
+  }
+
+  /// Push verisindeki olay zamanı (sunucu saati; SOS'ta basış zamanı). Eski sunucu göndermez: null
+  static DateTime? olayZamani(Map<String, dynamic> veri) => DateTime.tryParse(veri['created_at']?.toString() ?? '');
+
+  /// Uygulama arka plandayken/kapalıyken gelen push'un verisi (bildirimi sistem gösterdi): SOS ise
+  /// Firebase'siz yedek (arka plan servisi) aynı basışı yeniden çalmasın diye işaretlenir
+  static Future<void> arkaPlanMesaji(Map<String, dynamic> veri) async {
+    final sos = sosKimligi(veri);
+    if (sos != null) await SosYedekBildirimi.isaretle(sos, olayZamani(veri));
+  }
 
   /// [enable] çağrıldı ve [disable] edilmedi (rıza bu süreçte açık)
   static bool get acik => _acik;
@@ -165,7 +187,7 @@ class PushService {
         _basarisiz(api, nesil);
       }
     });
-    _onPlanMesaj ??= FirebaseMessaging.onMessage.listen(_onForeground);
+    _onPlanMesaj ??= FirebaseMessaging.onMessage.listen(onPlanMesaji);
   }
 
   static void _yenidenDenePlanla(Api api) {
@@ -245,17 +267,23 @@ class PushService {
   }
 
   /// Uygulama ön plandayken Android bildirimi kendiliğinden göstermez
-  static void _onForeground(RemoteMessage m) {
+  @visibleForTesting
+  static Future<void> onPlanMesaji(RemoteMessage m) async {
     if (m.data['type'] == 'location_request') {
-      LocationService.sendNow();
+      unawaited(LocationService.sendNow());
       return;
     }
     final n = m.notification;
     if (n == null) return;
+    // Aynı basışı Firebase'siz yedek (arka plan servisi) ya da öbür ortak çemberin push'u zaten gösterdiyse
+    // yeniden çalmaz; aynı SOS'a yeniden basıldıysa çalar
+    final sos = sosKimligi(m.data);
+    if (sos != null && !await SosYedekBildirimi.isaretle(sos, olayZamani(m.data))) return;
     final tur = m.data['type']?.toString() ?? '';
     final cember = int.tryParse(m.data['circle_id']?.toString() ?? '');
-    LocalNotifications.show(
-      payload: cember == null ? null : BildirimYonlendirme.yuk(tur, cember),
+    final aktor = int.tryParse(m.data['actor_id']?.toString() ?? '');
+    await LocalNotifications.show(
+      payload: cember == null ? null : BildirimYonlendirme.yuk(tur, cember, uyeId: aktor),
       id: int.tryParse(m.data['event_id']?.toString() ?? '') ?? m.hashCode,
       title: n.title ?? 'Ailem Nerede?',
       body: n.body ?? '',

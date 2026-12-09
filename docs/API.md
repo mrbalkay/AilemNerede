@@ -69,7 +69,7 @@ Kullanıcının dili `users.lang` sütununda saklanır ve `user.lang` alanında 
 
 | Yöntem | Yol | Gövde / sorgu | Not |
 |---|---|---|---|
-| POST | `/locations` | `points: [{lat, lng, accuracy, speed?, heading?, altitude?, activity?, recorded_at}]` (1-200), `battery?: {level, charging}` | `activity`: `still`, `walking`, `running`, `cycling`, `driving`, `unknown` (geçersizse yok sayılır). 7 günden eski veya geleceğe ait noktalar yok sayılır. Son konum, haritadaki iyi konumu bozmayan en yeni noktadır: doğruluğu 100 m'den kötü ve öncekinin 3 katından kötü nokta, önceki son konum 5 dk'dan tazeyse son konum olmaz (geçmişe yine yazılır). Yer giriş/çıkışı ve düşük pil sunucuda hesaplanır. Sınır: 720 istek/saat |
+| POST | `/locations` | `points: [{lat, lng, accuracy, speed?, heading?, altitude?, activity?, recorded_at}]` (1-200), `battery?: {level, charging}` | `activity`: `still`, `walking`, `running`, `cycling`, `driving`, `unknown` (geçersizse yok sayılır). 7 günden eski veya geleceğe ait noktalar yok sayılır. Son konum, haritadaki iyi konumu bozmayan en yeni noktadır: doğruluğu 100 m'den kötü ve öncekinin 3 katından kötü nokta, önceki son konum 5 dk'dan tazeyse son konum olmaz (geçmişe yine yazılır). Yer giriş/çıkışı ve düşük pil sunucuda hesaplanır. Yanıt: `{accepted, server_time, active_sos}`; `active_sos` `GET /sos/incoming` ile aynıdır (Firebase'siz SOS yedeği). Sınır: 720 istek/saat |
 | GET | `/circles/{id}/members/{uid}/history` | `?date=YYYY-MM-DD` | O günün noktaları (Europe/Istanbul günü), her noktada `activity`. Paylaşımı kapalı üyenin geçmişi görünmez. `speed` yalnızca hız gizliliği kuralına uyuyorsa dolu |
 
 **Yer algılama:** Nokta, yer yarıçapı içindeyse "içeride", yarıçap + max(50, min(doğruluk, 150)) m dışındaysa "dışarıda" sayılır (titreşim önleme). Doğruluğu 200 m'den kötü ve 30 dakikadan eski noktalar algılamada kullanılmaz. İlk tespit bildirim üretmez.
@@ -92,6 +92,7 @@ Kullanıcının dili `users.lang` sütununda saklanır ve `user.lang` alanında 
 |---|---|---|---|
 | POST | `/sos` | `lat?`, `lng?`, `accuracy?`, `message?` | Kullanıcının tüm çemberlerine yüksek öncelikli bildirim. 10 dakikada 10 |
 | GET | `/sos/active` | | Görülebilen aktif SOS'lar |
+| GET | `/sos/incoming` | | Çemberlerdeki **başkalarının** son 2 saatte açılmış etkin SOS'ları, bildirim için gereken kadarı: `{active_sos: [{id, user_id, name, circle_id, created_at, pressed_at}], server_time}` (konum yok). `pressed_at` son basış zamanıdır: 30 dk içinde yeniden basılınca aynı SOS güncellenir ve bu alan ilerler (uygulama yeniden çalar). Android arka plan servisi push olmadan dakikada bir, push çalışırken 10 dakikada bir sorar; iOS push çalışırken sormaz. Olay push'larının verisinde de olay zamanı (`created_at`) vardır. Sınır: 300 istek/saat |
 | POST | `/sos/{sid}/resolve` | | Gönderen veya çember üyesi kapatır. 48 saat sonra kendiliğinden kapanır |
 | GET | `/circles/{id}/events` | `?after_id=` veya `?before_id=`, `limit` (1-100) | Akış. `after_id` yoklama için, `before_id` sayfalama için. `title` ve `body` istek dilindedir |
 
