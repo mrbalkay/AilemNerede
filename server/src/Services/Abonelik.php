@@ -15,6 +15,7 @@ final class Abonelik
      * Aynı mağaza aboneliği başka bir hesaba bağlıysa taşınmaz (409). Aynı kişi aboneliği yalnızca
      * $move ile (satın al / geri yükle düğmesi) başka çembere taşır; uygulamanın kendiliğinden ilettiği
      * yenilemeler aboneliği seçili çembere kaydırmaz (satın alan eski çemberden ayrıldıysa kaydırır).
+     * Google Play'de paket değişince (Pro → Gold) yeni jeton eskisine bağlanır (linked_token); bkz. eskisiniKapat.
      *
      * @param array{original_id:string,product_id:string,tier:string,status:string,expires_at:?string,auto_renew:?int,environment:string,token:?string} $v
      */
@@ -51,12 +52,58 @@ final class Abonelik
                 'last_checked_at' => gmdate('Y-m-d H:i:s'),
             ];
             if ($old === null) {
-                return Db::insert('subscriptions', $row);
+                $id = Db::insert('subscriptions', $row);
+            } else {
+                $sets = implode(', ', array_map(static fn ($k) => "$k = ?", array_keys($row)));
+                Db::run("UPDATE subscriptions SET $sets WHERE id = ?", [...array_values($row), (int) $old['id']]);
+                $id = (int) $old['id'];
             }
-            $sets = implode(', ', array_map(static fn ($k) => "$k = ?", array_keys($row)));
-            Db::run("UPDATE subscriptions SET $sets WHERE id = ?", [...array_values($row), (int) $old['id']]);
-            return (int) $old['id'];
+            if ($platform === 'google' && ($v['linked_token'] ?? null) !== null) {
+                self::eskisiniKapat((string) $v['linked_token'], $v, $userId, $id);
+            }
+            return $id;
         });
+    }
+
+    /**
+     * Gold kapısı: Gold satışta değilken (Magaza::goldSatista) yalnızca zaten Gold olarak kayıtlı aboneliğin
+     * yenilemesi ve geri yüklemesi kabul edilir. Apple'da Pro → Gold yükseltmesi aynı asıl işlem kimliğini
+     * taşıdığından kayıtlı bir Pro satırı yetmez; kaydın Gold olması gerekir.
+     *
+     * @param array{original_id:string,tier:string} $v
+     */
+    public static function goldIzinli(array $v, string $platform, int $userId): bool
+    {
+        return $v['tier'] !== Plans::GOLD || Magaza::goldSatista() || (bool) Db::value(
+            'SELECT 1 FROM subscriptions WHERE platform = ? AND original_transaction_id = ? AND user_id = ? AND tier = ?',
+            [$platform, $v['original_id'], $userId, Plans::GOLD]
+        );
+    }
+
+    /**
+     * Google Play'de yükseltme ya da aynı paketin yenisi (aylık → yıllık, yeniden abonelik) eski satın alma
+     * jetonunun yerini hemen alır: eski kayıt kapanır, çemberde ikinci bir etkin abonelik kalmaz.
+     * Düşürmede (Gold → Pro) mağaza değişikliği dönem sonunda yapar; eski üst paket bitişine kadar sürer.
+     * Yalnızca aynı kişinin kaydı kapatılır.
+     *
+     * @param array{tier:string,status:string} $yeni
+     */
+    private static function eskisiniKapat(string $eskiJeton, array $yeni, int $userId, int $yeniId): void
+    {
+        if (!in_array($yeni['status'], ['active', 'grace'], true)) {
+            return;
+        }
+        $eski = Db::one(
+            "SELECT id, tier FROM subscriptions WHERE platform = 'google' AND token_hash = ? AND user_id = ? AND id <> ? FOR UPDATE",
+            [hash('sha256', $eskiJeton), $userId, $yeniId]
+        );
+        if ($eski === null || Plans::seviye($yeni['tier']) < Plans::seviye((string) $eski['tier'])) {
+            return;
+        }
+        Db::run(
+            "UPDATE subscriptions SET status = 'expired', auto_renew = 0, last_checked_at = UTC_TIMESTAMP() WHERE id = ? AND status IN ('active','grace','pending_verification')",
+            [(int) $eski['id']]
+        );
     }
 
     /**
@@ -69,12 +116,23 @@ final class Abonelik
         try {
             $v = Magaza::verify((string) $sub['platform'], $ref);
         } catch (HttpException $e) {
+            if ($e->errorCode === 'unknown_product') {
+                // Ürün listemizde yok (config eksik): erişim kapatılmaz, yönetici düzeltene kadar kayıt olduğu gibi kalır
+                error_log('[ailemnerede] abonelik ' . $sub['id'] . ': mağaza tanınmayan bir ürün döndürdü; kayıt değiştirilmedi');
+                return null;
+            }
             if ($e->status === 400) {
                 // Mağaza artık tanımıyor (iade, süresi çok önce dolmuş jeton): erişim kapanır
                 Db::run("UPDATE subscriptions SET status = 'expired', last_checked_at = UTC_TIMESTAMP() WHERE id = ?", [$sub['id']]);
                 return 'expired';
             }
             return null;
+        }
+        // Gold satışta değilken mağazada Pro'dan Gold'a geçilmişse (iOS Ayarlar > Abonelikler) kayıt Pro kalır:
+        // erişim sürer, Gold satış açılınca bir sonraki sorguda Gold olur
+        if (!self::goldIzinli($v, (string) $sub['platform'], (int) $sub['user_id'])) {
+            $v['tier'] = (string) $sub['tier'];
+            $v['product_id'] = (string) $sub['product_id'];
         }
         Db::run(
             'UPDATE subscriptions SET status = ?, expires_at = ?, auto_renew = ?, product_id = ?, tier = ?, environment = ?, last_checked_at = UTC_TIMESTAMP() WHERE id = ?',

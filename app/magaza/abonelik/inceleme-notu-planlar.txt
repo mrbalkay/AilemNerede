@@ -1,0 +1,12 @@
+# Abonelikli sürümün inceleme notu (App Review Information > Notes) için PLANS ve NOT IN THIS VERSION bölümleri.
+# Abonelikler bir uygulama sürümüyle birlikte gönderilirken app/magaza/metadata/review_information/notes.txt'deki
+# aynı bölümlerin yerine bu metin konur (bu satırlar hariç). O zamana kadar notes.txt, incelemedeki/yayındaki
+# sürümün gerçekte yaptığını anlatır ("Pro cannot be bought"): magaza.yml notu sürüme bakmadan yükler.
+# Denetim: .github/scripts/testler/test_magaza_metni.py
+
+PLANS AND IN-APP PURCHASES (Me > Plans)
+Pro is an auto-renewable subscription, monthly or yearly: Me > Plans > Pro > "Monthly" or "Yearly". One purchase covers the buyer's whole family circle: all members get Pro while the buyer stays in the circle. It can be tested with a sandbox account; the server verifies each transaction with the App Store Server API. Restore: "Restore purchases" on the same screen. Manage or cancel: Me > Plans > "Manage subscription".
+Gold is shown as "Coming soon" and cannot be bought in this version. Its free preview asks five short questions to show general insurance suggestions; answers and suggestions stay on the device. Where "Request a quote" is available, it sends only the name, e-mail, phone number, insurance type and note the user enters, after separate explicit consent, to our licensed insurance agency partner. Location, history and driving data are never shared with the agency or any insurer, and location data is never sold.
+
+NOT IN THIS VERSION
+Ads and third-party analytics. Sign-up is by e-mail and password only.

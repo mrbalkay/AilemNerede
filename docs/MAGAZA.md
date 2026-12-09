@@ -146,18 +146,28 @@ Demo hesap canlı sunucuda kuruludur: `review@ailemnerede.balkay.net` (Alex), "D
 - [ ] Demo hesabıyla uygulamaya girip haritada Emma ve Leo'nun göründüğünü kontrol edin.
 - [ ] App Privacy etiketleri ve yaş derecelendirmesi bu belgeyle aynı.
 
-### Uygulama içi abonelik (Pro)
+### Uygulama içi abonelik (Pro ve Gold)
 
-Pro satışı yönetim panelindeki `premium` bayrağıyla açılır; açmadan önce:
+Pro satışı yönetim panelindeki `premium` bayrağıyla, Gold satışı ayrıca `gold_sale` bayrağıyla açılır (Gold yalnızca `crash_detection` da açıkken satılır ve doğrulanır: Gold'un Pro'dan tek ücretli farkı kaza algılama); açmadan önce:
 
-- [ ] App Store Connect > Abonelikler: "Ailem Nerede? Pro" grubu, `ailemnerede_pro_aylik` ve `ailemnerede_pro_yillik`; her biri için görünen ad, açıklama, fiyat ve **inceleme ekran görüntüsü** (Paketler ekranı). İlk abonelik, uygulamanın bir sürümüyle birlikte incelemeye gönderilir.
+- [ ] App Store Connect > Abonelikler: tek grup, referans adı "AilemNerede Paketler" (müşterinin gördüğü ad tr "Ailem Nerede Paketleri", en-US "Ailem Nerede Plans"; Apple görünen adlarda özel karakter kabul etmediği için `?` yok). Dört ürün, Aile Paylaşımı kapalı; fiyatlar **onaylandı (2026-12-09)**:
+
+  | Ürün kimliği | Seviye | Süre | Türkiye | ABD tabanı |
+  |---|---|---|---|---|
+  | `ailemnerede_gold_aylik` | 1 | 1 ay | ₺149,99 | $4.99 |
+  | `ailemnerede_gold_yillik` | 1 | 1 yıl | ₺999,99 | $34.99 |
+  | `ailemnerede_pro_aylik` | 2 | 1 ay | ₺99,99 | $2.99 |
+  | `ailemnerede_pro_yillik` | 2 | 1 yıl | ₺699,99 | $19.99 |
+
+  Her biri için görünen ad, açıklama, fiyat ve **inceleme ekran görüntüsü** (Paketler ekranı). Kurulum: Actions > App Store abonelikleri > `kur` (ürün seçiminden bağımsız olarak dördünü tanım sırasıyla kurar: önce Gold seviye 1, sonra Pro seviye 2). **Ücretsiz deneme şimdilik yok:** Paketler ekranı ve kullanım koşulları denemenin süresini ve deneme bitince alınacak ücreti göstermediği sürece (Apple 3.1.2) `abonelikler.json`'a `deneme` eklenmez, Play Console'da da deneme teklifi açılmaz (uygulama Play'de yalnızca temel planı satar). İlk abonelikler (yalnızca Pro) uygulamanın bir sürümüyle birlikte incelemeye gönderilir; Gold ürünleri oluşturulur ama Gold'un ücretli değeri hazır olana kadar (kaza algılama beta değil) gönderilmez. Gold sonra uygulama sürümü olmadan tek başına gönderilebilir (`asc-abonelik` gonder-ekle pro+gold, sonra "App Store incelemesine gönder" abonelikler=pro+gold; yayındaki sürüm gönderime eklenmez); onaylanınca `crash_detection` ve `gold_sale` açılır.
+- [ ] Gold'u göndermeden önce: inceleme ekibinin geri sayımı görebileceği bir deneme yolu (uygulamada henüz yok; Gold inceleme notu yalnızca nasıl açılacağını anlatır) ve kullanım koşullarında (`server/src/Site/Pages/kosullar.php`, `en/terms.php`) Gold'un abonelik olarak tanımı, Pro ↔ Gold geçişi ("Gold henüz satışta değildir" cümlesinin kaldırılması).
 - [ ] Paid Applications sözleşmesi, banka ve vergi bilgileri App Store Connect'te etkin.
-- [ ] Play Console'da aynı kimliklerle abonelikler ve temel planlar etkin; ödeme profili hazır.
+- [ ] Play Console'da aynı dört kimlikle abonelikler ve temel planlar etkin (Türkiye fiyatları elle aynı girilir); ödeme profili hazır.
 - [ ] Sunucu anahtarları ve bildirim adresleri [TAM-PAKET.md](TAM-PAKET.md)'deki gibi girildi, sandbox satın alımı denendi.
-- [ ] İnceleme notundaki "PLANS" ve "NOT IN THIS VERSION" paragrafları satışın açık olduğuna göre güncellendi (`app/magaza/metadata/review_information/notes.txt`).
-- Paketler ekranı Apple'ın istediklerini gösterir: fiyat ve süre (mağazadan), otomatik yenileme açıklaması, Kullanım koşulları ve Gizlilik politikası bağlantıları, "Satın alımları geri yükle", Pro etkinken "Aboneliği yönet".
+- [ ] İnceleme notundaki "PLANS" ve "NOT IN THIS VERSION" paragrafları, abonelikleri içeren sürüm hazırlanırken `app/magaza/abonelik/inceleme-notu-planlar.txt`'deki metinle değiştirildi (`app/magaza/metadata/review_information/notes.txt`). O zamana kadar not, incelemedeki/yayındaki sürümün yaptığını anlatır ("Pro cannot be bought"); magaza.yml notu sürüme bakmadan yüklediği için `.github/scripts/testler/test_magaza_metni.py` aboneliksiz sürümlerde (1.1.0, 1.2.0) satın alma metnini reddeder.
+- Paketler ekranı Apple'ın istediklerini gösterir: fiyat ve süre (mağazadan), otomatik yenileme açıklaması, Kullanım koşulları ve Gizlilik politikası bağlantıları, "Satın alımları geri yükle", paket etkinken "Aboneliği yönet". Gold satıştayken Gold kartında aynı bilgiler ayrıca bulunur.
 
-**Gold ve sigorta için uyarı:** Gold kartı "Yakında" olarak görünür ve ön gösterimdeki iki özellik (öneriler, teklif talebi) gerçekten çalışır. Teklif talebi bir sigorta acentesine kişisel bilgi iletir; Apple 5.1.1(ix), düzenlemeye tabi finansal hizmetlerin uygulamasının bu hizmeti sunan **tüzel kişi** hesabından yayımlanmasını ister. Uygulama bireysel geliştirici hesabındaysa teklif talebini (`insurance_requests` bayrağı ya da acente ayarı) incelemeden önce kapalı tutun ya da uygulamayı acentenin/şirketin hesabına taşıyın.
+**Gold ve sigorta için uyarı:** `gold_sale` kapalıyken Gold kartı "Yakında" olarak görünür; açıkken ücretli Gold kartında yalnızca bugün çalışanlar (Pro'daki her şey, kaza algılama) yer alır; sigorta önerileri (ve varsa teklif talebi) Gold'a bağlanmayan ayrı "Ücretsiz ön gösterim" kartındadır, "yakında" maddeleri (yol yardımı, sürüş indirimi) satış açıkken hiç gösterilmez. Ön gösterimdeki iki özellik (öneriler, teklif talebi) gerçekten çalışır ve herkese ücretsizdir. Teklif talebi bir sigorta acentesine kişisel bilgi iletir; Apple 5.1.1(ix), düzenlemeye tabi finansal hizmetlerin uygulamasının bu hizmeti sunan **tüzel kişi** hesabından yayımlanmasını ister. Uygulama bireysel geliştirici hesabındaysa teklif talebini (`insurance_requests` bayrağı ya da acente ayarı) incelemeden önce kapalı tutun ya da uygulamayı acentenin/şirketin hesabına taşıyın.
 
 ### App Privacy (Gizlilik etiketleri)
 

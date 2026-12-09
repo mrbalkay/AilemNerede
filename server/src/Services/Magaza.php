@@ -16,17 +16,56 @@ use AilemNerede\Core\HttpException;
  */
 final class Magaza
 {
-    /** Varsayılan ürünler: ürün kimliği => paket */
+    /**
+     * Varsayılan ürünler: ürün kimliği => paket. Hepsi mağazada tek abonelik grubunda ("AilemNerede Paketler"):
+     * Gold üst seviye, Pro alt seviye; aynı Apple kimliği gruptan aynı anda tek abonelik tutar.
+     */
     public const PRODUCTS = [
         'ailemnerede_pro_aylik' => Plans::PRO,
         'ailemnerede_pro_yillik' => Plans::PRO,
+        'ailemnerede_gold_aylik' => Plans::GOLD,
+        'ailemnerede_gold_yillik' => Plans::GOLD,
     ];
 
-    /** @return array<string,string> */
+    /** gold_sale bayrağı: Gold ürünleri uygulamaya bildirilir ve yeni Gold satın alımı doğrulanır */
+    public const GOLD_SATIS_BAYRAGI = 'gold_sale';
+
+    /**
+     * Ürün haritası. config store.products varsayılan listeye eklenir (aynı kimlikte config geçerlidir), onun
+     * yerine geçmez: eski bir config'te Gold kimlikleri olmasa da Pro'dan Gold'a geçen abonelik tanınır.
+     * @return array<string,string>
+     */
     public static function products(): array
     {
         $p = Config::get('store.products');
-        return is_array($p) && $p !== [] ? $p : self::PRODUCTS;
+        return is_array($p) ? array_merge(self::PRODUCTS, $p) : self::PRODUCTS;
+    }
+
+    /**
+     * Gold satışta mı: gold_sale bayrağı açık ve Gold'un Pro'dan tek ücretli farkı olan kaza algılama
+     * (crash_detection) çalışıyor. İkisinden biri kapalıysa Gold ürünleri bildirilmez, yeni Gold doğrulanmaz.
+     */
+    public static function goldSatista(): bool
+    {
+        $f = Features::all();
+        return (bool) ($f[self::GOLD_SATIS_BAYRAGI]['enabled'] ?? false) && Kaza::bayrakAcik();
+    }
+
+    /**
+     * Uygulamanın satın alma ekranında gösterebileceği ürünler ve paketleri (GET /features store.items).
+     * Gold ürünleri yalnızca Gold satışı açıkken listelenir.
+     * @return list<array{id:string,tier:string}>
+     */
+    public static function satistakiUrunler(bool $goldSatisi): array
+    {
+        $out = [];
+        foreach (self::products() as $id => $tier) {
+            if ($tier === Plans::GOLD && !$goldSatisi) {
+                continue;
+            }
+            $out[] = ['id' => (string) $id, 'tier' => $tier];
+        }
+        return $out;
     }
 
     public static function appleConfigured(): bool
@@ -43,12 +82,48 @@ final class Magaza
     /**
      * @return array{original_id:string,product_id:string,tier:string,status:string,expires_at:?string,auto_renew:?int,environment:string,token:?string}
      */
-    public static function verify(string $platform, string $ref): array
+    /**
+     * $onayla=false: Google Play'de onay bekleyen satın alım onaylanmaz ('onay_bekliyor' => true döner).
+     * Kabul edip etmeyeceğine sonra karar veren çağıran, kabul ederse Magaza::onayla() çağırır; onaylanmayan
+     * satın alımı Google 3 gün içinde iade eder (Gold satışı kapalıyken alınan Gold gibi).
+     */
+    public static function verify(string $platform, string $ref, bool $onayla = true): array
     {
-        if (self::testMode() && str_starts_with($ref, 'test-')) {
-            return self::fake($platform, $ref);
+        $v = self::testMode() && str_starts_with($ref, 'test-')
+            ? self::fake($platform, $ref)
+            : ($platform === 'apple' ? self::apple($ref) : self::google($ref));
+        if ($onayla) {
+            self::onayla($platform, $ref, $v);
         }
-        return $platform === 'apple' ? self::apple($ref) : self::google($ref);
+        return $v;
+    }
+
+    /**
+     * Google Play'de onay bekleyen etkin satın alımı mağazada onaylar (acknowledge). Apple'da onay yoktur.
+     * @param array<string,mixed> $v verify sonucu
+     */
+    public static function onayla(string $platform, string $ref, array $v): void
+    {
+        if ($platform !== 'google' || !($v['onay_bekliyor'] ?? false)) {
+            return;
+        }
+        if (self::testMode() && str_starts_with($ref, 'test-')) {
+            file_put_contents(self::testOnayDosyasi(), json_encode(['token' => $ref]) . "\n", FILE_APPEND | LOCK_EX);
+            return;
+        }
+        $access = GoogleAuth::token((array) self::googleAccount(), 'https://www.googleapis.com/auth/androidpublisher');
+        if ($access === null) {
+            return; // Uygulama da onaylar; olmazsa sonraki doğrulama yeniden dener
+        }
+        GoogleAuth::http('POST', self::googleBase() . '/purchases/subscriptions/' . rawurlencode((string) $v['product_id']) . '/tokens/' . rawurlencode($ref) . ':acknowledge', '{}', [
+            'Authorization: Bearer ' . $access, 'Content-Type: application/json',
+        ]);
+    }
+
+    /** Test ortamında onaylanan Google jetonlarının yazıldığı dosya (testler okur) */
+    public static function testOnayDosyasi(): string
+    {
+        return sys_get_temp_dir() . '/ailemnerede-test-onay.jsonl';
     }
 
     // ---------- Apple ----------
@@ -93,10 +168,15 @@ final class Magaza
             throw self::invalid();
         }
         $best = null;
+        $tanimsiz = false;
         foreach ((array) ($json['data'] ?? []) as $group) {
             foreach ((array) ($group['lastTransactions'] ?? []) as $t) {
                 $info = self::jwsPayload((string) ($t['signedTransactionInfo'] ?? ''));
-                if ($info === null || !isset(self::products()[(string) ($info['productId'] ?? '')])) {
+                if ($info === null) {
+                    continue;
+                }
+                if (!isset(self::products()[(string) ($info['productId'] ?? '')])) {
+                    $tanimsiz = true;
                     continue;
                 }
                 $renewal = self::jwsPayload((string) ($t['signedRenewalInfo'] ?? '')) ?? [];
@@ -123,14 +203,14 @@ final class Magaza
                 if ($row['status'] === 'grace' && isset($renewal['gracePeriodExpiresDate'])) {
                     $row['expires_at'] = gmdate('Y-m-d H:i:s', intdiv((int) $renewal['gracePeriodExpiresDate'], 1000));
                 }
-                // Aynı grupta birden çok kayıt: etkin olan, yoksa en geç biten
+                // Aynı grupta birden çok kayıt: etkin olan, üst paket, yoksa en geç biten
                 if ($best === null || self::rank($row) > self::rank($best)) {
                     $best = $row;
                 }
             }
         }
         if ($best === null) {
-            throw self::invalid();
+            throw $tanimsiz ? self::unknownProduct() : self::invalid();
         }
         return $best;
     }
@@ -196,8 +276,7 @@ final class Magaza
         if ($access === null) {
             throw self::unavailable();
         }
-        $base = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/' . rawurlencode(self::googlePackage());
-        [$status, $resp] = GoogleAuth::http('GET', "$base/purchases/subscriptionsv2/tokens/" . rawurlencode($token), null, [
+        [$status, $resp] = GoogleAuth::http('GET', self::googleBase() . '/purchases/subscriptionsv2/tokens/' . rawurlencode($token), null, [
             'Authorization: Bearer ' . $access,
         ]);
         if ($status === 400 || $status === 404 || $status === 410) {
@@ -209,14 +288,14 @@ final class Magaza
         }
         $json = json_decode($resp, true);
         $row = self::googleParse(is_array($json) ? $json : [], $token);
-
-        // Onaylanmayan abonelik 3 gün içinde iade edilir; uygulama onaylayamadıysa sunucu onaylar
-        if (($json['acknowledgementState'] ?? '') === 'ACKNOWLEDGEMENT_STATE_PENDING' && in_array($row['status'], ['active', 'grace'], true)) {
-            GoogleAuth::http('POST', "$base/purchases/subscriptions/" . rawurlencode($row['product_id']) . '/tokens/' . rawurlencode($token) . ':acknowledge', '{}', [
-                'Authorization: Bearer ' . $access, 'Content-Type: application/json',
-            ]);
-        }
+        // Onaylanmayan abonelik 3 gün içinde iade edilir; uygulama onaylayamadıysa sunucu onaylar (verify / onayla)
+        $row['onay_bekliyor'] = ($json['acknowledgementState'] ?? '') === 'ACKNOWLEDGEMENT_STATE_PENDING' && in_array($row['status'], ['active', 'grace'], true);
         return $row;
+    }
+
+    private static function googleBase(): string
+    {
+        return 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/' . rawurlencode(self::googlePackage());
     }
 
     /** @param array<string,mixed> $json */
@@ -232,7 +311,7 @@ final class Magaza
             }
         }
         if ($best === null) {
-            throw self::invalid();
+            throw ($json['lineItems'] ?? []) !== [] ? self::unknownProduct() : self::invalid();
         }
         $state = (string) ($json['subscriptionState'] ?? '');
         $order = (string) ($json['latestOrderId'] ?? '');
@@ -283,11 +362,14 @@ final class Magaza
         return is_array($json) ? $json : null;
     }
 
-    /** @param array<string,mixed> $r */
+    /**
+     * Sıralama: önce etkin olan, sonra üst paket (Gold > Pro), sonra en geç biten.
+     * @param array<string,mixed> $r
+     */
     private static function rank(array $r): string
     {
         $active = in_array($r['status'], ['active', 'grace'], true) ? '1' : '0';
-        return $active . ($r['expires_at'] ?? '');
+        return $active . Plans::seviye((string) $r['tier']) . ($r['expires_at'] ?? '');
     }
 
     private static function testMode(): bool
@@ -308,8 +390,11 @@ final class Magaza
         $parts = explode('-', $base, 4);
         $state = $parts[1] ?? 'active';
         $product = $parts[3] ?? 'ailemnerede_pro_aylik';
-        if (!isset(self::products()[$product]) || !in_array($state, ['active', 'grace', 'expired', 'refunded', 'cancelled'], true)) {
+        if (!in_array($state, ['active', 'grace', 'expired', 'refunded', 'cancelled'], true)) {
             throw self::invalid();
+        }
+        if (!isset(self::products()[$product])) {
+            throw self::unknownProduct();
         }
         $expires = match ($state) {
             'expired', 'refunded' => time() - 86400,
@@ -327,6 +412,8 @@ final class Magaza
             'environment' => 'sandbox',
             'token' => $platform === 'google' ? $ref : null,
             'linked_token' => $platform === 'google' ? $linked : null,
+            // Testte her etkin Google satın alımı onay bekler
+            'onay_bekliyor' => $platform === 'google' && in_array($state, ['active', 'grace', 'cancelled'], true),
         ];
     }
 
@@ -343,6 +430,18 @@ final class Magaza
         return new HttpException(502, 'store_unavailable', Dil::t(
             'Mağazaya şu an ulaşılamıyor. Birazdan tekrar dene.',
             'The store can\'t be reached right now. Please try again shortly.'
+        ));
+    }
+
+    /**
+     * Mağaza aboneliği döndürdü ama ürünü bizim listemizde yok (config eksik ya da yeni ürün).
+     * Doğrulamada 400'dür; yenileme sorgusunda kayıt kapatılmaz (bkz. Abonelik::refresh).
+     */
+    private static function unknownProduct(): HttpException
+    {
+        return new HttpException(400, 'unknown_product', Dil::t(
+            'Bu satın alım doğrulanamadı.',
+            'This purchase could not be verified.'
         ));
     }
 

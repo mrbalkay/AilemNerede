@@ -78,11 +78,12 @@ class AppState extends ChangeNotifier {
   Map<String, bool> features = {};
   bool premium = false;
 
-  /// Mağazadaki abonelik ürünleri (fiyatlar mağazadan okunur)
-  List<String> magazaUrunleri = const [];
+  /// Mağazadaki abonelik ürünleri: ürün kimliği => paket (pro | gold). Fiyatlar mağazadan okunur;
+  /// Gold ürünleri sunucu Gold satışını açınca gelir.
+  Map<String, String> magazaUrunleri = const {};
   bool goldIlgi = false;
 
-  /// Kişinin kendi Pro aboneliği (başka çemberdeyse ikinci abonelik yerine taşıma önerilir)
+  /// Kişinin kendi aboneliği (başka çemberdeyse ikinci abonelik yerine taşıma önerilir)
   KendiAbonelik? kendiAbonelik;
   SigortaAyari sigorta = const SigortaAyari();
   bool pushAbroadConsent = false;
@@ -427,7 +428,7 @@ class AppState extends ChangeNotifier {
     features = (r['flags'] as Map<String, dynamic>).map((k, v) => MapEntry(k, v == true));
     premium = (r['premium'] as Map?)?['active'] == true;
     kendiAbonelik = KendiAbonelik.fromJson((r['premium'] as Map?)?['own']);
-    magazaUrunleri = ((r['store'] as Map?)?['products'] as List?)?.whereType<String>().toList() ?? const [];
+    magazaUrunleri = magazaUrunleriOku(r['store']);
     goldIlgi = (r['gold'] as Map?)?['interested'] == true;
     sigorta = r['insurance'] is Map<String, dynamic> ? SigortaAyari.fromJson(r['insurance'] as Map<String, dynamic>) : const SigortaAyari();
     // Kaza algılama: eligible (bayrak + Gold ya da beta), consent (güncel metne verilmiş rıza; yoksa null)
@@ -485,8 +486,22 @@ class AppState extends ChangeNotifier {
   /// Gönderilen kaza bildiriminden sonra "Aslında iyiyim": çembere crash_cancelled gider
   Future<void> kazaYanlisAlarm(int kayitId) => api.post('/crash-events/$kayitId/status', {'status': 'false_alarm'});
 
-  /// Paketler ekranı: satın alma ya da Gold ön gösterimi açıksa ya da çember zaten Pro ise görünür
-  bool get paketlerGorunur => feature('premium') || feature('gold_preview') || (detail?.plan.pro ?? false);
+  /// GET /features store: items ([{id, tier}]) ya da eski sunucunun products listesi (hepsi Pro)
+  static Map<String, String> magazaUrunleriOku(Object? store) {
+    if (store is! Map) return const {};
+    final items = store['items'];
+    if (items is List) {
+      return {
+        for (final u in items)
+          if (u is Map && u['id'] is String && u['tier'] is String) u['id'] as String: u['tier'] as String,
+      };
+    }
+    final products = store['products'];
+    return products is List ? {for (final id in products.whereType<String>()) id: 'pro'} : const {};
+  }
+
+  /// Paketler ekranı: satın alma, Gold satışı ya da Gold ön gösterimi açıksa ya da çember zaten Pro ise görünür
+  bool get paketlerGorunur => feature('premium') || feature('gold_sale') || feature('gold_preview') || (detail?.plan.pro ?? false);
 
   /// Seçili çemberin paketi
   Plan get plan => detail?.plan ?? Plan.ucretsiz;
@@ -507,6 +522,7 @@ class AppState extends ChangeNotifier {
         api: api,
         cemberId: () => selectedCircleId,
         paketYenile: paketiYenile,
+        kendiAbonelik: () => kendiAbonelik,
       )..baslat();
 
   /// Satın alma ya da geri yüklemeden sonra paket ve özellikler yeniden okunur

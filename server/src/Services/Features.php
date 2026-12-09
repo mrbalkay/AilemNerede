@@ -11,10 +11,11 @@ use AilemNerede\Core\HttpException;
 final class Features
 {
     /**
-     * Ücretli pakete bağlanamayan bayraklar: afet modu, toplanma alanları ve sade görünüm herkese ücretsizdir.
+     * Ücretli pakete bağlanamayan bayraklar: afet modu, toplanma alanları ve sade görünüm herkese ücretsizdir;
+     * gold_sale Gold'un satışını açar (Gold'u satın alabilmek Pro'ya bağlı olamaz).
      * Veritabanında premium_only işaretli olsa da yok sayılır (yönetim paneli de işaretlemeye izin vermez).
      */
-    public const HEP_UCRETSIZ = ['afet_modu', 'toplanma_alanlari', 'sade_gorunum'];
+    public const HEP_UCRETSIZ = ['afet_modu', 'toplanma_alanlari', 'sade_gorunum', 'gold_sale'];
 
     /** @var array<string,array{enabled:bool,premium_only:bool}>|null */
     private static ?array $cache = null;

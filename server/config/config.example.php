@@ -58,13 +58,18 @@ return [
         'map_provider' => 'OpenFreeMap (Hyperknot Software Kft., Macaristan)',
     ],
 
-    // Uygulama içi abonelik (Pro) doğrulaması. Anahtarlar girilmeden satın alımlar doğrulanmaz (503).
+    // Uygulama içi abonelik (Pro ve Gold) doğrulaması. Anahtarlar girilmeden satın alımlar doğrulanmaz (503).
     // Satın alma ekranı yönetim panelindeki "premium" bayrağıyla açılır. Ayrıntı: docs/TAM-PAKET.md
     'store' => [
-        // Ürün kimliği => paket. Mağazalarda aynı kimliklerle otomatik yenilenen abonelik oluşturun.
+        // Ürün kimliği => paket. Mağazalarda aynı kimliklerle otomatik yenilenen abonelik oluşturun; dördü de
+        // tek abonelik grubunda (Gold üst, Pro alt seviye). Gold ürünleri uygulamada yalnızca gold_sale
+        // ve crash_detection bayrakları açıkken satılır. Bu liste Magaza::PRODUCTS varsayılanına eklenir (aynı
+        // kimlikte buradaki geçerlidir); eski bir config'te Gold kimlikleri olmasa da Gold tanınır.
         'products' => [
             'ailemnerede_pro_aylik' => 'pro',
             'ailemnerede_pro_yillik' => 'pro',
+            'ailemnerede_gold_aylik' => 'gold',
+            'ailemnerede_gold_yillik' => 'gold',
         ],
         'apple' => [
             // App Store Connect > Kullanıcılar ve Erişim > Entegrasyonlar > App Store Connect API (In-App Purchase anahtarı)

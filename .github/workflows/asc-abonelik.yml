@@ -1,0 +1,52 @@
+name: App Store abonelikleri
+
+# Yalnızca elle çalışır: Actions > App Store abonelikleri > Run workflow
+# Tanım: app/magaza/abonelikler.json. Ayrıntı: .github/scripts/asc_abonelik.py
+#   durum       salt okunur; önce bunu çalıştırın (anahtarın yetkisi de görünür)
+#   kur         tanımdaki BÜTÜN ürünler için (urunler seçiminden bağımsız; önce Gold seviye 1, sonra Pro seviye 2)
+#               eksik grubu, abonelikleri, dilleri, satış ülkelerini, fiyatları ("onaylandi": true ise), tanımda
+#               varsa ücretsiz denemeyi, inceleme ekran görüntüsünü ve sunucu bildirimi adresini kurar;
+#               var olanı değiştirmez, var olan fiyata dokunmaz
+#   gonder-ekle açık taslak gönderime sürümü (gönderilebilir durumdaysa) ve SEÇİLEN abonelikleri ekler, GÖNDERMEZ
+#               (gönderim: App Store incelemesine gönder iş akışı)
+# kur ve gonder-ekle, incelemede bir sürüm varken çalışmaz (koruma adımı).
+on:
+  workflow_dispatch:
+    inputs:
+      islem:
+        description: 'durum: salt okunur, kur: eksikleri kur, gonder-ekle: taslak gönderime ekle'
+        type: choice
+        options: [durum, kur, gonder-ekle]
+        default: durum
+      urunler:
+        description: 'Yalnızca gonder-ekle için: pro (yalnızca Pro gönderilir) ya da pro+gold. kur hepsini kurar.'
+        type: choice
+        options: [pro, pro+gold]
+        default: pro
+
+concurrency: { group: magaza, cancel-in-progress: false }
+
+jobs:
+  abonelik:
+    name: Abonelikler (${{ inputs.islem }}, ${{ inputs.urunler }})
+    runs-on: ubuntu-latest
+    env:
+      ISLEM: ${{ inputs.islem }}
+      URUNLER: ${{ inputs.urunler }}
+    steps:
+      - uses: actions/checkout@v4
+      # Sürümler sabit; App Store Connect anahtarı bu adımda ortamda yok (yalnızca Python adımlarında)
+      - run: pip install --quiet 'pyjwt[crypto]==2.15.1' 'cryptography==51.0.1' 'requests==2.34.2'
+      - name: İnceleme koruması (incelemede sürüm varken kur ve gonder-ekle reddedilir)
+        if: inputs.islem != 'durum'
+        run: python3 .github/scripts/asc_abonelik.py koruma
+        env:
+          ASC_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      - name: Abonelikler
+        run: python3 .github/scripts/asc_abonelik.py "$ISLEM" --urunler "$URUNLER"
+        env:
+          ASC_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}

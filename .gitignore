@@ -4,3 +4,7 @@
 *.log
 .superpowers/
 github-anahtari.txt
+
+# Python önbelleği
+__pycache__/
+*.pyc

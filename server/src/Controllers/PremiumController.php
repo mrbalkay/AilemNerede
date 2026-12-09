@@ -39,7 +39,12 @@ final class PremiumController
             'flags' => (object) $flags,
             // own: kişinin kendi etkin aboneliği hangi çemberde (ikinci bir abonelik yerine taşınsın diye)
             'premium' => ['active' => Plans::userIsPro($uid), 'own' => Plans::ownSubscription($uid)],
-            'store' => ['products' => array_keys(Magaza::products())],
+            'store' => [
+                // Eski uygulamalar bu listedeki her ürünü Pro kartında satar: yalnızca Pro ürünleri
+                'products' => array_values(array_keys(array_filter(Magaza::products(), static fn ($t) => $t === Plans::PRO))),
+                // Ürünler ve paketleri; Gold ürünleri yalnızca Gold satıştayken (gold_sale ve crash_detection açık)
+                'items' => Magaza::satistakiUrunler(Magaza::goldSatista()),
+            ],
             'gold' => ['interested' => (bool) Db::value('SELECT 1 FROM gold_interest WHERE user_id = ?', [$uid])],
             'insurance' => Sigorta::config(),
             // Kaza algılama: uygunluk (bayrak + Gold ya da beta), rıza durumu ve güncel rıza sürümü
@@ -333,7 +338,12 @@ final class PremiumController
             ? (string) V::str($b, 'transaction_id', 1, 64)
             : (string) V::str($b, 'purchase_token', 10, 4096);
 
-        $v = Magaza::verify($platform, $ref);
+        // Gold kapısı mağazada onaylamadan önce: Google'da onaylanmayan satın alım iade edilir, ücret kalmaz
+        $v = Magaza::verify($platform, $ref, false);
+        if (!Abonelik::goldIzinli($v, $platform, $uid)) {
+            throw HttpException::featureDisabled(Magaza::GOLD_SATIS_BAYRAGI);
+        }
+        Magaza::onayla($platform, $ref, $v);
         $id = Abonelik::save($v, $platform, $uid, $cid, V::bool($b, 'move', true));
         Plans::reset();
         $row = (array) Db::one('SELECT * FROM subscriptions WHERE id = ?', [$id]);
@@ -418,14 +428,16 @@ final class PremiumController
         }
         RateLimiter::hit('store-webhook:' . $req->ip, 300, 60);
         try {
-            $v = Magaza::verify('google', $token);
+            $v = Magaza::verify('google', $token, false);
         } catch (HttpException) {
             return null;
         }
         $old = ($v['linked_token'] ?? null) !== null ? Abonelik::byGoogleToken((string) $v['linked_token']) : null;
-        if ($old === null || $old['circle_id'] === null) {
+        // Gold satışta değilken Pro'dan Gold'a geçiş kaydedilmez ve onaylanmaz (verify ile aynı kapı)
+        if ($old === null || $old['circle_id'] === null || !Abonelik::goldIzinli($v, 'google', (int) $old['user_id'])) {
             return null;
         }
+        Magaza::onayla('google', $token, $v);
         try {
             Abonelik::save($v, 'google', (int) $old['user_id'], (int) $old['circle_id'], false);
         } catch (HttpException) {
