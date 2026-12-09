@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
 import 'package:material_ui/material_ui.dart';
 
 /// Ailem Nerede? renkleri — tanıtım sitesiyle aynı palet.
@@ -70,6 +71,14 @@ ThemeData buildTheme() {
       labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
     ),
     listTileTheme: const ListTileThemeData(iconColor: Renk.deniz),
+    // Her ekranda sol kenardan sağa çekerek geri dönülür: Android'de de iOS'taki geçiş kullanılır
+    // (geri çekmeyi o sağlar). Kapanması engellenmiş (PopScope) ve tam ekran pencere rotalarında
+    // çekme kendiliğinden kapalıdır.
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+    }),
     useMaterial3: true,
   );
 }

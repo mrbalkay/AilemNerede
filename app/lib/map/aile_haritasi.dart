@@ -14,6 +14,7 @@ import '../l10n/dil.dart';
 import '../services/foto_onbellegi.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/geri.dart';
 import 'harita_stili.dart';
 import 'harita_turu.dart';
 import 'gecmis.dart';
@@ -131,26 +132,28 @@ class _TemelHaritaState extends State<TemelHarita> {
     return FutureBuilder<String>(
       future: _stil,
       builder: (context, stil) => Stack(children: [
-        if (!stil.hasData)
-          const ColoredBox(color: Renk.kagit, child: SizedBox.expand())
-        else
-          MapLibreMap(
-            styleString: _stilMetni = stil.data!,
-            initialCameraPosition: widget.baslangic,
-            onMapCreated: _olustu,
-            onStyleLoadedCallback: _stilYuklendi,
-            trackCameraPosition: true,
-            onCameraMove: widget.onCameraMove,
-            onCameraIdle: widget.onCameraIdle,
-            minMaxZoomPreference: const MinMaxZoomPreference(3, 19),
-            compassEnabled: false,
-            logoEnabled: false,
-            // Atıf aşağıda uygulamanın kendi yazısıyla, her platformda aynı yerde görünür
-            attributionEnabled: false,
-            tiltGesturesEnabled: widget.egilebilir,
-            rotateGesturesEnabled: widget.egilebilir,
-            gestureRecognizers: widget.kaydirmaIcinde ? {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)} : null,
-          ),
+        // Açılan (geri dönülebilen) ekranlarda sol kenar şeridi haritaya değil, sağa çekerek geri dönmeye ayrılır
+        GeriKaydirmaKorumasi(
+          child: !stil.hasData
+              ? const ColoredBox(color: Renk.kagit, child: SizedBox.expand())
+              : MapLibreMap(
+                  styleString: _stilMetni = stil.data!,
+                  initialCameraPosition: widget.baslangic,
+                  onMapCreated: _olustu,
+                  onStyleLoadedCallback: _stilYuklendi,
+                  trackCameraPosition: true,
+                  onCameraMove: widget.onCameraMove,
+                  onCameraIdle: widget.onCameraIdle,
+                  minMaxZoomPreference: const MinMaxZoomPreference(3, 19),
+                  compassEnabled: false,
+                  logoEnabled: false,
+                  // Atıf aşağıda uygulamanın kendi yazısıyla, her platformda aynı yerde görünür
+                  attributionEnabled: false,
+                  tiltGesturesEnabled: widget.egilebilir,
+                  rotateGesturesEnabled: widget.egilebilir,
+                  gestureRecognizers: widget.kaydirmaIcinde ? {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)} : null,
+                ),
+        ),
         Positioned(left: 0, bottom: widget.atifAltBosluk, child: HaritaUstu(child: HaritaAtfi(tur: _tur))),
       ]),
     );

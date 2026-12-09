@@ -21,6 +21,9 @@ void main() {
     expect(find.textContaining('kimseyle paylaşılmaz'), findsOneWidget);
     expect(find.text('İzin ver'), findsOneWidget);
 
+    // Üstte Geri satırı var: küçük test ekranında düğme kaydırılarak görünür
+    await tester.ensureVisible(find.text('Şimdi değil'));
+    await tester.pump();
     await tester.tap(find.text('Şimdi değil'));
     await tester.pumpAndSettle();
     expect(find.byType(HareketIzniEkrani), findsNothing);

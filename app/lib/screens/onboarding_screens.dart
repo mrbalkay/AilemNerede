@@ -8,6 +8,7 @@ import '../services/location_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/geri.dart';
 import '../widgets/ota_bildirimi.dart';
 
 /// Çember oluştur veya davet koduyla katıl
@@ -97,86 +98,92 @@ class PermissionIntroScreen extends StatelessWidget {
     final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     return Scaffold(
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-          children: [
-            const Icon(Icons.share_location_rounded, size: 56, color: Renk.turkuaz),
-            const SizedBox(height: 16),
-            Text(tx('Konumunu çemberinle paylaş', 'Share your location with your circle'), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Renk.deniz, height: 1.1)),
-            const SizedBox(height: 16),
-            Text(
-              tx(
-                'Ailem Nerede?, uygulama kapalıyken veya kullanılmıyorken bile konum verilerini toplar. '
-                    'Bu veriler; çemberindekilerin seni haritada görebilmesi, okula veya eve vardığında ve ayrıldığında '
-                    'bildirim alabilmesi ve günlük konum geçmişinin oluşturulması için kullanılır.',
-                'Ailem Nerede? collects location data even when the app is closed or not in use. '
-                    'This data is shared with the people in your circle and is used so that they can see you on the map, '
-                    'get notified when you arrive at or leave school or home, and so that your daily location history can be created.',
-              ),
-              style: const TextStyle(fontSize: 16.5, height: 1.5),
+        child: Column(children: [
+          // Haritadan / Ben sekmesinden açıldıysa üstte Geri; kök ekranken (ilk açılış) görünmez
+          const GeriSatiri(),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(24, GeriButonu.gorunur(context) ? 4 : 32, 24, 24),
+              children: [
+                const Icon(Icons.share_location_rounded, size: 56, color: Renk.turkuaz),
+                const SizedBox(height: 16),
+                Text(tx('Konumunu çemberinle paylaş', 'Share your location with your circle'), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Renk.deniz, height: 1.1)),
+                const SizedBox(height: 16),
+                Text(
+                  tx(
+                    'Ailem Nerede?, uygulama kapalıyken veya kullanılmıyorken bile konum verilerini toplar. '
+                        'Bu veriler; çemberindekilerin seni haritada görebilmesi, okula veya eve vardığında ve ayrıldığında '
+                        'bildirim alabilmesi ve günlük konum geçmişinin oluşturulması için kullanılır.',
+                    'Ailem Nerede? collects location data even when the app is closed or not in use. '
+                        'This data is shared with the people in your circle and is used so that they can see you on the map, '
+                        'get notified when you arrive at or leave school or home, and so that your daily location history can be created.',
+                  ),
+                  style: const TextStyle(fontSize: 16.5, height: 1.5),
+                ),
+                const SizedBox(height: 20),
+                _Bullet(icon: Icons.visibility_rounded, text: tx('Konumunu yalnızca katıldığın çemberlerin üyeleri görür.', 'Only the members of the circles you join can see your location.')),
+                _Bullet(
+                  icon: Icons.notifications_active_rounded,
+                  text: android
+                      ? tx('Paylaşım açıkken bildirim alanında her zaman "Konumun çemberinle paylaşılıyor" yazar.',
+                          'While sharing is on, a notification is always shown telling you that your location is being shared with your circle.')
+                      : tx('Paylaşım durumun Ben sekmesinde, seçili çemberdeki durumun haritanın üstünde her zaman yazar.',
+                          'Your sharing status is always shown on the Me tab, and your status in the selected circle is always shown above the map.'),
+                ),
+                _Bullet(icon: Icons.toggle_off_rounded, text: tx('Ben sekmesinden paylaşımı istediğin an kapatabilirsin. Kapattığında çemberin bunu görür.', 'You can turn sharing off at any time from the Me tab. When you do, your circle can see that it is off.')),
+                _Bullet(icon: Icons.delete_sweep_rounded, text: tx('Konum geçmişi 30 gün sonra (Pro pakette 90 gün) otomatik silinir. Reklam veya satış için kullanılmaz.', 'Location history is deleted automatically after 30 days (90 days with Pro). It is never used for advertising or sold.')),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: Renk.turkuazAcik, borderRadius: BorderRadius.circular(14)),
+                  child: Text(
+                    android
+                        ? tx('Sıradaki adımda konum izni istenecek. "Her zaman izin ver" seçeneği için telefon seni ayarlara götürebilir.',
+                            'The next step asks for location permission. Your phone may take you to settings for the "Allow all the time" option.')
+                        : tx('Sıradaki adımda konum izni istenecek. Bildirimlerin uygulama kapalıyken de çalışması için "Her zaman" seçeneğini seç.',
+                            'The next step asks for location permission. Choose "Always" so that notifications also work while the app is closed.'),
+                    style: const TextStyle(color: Renk.deniz, height: 1.4),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                BusyButton(
+                  label: tx('Devam et', 'Continue'),
+                  onPressed: () async {
+                    var access = LocationAccess.denied;
+                    try {
+                      access = await LocationService.requestPermissions();
+                      // Konum izni verildiyse hareket algılama ayrı ve atlanabilir bir ekranla sorulur
+                      if ((access == LocationAccess.always || access == LocationAccess.whileInUse) &&
+                          context.mounted &&
+                          await HareketIzniEkrani.sorulmali() &&
+                          context.mounted) {
+                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HareketIzniEkrani()));
+                      }
+                    } finally {
+                      // İzin isteği hata verse de ekran kapanmalı (kullanıcı burada takılı kalmasın)
+                      await app.markPermissionIntroDone();
+                      if (context.mounted) _kapat(context);
+                    }
+                    if (!context.mounted) return;
+                    if (access == LocationAccess.denied || access == LocationAccess.serviceOff) {
+                      showInfo(context, tx('Konum izni verilmedi. Çemberin seni haritada göremeyecek; Ben sekmesinden sonra açabilirsin.', 'Location permission was not granted. Your circle will not see you on the map; you can turn it on later from the Me tab.'));
+                    } else if (access == LocationAccess.whileInUse) {
+                      showInfo(context, tx('Konum yalnızca uygulama açıkken paylaşılacak. Varış bildirimleri için ayarlardan "Her zaman" seç.', 'Your location will only be shared while the app is open. For arrival notifications, choose "Always" in settings.'));
+                    }
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () async {
+                    await app.markPermissionIntroDone();
+                    if (context.mounted) _kapat(context);
+                  },
+                  child: Text(tx('Şimdi değil', 'Not now')),
+                ),
+              ],
             ),
-            const SizedBox(height: 20),
-            _Bullet(icon: Icons.visibility_rounded, text: tx('Konumunu yalnızca katıldığın çemberlerin üyeleri görür.', 'Only the members of the circles you join can see your location.')),
-            _Bullet(
-              icon: Icons.notifications_active_rounded,
-              text: android
-                  ? tx('Paylaşım açıkken bildirim alanında her zaman "Konumun çemberinle paylaşılıyor" yazar.',
-                      'While sharing is on, a notification is always shown telling you that your location is being shared with your circle.')
-                  : tx('Paylaşım durumun Ben sekmesinde, seçili çemberdeki durumun haritanın üstünde her zaman yazar.',
-                      'Your sharing status is always shown on the Me tab, and your status in the selected circle is always shown above the map.'),
-            ),
-            _Bullet(icon: Icons.toggle_off_rounded, text: tx('Ben sekmesinden paylaşımı istediğin an kapatabilirsin. Kapattığında çemberin bunu görür.', 'You can turn sharing off at any time from the Me tab. When you do, your circle can see that it is off.')),
-            _Bullet(icon: Icons.delete_sweep_rounded, text: tx('Konum geçmişi 30 gün sonra (Pro pakette 90 gün) otomatik silinir. Reklam veya satış için kullanılmaz.', 'Location history is deleted automatically after 30 days (90 days with Pro). It is never used for advertising or sold.')),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: Renk.turkuazAcik, borderRadius: BorderRadius.circular(14)),
-              child: Text(
-                android
-                    ? tx('Sıradaki adımda konum izni istenecek. "Her zaman izin ver" seçeneği için telefon seni ayarlara götürebilir.',
-                        'The next step asks for location permission. Your phone may take you to settings for the "Allow all the time" option.')
-                    : tx('Sıradaki adımda konum izni istenecek. Bildirimlerin uygulama kapalıyken de çalışması için "Her zaman" seçeneğini seç.',
-                        'The next step asks for location permission. Choose "Always" so that notifications also work while the app is closed.'),
-                style: const TextStyle(color: Renk.deniz, height: 1.4),
-              ),
-            ),
-            const SizedBox(height: 24),
-            BusyButton(
-              label: tx('Devam et', 'Continue'),
-              onPressed: () async {
-                var access = LocationAccess.denied;
-                try {
-                  access = await LocationService.requestPermissions();
-                  // Konum izni verildiyse hareket algılama ayrı ve atlanabilir bir ekranla sorulur
-                  if ((access == LocationAccess.always || access == LocationAccess.whileInUse) &&
-                      context.mounted &&
-                      await HareketIzniEkrani.sorulmali() &&
-                      context.mounted) {
-                    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HareketIzniEkrani()));
-                  }
-                } finally {
-                  // İzin isteği hata verse de ekran kapanmalı (kullanıcı burada takılı kalmasın)
-                  await app.markPermissionIntroDone();
-                  if (context.mounted) _kapat(context);
-                }
-                if (!context.mounted) return;
-                if (access == LocationAccess.denied || access == LocationAccess.serviceOff) {
-                  showInfo(context, tx('Konum izni verilmedi. Çemberin seni haritada göremeyecek; Ben sekmesinden sonra açabilirsin.', 'Location permission was not granted. Your circle will not see you on the map; you can turn it on later from the Me tab.'));
-                } else if (access == LocationAccess.whileInUse) {
-                  showInfo(context, tx('Konum yalnızca uygulama açıkken paylaşılacak. Varış bildirimleri için ayarlardan "Her zaman" seç.', 'Your location will only be shared while the app is open. For arrival notifications, choose "Always" in settings.'));
-                }
-              },
-            ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: () async {
-                await app.markPermissionIntroDone();
-                if (context.mounted) _kapat(context);
-              },
-              child: Text(tx('Şimdi değil', 'Not now')),
-            ),
-          ],
-        ),
+          ),
+        ]),
       ),
     );
   }
@@ -194,35 +201,41 @@ class HareketIzniEkrani extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-          children: [
-            const Icon(Icons.directions_walk_rounded, size: 56, color: Renk.turkuaz),
-            const SizedBox(height: 16),
-            Text(tx('Hareket algılama', 'Motion detection'), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Renk.deniz, height: 1.1)),
-            const SizedBox(height: 16),
-            Text(
-              tx('Telefonunun hareket algılaması araçta, yürürken ya da dururken olduğunu daha doğru anlamamızı sağlar.',
-                  "Your phone's motion detection helps us tell more accurately whether you're driving, walking or still."),
-              style: const TextStyle(fontSize: 16.5, height: 1.5),
+        child: Column(children: [
+          // Konum izni ekranından açılır: Geri, "Şimdi değil" ile aynı (atlanabilir adım)
+          const GeriSatiri(),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(24, GeriButonu.gorunur(context) ? 4 : 32, 24, 24),
+              children: [
+                const Icon(Icons.directions_walk_rounded, size: 56, color: Renk.turkuaz),
+                const SizedBox(height: 16),
+                Text(tx('Hareket algılama', 'Motion detection'), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Renk.deniz, height: 1.1)),
+                const SizedBox(height: 16),
+                Text(
+                  tx('Telefonunun hareket algılaması araçta, yürürken ya da dururken olduğunu daha doğru anlamamızı sağlar.',
+                      "Your phone's motion detection helps us tell more accurately whether you're driving, walking or still."),
+                  style: const TextStyle(fontSize: 16.5, height: 1.5),
+                ),
+                const SizedBox(height: 20),
+                _Bullet(icon: Icons.directions_car_rounded, text: tx('Çemberindekiler haritada "Araçta" ya da "Yürüyor" olduğunu görür.', 'Your circle sees on the map whether you are "Driving" or "Walking".')),
+                _Bullet(icon: Icons.battery_saver_rounded, text: tx('Dururken konum daha seyrek gönderilir, pilin korunur.', 'While you are still, your location is sent less often to save battery.')),
+                _Bullet(icon: Icons.lock_rounded, text: tx('Hareket verin kimseyle paylaşılmaz; yalnızca durumun (ör. "Araçta") görünür.', 'Your motion data is not shared with anyone; only your status (e.g. "Driving") is shown.')),
+                _Bullet(icon: Icons.toggle_off_rounded, text: tx('Ben > Hesap ayarları\'ndan istediğin an kapatabilirsin.', 'You can turn it off at any time in Me > Account settings.')),
+                const SizedBox(height: 24),
+                BusyButton(
+                  label: tx('İzin ver', 'Allow'),
+                  onPressed: () async {
+                    await LocationService.hareketIzniIste();
+                    if (context.mounted) Navigator.of(context).pop();
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tx('Şimdi değil', 'Not now'))),
+              ],
             ),
-            const SizedBox(height: 20),
-            _Bullet(icon: Icons.directions_car_rounded, text: tx('Çemberindekiler haritada "Araçta" ya da "Yürüyor" olduğunu görür.', 'Your circle sees on the map whether you are "Driving" or "Walking".')),
-            _Bullet(icon: Icons.battery_saver_rounded, text: tx('Dururken konum daha seyrek gönderilir, pilin korunur.', 'While you are still, your location is sent less often to save battery.')),
-            _Bullet(icon: Icons.lock_rounded, text: tx('Hareket verin kimseyle paylaşılmaz; yalnızca durumun (ör. "Araçta") görünür.', 'Your motion data is not shared with anyone; only your status (e.g. "Driving") is shown.')),
-            _Bullet(icon: Icons.toggle_off_rounded, text: tx('Ben > Hesap ayarları\'ndan istediğin an kapatabilirsin.', 'You can turn it off at any time in Me > Account settings.')),
-            const SizedBox(height: 24),
-            BusyButton(
-              label: tx('İzin ver', 'Allow'),
-              onPressed: () async {
-                await LocationService.hareketIzniIste();
-                if (context.mounted) Navigator.of(context).pop();
-              },
-            ),
-            const SizedBox(height: 8),
-            TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tx('Şimdi değil', 'Not now'))),
-          ],
-        ),
+          ),
+        ]),
       ),
     );
   }

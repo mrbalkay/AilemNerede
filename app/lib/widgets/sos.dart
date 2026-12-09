@@ -145,9 +145,10 @@ class _SosGeriSayimState extends State<SosGeriSayim> {
     super.dispose();
   }
 
-  // Geri sayım sürerken "Minik bir güncelleme var" barı çıkmaz
+  // Geri sayım sürerken "Minik bir güncelleme var" barı çıkmaz. Android geri tuşu / geri hareketi
+  // geri sayımı sessizce iptal etmez: iptal yalnızca "İptal" / "Vazgeç" düğmesiyle olur.
   @override
-  Widget build(BuildContext context) => KesintisizAlan(child: _pencere(context));
+  Widget build(BuildContext context) => PopScope(canPop: false, child: KesintisizAlan(child: _pencere(context)));
 
   Widget _pencere(BuildContext context) {
     final sade = widget.sade;

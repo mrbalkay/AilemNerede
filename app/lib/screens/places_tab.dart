@@ -9,6 +9,7 @@ import '../map/harita_verisi.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/geri.dart';
 
 class PlacesTab extends StatelessWidget {
   const PlacesTab({super.key});
@@ -214,35 +215,40 @@ class _PlaceEditScreenState extends State<PlaceEditScreen> {
           padding: const EdgeInsets.all(16),
           child: TextField(controller: _name, maxLength: 60, decoration: InputDecoration(labelText: tx('Yerin adı', 'Place name'), hintText: tx('Ör. Ev, Okul, Anneannem', "E.g. Home, School, Grandma's"), counterText: '')),
         ),
+        // Yatay liste ve kaydırıcı sol kenardaki geri çekme şeridine taşmaz (oradan sürükleyince ekran kapanırdı)
         SizedBox(
           height: 48,
-          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
-            for (final e in placeIconLabels.entries)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: ChoiceChip(
-                  avatar: Icon(placeIcon(e.key), size: 18),
-                  label: Text(e.value),
-                  selected: _icon == e.key,
-                  onSelected: (_) => setState(() => _icon = e.key),
+          child: GeriKenarPayi(
+            child: ListView(scrollDirection: Axis.horizontal, children: [
+              for (final e in placeIconLabels.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: ChoiceChip(
+                    avatar: Icon(placeIcon(e.key), size: 18),
+                    label: Text(e.value),
+                    selected: _icon == e.key,
+                    onSelected: (_) => setState(() => _icon = e.key),
+                  ),
                 ),
-              ),
-          ]),
+            ]),
+          ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           child: Text(tx('Yarıçap: ${_radius.round()} m', 'Radius: ${_radius.round()} m'), style: const TextStyle(fontWeight: FontWeight.w700)),
         ),
-        Slider(
-          value: _radius,
-          min: 50,
-          max: 1000,
-          divisions: 19,
-          label: '${_radius.round()} m',
-          onChanged: (v) {
-            setState(() => _radius = v);
-            _alaniCiz();
-          },
+        GeriKenarPayi(
+          child: Slider(
+            value: _radius,
+            min: 50,
+            max: 1000,
+            divisions: 19,
+            label: '${_radius.round()} m',
+            onChanged: (v) {
+              setState(() => _radius = v);
+              _alaniCiz();
+            },
+          ),
         ),
         SwitchListTile(title: Text(tx('Biri vardığında bana bildir', 'Notify me when someone arrives')), value: _arrive, onChanged: (v) => setState(() => _arrive = v)),
         SwitchListTile(title: Text(tx('Biri ayrıldığında bana bildir', 'Notify me when someone leaves')), value: _leave, onChanged: (v) => setState(() => _leave = v)),
