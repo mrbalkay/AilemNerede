@@ -25,6 +25,10 @@ on:
         type: choice
         options: [pro, pro+gold]
         default: pro
+      ekran_yenile:
+        description: 'Yalnızca kur için: App Store Connect''te saatlerce işlenmeden kalan (UPLOAD_COMPLETE) inceleme görsellerini silip yeniden yükle'
+        type: boolean
+        default: false
 
 concurrency: { group: magaza, cancel-in-progress: false }
 
@@ -35,6 +39,7 @@ jobs:
     env:
       ISLEM: ${{ inputs.islem }}
       URUNLER: ${{ inputs.urunler }}
+      EKRAN_YENILE: ${{ inputs.ekran_yenile }}
     steps:
       - uses: actions/checkout@v4
       # Sürümler sabit; App Store Connect anahtarı bu adımda ortamda yok (yalnızca Python adımlarında)
@@ -47,7 +52,10 @@ jobs:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
       - name: Abonelikler
-        run: python3 .github/scripts/asc_abonelik.py "$ISLEM" --urunler "$URUNLER"
+        run: |
+          ek=()
+          [ "$ISLEM" = kur ] && [ "$EKRAN_YENILE" = true ] && ek+=(--ekran-yenile)
+          python3 .github/scripts/asc_abonelik.py "$ISLEM" --urunler "$URUNLER" "${ek[@]}"
         env:
           ASC_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
