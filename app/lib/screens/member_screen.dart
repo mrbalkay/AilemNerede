@@ -14,6 +14,7 @@ import '../services/yasam_dongusu.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/geri.dart';
 import 'paketler/paketler_ekrani.dart';
 import 'paketler/surus_raporu_ekrani.dart';
 
@@ -183,12 +184,16 @@ class _MemberScreenState extends State<MemberScreen> {
             style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.deniz),
           ),
         ),
+        // Sol kenardaki geri çekme şeridine taşmaz: günün başından sürükleyince ekran kapanmasın
         if (toplam > 0)
-          Slider(
-            value: an.difference(bas).inMinutes.clamp(0, toplam).toDouble(),
-            max: toplam,
-            label: DateFormat.Hm(Dil.kod).format(an),
-            onChanged: (v) => _anDegisti(bas.add(Duration(minutes: v.round()))),
+          GeriKenarPayi(
+            ustBosluk: 8,
+            child: Slider(
+              value: an.difference(bas).inMinutes.clamp(0, toplam).toDouble(),
+              max: toplam,
+              label: DateFormat.Hm(Dil.kod).format(an),
+              onChanged: (v) => _anDegisti(bas.add(Duration(minutes: v.round()))),
+            ),
           ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -325,40 +330,42 @@ class _MemberScreenState extends State<MemberScreen> {
             ),
             SizedBox(
               height: 44,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                children: [
-                  for (final d in days)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: ChoiceChip(
-                        label: Text(_dayLabel(d)),
-                        selected: DateFormat('yyyy-MM-dd').format(d) == _dayStr,
-                        onSelected: (_) {
-                          setState(() => _day = d);
-                          _load();
-                        },
+              // Gün listesi sol kenardaki geri çekme şeridine kaymaz
+              child: GeriKenarPayi(
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    for (final d in days)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: ChoiceChip(
+                          label: Text(_dayLabel(d)),
+                          selected: DateFormat('yyyy-MM-dd').format(d) == _dayStr,
+                          onSelected: (_) {
+                            setState(() => _day = d);
+                            _load();
+                          },
+                        ),
                       ),
+                    IconButton(
+                      tooltip: tx('Tarih seç', 'Pick a date'),
+                      icon: const Icon(Icons.calendar_month_rounded),
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: _day,
+                          // Pakete göre: ücretsiz 30, Pro 90 gün
+                          firstDate: DateTime.now().subtract(Duration(days: app.plan.historyDays)),
+                          lastDate: DateTime.now(),
+                        );
+                        if (picked != null) {
+                          setState(() => _day = picked);
+                          _load();
+                        }
+                      },
                     ),
-                  IconButton(
-                    tooltip: tx('Tarih seç', 'Pick a date'),
-                    icon: const Icon(Icons.calendar_month_rounded),
-                    onPressed: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: _day,
-                        // Pakete göre: ücretsiz 30, Pro 90 gün
-                        firstDate: DateTime.now().subtract(Duration(days: app.plan.historyDays)),
-                        lastDate: DateTime.now(),
-                      );
-                      if (picked != null) {
-                        setState(() => _day = picked);
-                        _load();
-                      }
-                    },
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 10),

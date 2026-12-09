@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/dil.dart';
+import '../widgets/ota_bildirimi.dart';
 
 /// Uygulamanın gösterdiği rıza metninin sürümü. Sunucu (AuthController::TRIP_CONSENT_VERSION)
 /// hızı yalnızca bu sürüme verilmiş rızayla gösterir; metin değişirse ikisi birlikte yükseltilir.
@@ -15,7 +16,8 @@ Future<bool?> yolculukRizasiSor(BuildContext context) {
   return showDialog<bool>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => PopScope(
+    // Rıza sorulurken "Minik bir güncelleme var" barı çıkmaz
+    builder: (context) => KesintisizAlan(child: PopScope(
       canPop: false,
       child: AlertDialog(
         icon: const Icon(Icons.directions_car_rounded),
@@ -37,6 +39,6 @@ Future<bool?> yolculukRizasiSor(BuildContext context) {
           FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tx('Paylaş', 'Share'))),
         ],
       ),
-    ),
+    )),
   );
 }

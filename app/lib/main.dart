@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
@@ -9,6 +11,7 @@ import 'app.dart';
 import 'l10n/dil.dart';
 import 'services/kaza_yonlendirme.dart';
 import 'services/notifications.dart';
+import 'services/ota_guncelleme.dart';
 import 'services/push.dart';
 import 'services/yasam_dongusu.dart';
 import 'state/app_state.dart';
@@ -31,7 +34,12 @@ Future<void> main() async {
   await HaritaTuruSecimi.yukle();
 
   final state = AppState()..yasamDongusunuIzle();
-  runApp(ChangeNotifierProvider.value(value: state, child: const AilemNeredeApp()));
+  // Uzaktan küçük güncelleme: yalnızca giriş yapmış ve "Küçük güncellemeleri otomatik al" rızasını
+  // (ota_abroad, yurt dışı aktarım) vermiş kişi için, sonra öne gelişte sessizce denetlenir; açılışı
+  // hiç bekletmez. Rıza yoksa, geri alınınca ya da çıkışta Shorebird'e sorulmaz, bar kalkar.
+  final ota = OtaGuncelleme()..izle();
+  state.addListener(() => ota.rizaDurumu(state.otaSorulabilir));
+  runApp(ChangeNotifierProvider.value(value: state, child: AilemNeredeApp(ota: ota)));
   await state.bootstrap();
 }
 

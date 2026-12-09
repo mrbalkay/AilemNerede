@@ -35,6 +35,8 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
+  # MaterialPageRoute'un iOS geçişi (sol kenardan sağa çekerek geri) buradan gelir; Android'de de kullanılır
+  cupertino_ui: ^1.1.7
   provider: ^6.1.5+1
   http: ^1.6.0
   flutter_secure_storage: ^11.2.0
@@ -64,6 +66,8 @@ dependencies:
   crypto: ^3.0.7
   # Afet çantası hatırlatmaları (flutter_local_notifications zamanlaması; zaten dolaylı bağımlılık)
   timezone: ^0.11.0
+  # Uzaktan küçük güncelleme (Shorebird code push): yalnızca shorebird release derlemesinde çalışır, docs/OTA.md
+  shorebird_code_push: ^2.0.7
 
 dev_dependencies:
   flutter_test:

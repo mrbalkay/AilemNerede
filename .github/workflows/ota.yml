@@ -1,0 +1,192 @@
+name: OTA (uzaktan küçük güncelleme)
+
+# Mağazadaki bir Shorebird sürümüne Dart kodu yaması gönderir (docs/OTA.md). Yalnızca elle başlatılır.
+# Yama, sürümün derlendiği koddan farklı olarak YALNIZCA Dart değişikliği içermeli: Swift/Kotlin, eklenti
+# (native kodlu paket), Info.plist, AndroidManifest, yetkiler, görseller ve sesler mağaza sürümü ister.
+# Gerekli secret: SHOREBIRD_TOKEN. dart-define değerleri sürümdekilerle aynı olmalı: uygulama iş akışıyla
+# aynı secrets/variables kullanılır, APP_VERSION sürümün numarasından yeniden üretilir.
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Platform'
+        type: choice
+        options: [both, android, ios]
+        default: both
+      release_version:
+        description: 'Yamalanacak mağaza sürümü: sürüm+derleme no (ör. 1.2.5+123). Uygulama iş akışının özetinde yazar.'
+        type: string
+        required: true
+      track:
+        description: 'Kanal. stable: bütün kullanıcılar. staging/beta: yalnızca "shorebird preview --track" ile deneyenler; sonra Shorebird konsolundan stable''a alınır.'
+        type: choice
+        options: [stable, staging, beta]
+        default: stable
+      rollout:
+        description: 'İsteğe bağlı: kullanıcıların yüzde kaçına (1-100). Boş: hepsine.'
+        type: string
+        required: false
+
+# Aynı sürüme iki yama aynı anda gönderilmesin
+concurrency:
+  group: ota-${{ inputs.release_version }}
+  cancel-in-progress: false
+
+# Secret'lar iş akışı düzeyinde DEĞİL, yalnızca gereken adımda verilir: SHOREBIRD_TOKEN (yama
+# yayımlayabilen anahtar) yalnızca shorebird patch adımına, dart-define secret'ları yalnızca dart-defines adımına.
+env:
+  FLUTTER_VERSION: '3.50.2'
+  RELEASE_VERSION: ${{ inputs.release_version }}
+  TRACK: ${{ inputs.track }}
+  ROLLOUT: ${{ inputs.rollout }}
+  API_BASE: ${{ vars.API_BASE }}
+  SITE_BASE: ${{ vars.SITE_BASE }}
+  MAP_STYLE_URL: ${{ vars.MAP_STYLE_URL }}
+  MAP_ATTRIBUTION: ${{ vars.MAP_ATTRIBUTION }}
+
+jobs:
+  denetim:
+    name: Denetim
+    runs-on: ubuntu-latest
+    outputs:
+      app_version: ${{ steps.surum.outputs.app_version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: surum
+        name: Girdiler
+        env:
+          SHOREBIRD_VAR: ${{ secrets.SHOREBIRD_TOKEN != '' }}
+        run: |
+          hata() { echo "::error::$1"; { echo "### OTA yaması gönderilmedi"; echo "$1"; } >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          [ "$SHOREBIRD_VAR" = true ] || hata "SHOREBIRD_TOKEN secret'ı tanımlı değil (docs/OTA.md, bölüm 3.1)."
+          [ -f app/shorebird.yaml ] || hata "app/shorebird.yaml yok: önce Shorebird kurulumu iş akışını çalıştırın (docs/OTA.md)."
+          grep -qE '^auto_update:[[:space:]]*false[[:space:]]*$' app/shorebird.yaml || hata "app/shorebird.yaml'da 'auto_update: false' yok: motor rızasız Shorebird'e sorardı (docs/OTA.md, bölüm 3.2)."
+          [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]] || hata "release_version sürüm+derleme biçiminde olmalı (ör. 1.2.5+123): '$RELEASE_VERSION'"
+          if [ -n "$ROLLOUT" ] && ! [[ "$ROLLOUT" =~ ^([1-9][0-9]?|100)$ ]]; then hata "rollout 1-100 arası bir sayı olmalı: '$ROLLOUT'"; fi
+          # Sürümdeki APP_VERSION "1.2.5 (123)" biçimindeydi; yama da aynısını kullanmalı (dart-define özeti tutmalı)
+          echo "app_version=${RELEASE_VERSION%%+*} (${RELEASE_VERSION##*+})" >> "$GITHUB_OUTPUT"
+
+  android:
+    name: Android yaması
+    needs: denetim
+    if: inputs.platform == 'both' || inputs.platform == 'android'
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    env:
+      APP_VERSION: ${{ needs.denetim.outputs.app_version }}
+    outputs:
+      sonuc: ${{ steps.yama.outputs.sonuc }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: shorebirdtech/setup-shorebird@2735756df02d15fa193960618e941c3d2f22d867 # v1.5.0
+        with: { cache: true }
+      - name: dart-define değerleri (sürümdekiyle aynı)
+        env:
+          ESRI_API_KEY: ${{ secrets.ESRI_API_KEY }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
+          FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+          FIREBASE_IOS_APP_ID: ${{ secrets.FIREBASE_IOS_APP_ID }}
+        run: ../.github/scripts/dart-defines.sh dart-defines.json
+      - id: yama
+        name: shorebird patch android
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: |
+          set -o pipefail
+          args=(--release-version="$RELEASE_VERSION" --track="$TRACK" --dart-define-from-file=dart-defines.json)
+          [ -n "$ROLLOUT" ] && args+=(--rollout="$ROLLOUT")
+          shorebird patch android "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/yama.log"
+          echo "sonuc=$(grep -Eio 'patch [#]?[0-9]+' "$RUNNER_TEMP/yama.log" | tail -1)" >> "$GITHUB_OUTPUT"
+
+  ios:
+    name: iOS yaması
+    needs: denetim
+    if: inputs.platform == 'both' || inputs.platform == 'ios'
+    # Sürümle aynı macOS/Xcode (uygulama iş akışındaki IOS_RUNNER)
+    runs-on: ${{ vars.IOS_RUNNER || 'macos-latest' }}
+    defaults: { run: { working-directory: app } }
+    env:
+      APP_VERSION: ${{ needs.denetim.outputs.app_version }}
+      # Sürüm hangi imza yoluyla derlendiyse yama da öyle derlenir (uygulama iş akışıyla aynı karar):
+      # .p12 varsa imzalı, yoksa bulut imzası yolu gibi imzasız (--no-codesign). Farklı derlenirse
+      # Shorebird native fark var sanar. Apple'a hiçbir şey yüklenmez.
+      IOS_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+      IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+    outputs:
+      sonuc: ${{ steps.yama.outputs.sonuc }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shorebirdtech/setup-shorebird@2735756df02d15fa193960618e941c3d2f22d867 # v1.5.0
+        with: { cache: true }
+      - name: İmza ayarı (.p12 yolu, sürümle aynı)
+        if: env.IOS_CERTIFICATE_P12_BASE64 != ''
+        working-directory: .
+        env:
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_PROVISION_PROFILE_BASE64: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
+        run: .github/scripts/ios-imza.sh
+      - name: Proje ayarı (bulut imzası yolu, sürümle aynı)
+        if: env.IOS_CERTIFICATE_P12_BASE64 == '' && env.IOS_TEAM_ID != ''
+        working-directory: .
+        run: .github/scripts/ios-otomatik-imza.sh
+      - name: dart-define değerleri (sürümdekiyle aynı)
+        env:
+          ESRI_API_KEY: ${{ secrets.ESRI_API_KEY }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
+          FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+          FIREBASE_IOS_APP_ID: ${{ secrets.FIREBASE_IOS_APP_ID }}
+        run: ../.github/scripts/dart-defines.sh dart-defines.json
+      - id: yama
+        name: shorebird patch ios
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: |
+          set -o pipefail
+          xcodebuild -version | sed -n 1p
+          args=(--release-version="$RELEASE_VERSION" --track="$TRACK" --dart-define-from-file=dart-defines.json)
+          if [ -n "$IOS_CERTIFICATE_P12_BASE64" ]; then args+=(--export-options-plist="$EXPORT_OPTIONS"); else args+=(--no-codesign); fi
+          [ -n "$ROLLOUT" ] && args+=(--rollout="$ROLLOUT")
+          shorebird patch ios "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/yama.log"
+          echo "sonuc=$(grep -Eio 'patch [#]?[0-9]+' "$RUNNER_TEMP/yama.log" | tail -1)" >> "$GITHUB_OUTPUT"
+
+  ozet:
+    name: Özet
+    needs: [denetim, android, ios]
+    if: always() && needs.denetim.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Özet
+        env:
+          ANDROID_SONUC: ${{ needs.android.result }}
+          IOS_SONUC: ${{ needs.ios.result }}
+          ANDROID_YAMA: ${{ needs.android.outputs.sonuc }}
+          IOS_YAMA: ${{ needs.ios.outputs.sonuc }}
+        run: |
+          durum() { case "$1" in success) echo "gönderildi ${2:+($2)}";; skipped) echo "seçilmedi";; *) echo "BAŞARISIZ ($1): günlüğe bakın";; esac; }
+          {
+            echo "### OTA yaması: $RELEASE_VERSION, kanal: $TRACK${ROLLOUT:+, kullanıcıların %$ROLLOUT'i}"
+            echo ""
+            echo "| Platform | Sonuç |"
+            echo "|---|---|"
+            echo "| Android | $(durum "$ANDROID_SONUC" "$ANDROID_YAMA") |"
+            echo "| iOS | $(durum "$IOS_SONUC" "$IOS_YAMA") |"
+            echo ""
+            if [ "$TRACK" = stable ]; then
+              echo "Telefonlar yamayı uygulama açılınca ya da öne gelince (en çok 30 dakikada bir) sessizce indirir;"
+              echo "\"Minik bir güncelleme var\" bildirimi çıkar. Android'de \"Şimdi uygula\" uygulamayı yeniden açar."
+              echo "iOS'ta otomatik etkinleşme yok: yama, uygulama tamamen kapatılıp yeniden açılınca etkinleşir."
+            else
+              echo "Kanal $TRACK: kullanıcılara gitmez. Telefonda denemek için: shorebird preview --track $TRACK."
+              echo "Herkese açmak için Shorebird konsolunda yamayı stable kanalına alın."
+            fi
+            echo ""
+            echo "Geri almak için: Shorebird konsolu > uygulama > $RELEASE_VERSION > yama > Roll back"
+            echo "(ya da shorebird patches rollback --release-version $RELEASE_VERSION --patch-number N)."
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$ANDROID_SONUC" != failure ] && [ "$IOS_SONUC" != failure ]

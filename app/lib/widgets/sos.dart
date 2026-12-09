@@ -10,12 +10,17 @@ import '../services/location_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'ota_bildirimi.dart';
 import 'sade_olcek.dart';
 
 /// SOS akışı: 5 saniyelik iptal edilebilir geri sayım, ardından konumla birlikte gönderim.
 /// Harita sekmesindeki basılı tutulan SOS düğmesi ve sade görünümdeki "Yardım çağır" kullanır.
 /// [sade]: büyük yazı, düz dil ("ailene") ve yalnızca dev "Vazgeç" düğmesi.
-Future<void> sosGonder(BuildContext context, {bool sade = false}) async {
+/// Geri sayım ve gönderim bitene kadar "Minik bir güncelleme var" bildirimi çıkmaz.
+Future<void> sosGonder(BuildContext context, {bool sade = false}) =>
+    KesintisizAlan.surerken(() => _sosGonder(context, sade: sade));
+
+Future<void> _sosGonder(BuildContext context, {required bool sade}) async {
   HapticFeedback.heavyImpact();
   final send = await showDialog<bool>(
     context: context,
@@ -140,8 +145,12 @@ class _SosGeriSayimState extends State<SosGeriSayim> {
     super.dispose();
   }
 
+  // Geri sayım sürerken "Minik bir güncelleme var" barı çıkmaz. Android geri tuşu / geri hareketi
+  // geri sayımı sessizce iptal etmez: iptal yalnızca "İptal" / "Vazgeç" düğmesiyle olur.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(canPop: false, child: KesintisizAlan(child: _pencere(context)));
+
+  Widget _pencere(BuildContext context) {
     final sade = widget.sade;
     const beyaz = TextStyle(color: Colors.white);
     return AlertDialog(

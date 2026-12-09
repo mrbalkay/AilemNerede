@@ -125,7 +125,7 @@ Play Console'da ayrı izin beyan formu istenmez; Veri güvenliği formunda "Sağ
 | Ad | Evet | Hayır | Hesap yönetimi, uygulama işlevselliği | Evet |
 | E-posta adresi | Evet | Hayır | Hesap yönetimi | Evet |
 | Uygulama içi mesajlar (sohbet açıksa) | Evet | Hayır | Uygulama işlevselliği | Hayır |
-| Cihaz veya diğer kimlikler (bildirim jetonu) | Evet | Hayır | Uygulama işlevselliği | Hayır |
+| Cihaz veya diğer kimlikler (bildirim jetonu; uzaktan güncelleme için rastgele kurulum kimliği, Shorebird) | Evet | Hayır | Uygulama işlevselliği, analiz | Hayır**** |
 | Pil düzeyi ve şarj durumu | Evet ("Diğer" > "Diğer veri türleri" olarak; iOS'ta Other Data) | Hayır | Uygulama işlevselliği | Evet |
 | Uygulama etkinliği > Uygulama etkileşimleri (günlük aktiflik günü; iOS'ta Usage Data > Product Interaction) | Evet | Hayır | Analiz | Evet |
 | Uygulama bilgileri ve performansı > Tanılama (cihaz platformu, modeli, uygulama sürümü; iOS'ta Diagnostics > Other Diagnostic Data) | Evet | Hayır | Uygulama işlevselliği, analiz | Evet |
@@ -133,9 +133,12 @@ Play Console'da ayrı izin beyan formu istenmez; Veri güvenliği formunda "Sağ
 | Fotoğraflar (profil fotoğrafı) | Evet | Hayır* | Uygulama işlevselliği | Hayır |
 | Finansal bilgiler > Satın alma geçmişi (Pro aboneliği: ürün, durum, bitiş tarihi; ödeme bilgisi Google Play'de kalır) | Evet | Hayır | Uygulama işlevselliği | Hayır |
 | Kişisel bilgiler > Telefon numarası (yalnızca sigorta teklif talebinde, kişinin isteğiyle acenteye iletilir) | Evet | Hayır** | Uygulama işlevselliği | Hayır |
+| Uygulama bilgileri ve performansı > Kilitlenme günlükleri (uzaktan güncelleme yaması kurulamazsa hata türü ve kısa açıklama, Shorebird; docs/OTA.md) | Evet | Hayır*** | Uygulama işlevselliği, analiz | Hayır**** |
 
 \* Kullanıcının kendi çember üyeleriyle paylaşımı, Google'ın tanımına göre "üçüncü tarafla paylaşım" sayılmaz (kullanıcının başlattığı aktarım).
 \** Teklif talebi kişinin kendi başlattığı ve acenteye gideceğini açıkça onayladığı bir aktarımdır; Google bunu "paylaşım" saymaz. Konum ve sürüş verisi acenteye gitmez.
+\*** Shorebird bizim adımıza çalışan hizmet sağlayıcıdır (veri işleyen); Google'ın tanımında hizmet sağlayıcıya aktarım "paylaşım" sayılmaz. Shorebird'ün önerisi: https://docs.shorebird.dev/system/store-privacy-declarations/
+\**** İsteğe bağlı (kullanıcı seçebilir): bildirim jetonu yalnızca bildirimlere ve yurt dışı aktarım rızasına (`push_abroad`) izin verilirse, Shorebird kurulum kimliği ve hata açıklaması yalnızca "Küçük güncellemeleri otomatik al" rızası (`ota_abroad`, varsayılan kapalı) verilirse gider; ikisi de Ben > Hesap ayarları'ndan kapatılabilir. Rıza yoksa uygulama Shorebird'e hiç bağlanmaz (`shorebird.yaml`'da `auto_update: false`; docs/OTA.md).
 
 - Veriler aktarım sırasında şifreleniyor mu? **Evet** (HTTPS).
 - Kullanıcı verilerinin silinmesini isteyebilir mi? **Evet**: uygulamada Ben > Hesap ayarları > Hesabımı sil, web'de https://ailemnerede.com.tr/hesap-silme
@@ -206,7 +209,7 @@ Bu tablo `app/ios/Runner/PrivacyInfo.xcprivacy` ve `app/magaza/app_privacy.json`
 | Location > **Precise Location** | Paylaşılan konum | Evet | Hayır | App Functionality |
 | Contact Info > **Name** | Profil adı | Evet | Hayır | App Functionality |
 | Contact Info > **Email Address** | Hesap e-postası | Evet | Hayır | App Functionality |
-| Identifiers > **Device ID** | Cihaz kaydı / push jetonu | Evet | Hayır | App Functionality |
+| Identifiers > **Device ID** | Cihaz kaydı / push jetonu; uzaktan güncelleme (Shorebird) için rastgele kurulum kimliği (bu kimlik hesaba bağlanmaz ama aynı veri türü push jetonu yüzünden zaten "bağlı") | Evet | Hayır | App Functionality, Analytics |
 | User Content > **Other User Content** | Çember ve yer adları (sohbet açılırsa mesajlar). SOS yalnızca konum gönderir, metin içermez | Evet | Hayır | App Functionality |
 | Other Data > **Other Data Types** | Pil düzeyi ve şarj durumu (çember üyelerine gösterilir) | Evet | Hayır | App Functionality |
 | Usage Data > **Product Interaction** | Günlük aktiflik günü (yönetici paneli DAU/MAU) | Evet | Hayır | Analytics |
@@ -215,18 +218,19 @@ Bu tablo `app/ios/Runner/PrivacyInfo.xcprivacy` ve `app/magaza/app_privacy.json`
 | User Content > **Photos or Videos** | Profil fotoğrafı (isteğe bağlı; yalnızca çember üyelerine gösterilir) | Evet | Hayır | App Functionality |
 | Purchases > **Purchase History** | Pro aboneliği: ürün, durum, bitiş tarihi (ödeme bilgisi Apple'da kalır) | Evet | Hayır | App Functionality |
 | Contact Info > **Phone Number** | Yalnızca sigorta teklif talebinde (Gold ön gösterimi), kişinin açık rızasıyla acenteye iletilir | Evet | Hayır | App Functionality |
+| Diagnostics > **Crash Data** | Uzaktan güncelleme (Shorebird, docs/OTA.md): yama kurulamazsa hata türü ve kısa açıklama | **Hayır** | Hayır | App Functionality, Analytics |
 
 App Store Connect > uygulama > **App Privacy** > Get Started (ya da Edit) adımları:
 
 1. "Do you or your third-party partners collect data from this app?" sorusuna **Yes, we collect data from this app**.
-2. Veri türleri listesinde **yalnızca** tablodaki on iki kutuyu işaretleyin: Precise Location, Name, Email Address, Device ID, Other User Content, Other Data Types, Product Interaction, Other Diagnostic Data, Fitness, Photos or Videos, Purchase History, Phone Number. Coarse Location, Crash Data, Performance Data, Advertising Data ve diğerlerini **işaretlemeyin**.
+2. Veri türleri listesinde **yalnızca** tablodaki on üç kutuyu işaretleyin: Precise Location, Name, Email Address, Device ID, Other User Content, Other Data Types, Product Interaction, Other Diagnostic Data, Fitness, Photos or Videos, Purchase History, Phone Number, Crash Data. Coarse Location, Performance Data, Advertising Data ve diğerlerini **işaretlemeyin**.
 3. Her veri türü için açılan sorularda:
    - Amaç: tablodaki "Amaç" sütununda yazanları işaretleyin (App Functionality ve/veya Analytics); Third-Party Advertising, Developer's Advertising or Marketing, Product Personalization **işaretlenmez**.
-   - "Is this data linked to the user's identity?" → **Yes** (hepsi).
+   - "Is this data linked to the user's identity?" → **Yes** (Crash Data hariç hepsi); Crash Data → **No**.
    - "Do you or your third-party partners use this data for tracking purposes?" → **No** (hepsi).
 4. Publish ile yayımlayın.
 
-"Data Used to Track You": **Hiçbiri**. Uygulamada reklam SDK'sı veya üçüncü taraf analitik SDK'sı yoktur; tek istatistik, sunucunun kendi tuttuğu günlük aktiflik sayımıdır (konum içermez, kimseyle paylaşılmaz).
+"Data Used to Track You": **Hiçbiri**. Uygulamada reklam SDK'sı veya üçüncü taraf analitik SDK'sı yoktur; tek istatistik, sunucunun kendi tuttuğu günlük aktiflik sayımıdır (konum içermez, kimseyle paylaşılmaz). Uzaktan güncelleme hizmeti Shorebird yalnızca yama denetimi ve kurulum sayımı için rastgele bir kurulum kimliği alır; izleme yapmaz (docs/OTA.md).
 
 ### Hesap silme
 

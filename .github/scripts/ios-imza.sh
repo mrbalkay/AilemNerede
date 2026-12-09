@@ -42,6 +42,8 @@ cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
   <key>provisioningProfiles</key>
   <dict><key>net.balkay.ailemnerede</key><string>$NAME</string></dict>
   <key>uploadSymbols</key><true/>
+  <!-- Derleme numarası CI'ınki kalsın; Shorebird yamaları yalnızca bu numaralı sürüme kurulur -->
+  <key>manageAppVersionAndBuildNumber</key><false/>
 </dict>
 </plist>
 PLIST

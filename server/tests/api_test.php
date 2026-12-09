@@ -296,6 +296,41 @@ call('DELETE', '/me', ['password' => 'sonradan-sifre-4'], $F);
 [$s, $r] = call('DELETE', '/me', ['password' => 'surucu-sifre-1'], $C);
 check('Sürücü hesabı silinir (yolculuklarıyla)', $s === 204, $r);
 
+echo "Küçük güncelleme (Shorebird, yurt dışı) rızası\n";
+// Ayrı, isteğe bağlı açık rıza (KVKK m.9): varsayılan kapalı, kayıt için zorunlu değil
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Gül', 'email' => "ota+$run@example.com", 'password' => 'ota-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true], 'device' => device()]);
+check('Güncelleme rızası olmadan kayıt olunur', $s === 201, $r);
+$G = $r['token'] ?? '';
+[$s, $r] = call('GET', '/me', null, $G);
+check('/me: güncelleme rızası varsayılan kapalı', array_key_exists('ota_abroad', $r['consents'] ?? []) && $r['consents']['ota_abroad'] === false, $r['consents'] ?? $r);
+[$s, $r] = call('PUT', '/me/consents', ['ota_abroad' => 'evet'], $G);
+check('Güncelleme rızası true/false olmalı', $s === 400, $r);
+[$s, $r] = call('PUT', '/me/consents', ['ota_abroad' => true], $G);
+check('Güncelleme rızası sonradan verilir', $s === 200 && ($r['consents']['ota_abroad'] ?? null) === true && ($r['consents']['push_abroad'] ?? null) === false, $r);
+[$s, $r] = call('GET', '/me', null, $G);
+check('/me güncelleme rızasını gösterir, bildirim rızası değişmez', ($r['consents']['ota_abroad'] ?? null) === true && ($r['consents']['push_abroad'] ?? null) === false, $r['consents'] ?? $r);
+[$s, $r] = call('PUT', '/me/consents', ['push_abroad' => true], $G);
+check('Bildirim rızası güncelleme rızasını değiştirmez', $s === 200 && ($r['consents']['ota_abroad'] ?? null) === true, $r);
+[$s, $r] = call('PUT', '/me/consents', ['ota_abroad' => false], $G);
+check('Güncelleme rızası geri alınır', $s === 200 && ($r['consents']['ota_abroad'] ?? null) === false && ($r['consents']['push_abroad'] ?? null) === true, $r);
+[$s, $r] = call('GET', '/me', null, $G);
+check('/me: geri alınan güncelleme rızası kapalı', ($r['consents']['ota_abroad'] ?? null) === false, $r['consents'] ?? $r);
+[$s, $r] = call('GET', '/me/export', null, $G);
+$otaRizalari = array_values(array_filter($r['consents'] ?? [], fn ($c) => $c['type'] === 'ota_abroad'));
+check('Verilerimi indir güncelleme rızası kayıtlarını içerir (sürümüyle)', $s === 200 && array_map('intval', array_column($otaRizalari, 'granted')) === [1, 0]
+    && array_unique(array_column($otaRizalari, 'version')) === ['2026-12-v1'], $otaRizalari);
+[$s, $r] = call('PUT', '/me/consents', [], $G);
+check('Boş rıza güncellemesinin iletisi güncelleme rızasını da sayar', $s === 400 && str_contains($r['error']['message'] ?? '', 'ota_abroad'), $r);
+call('DELETE', '/me', ['password' => 'ota-sifre-1'], $G);
+[$s, $r] = call('POST', '/auth/register', ['name' => 'Gürkan', 'email' => "ota2+$run@example.com", 'password' => 'ota-sifre-2', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true, 'ota_abroad' => true], 'device' => device()]);
+$G2 = $r['token'] ?? '';
+[$s, $r] = call('GET', '/me', null, $G2);
+check('Kayıtta verilen güncelleme rızası /me\'de görünür', ($r['consents']['ota_abroad'] ?? null) === true, $r['consents'] ?? $r);
+[$s, $r] = call('GET', '/me/export', null, $G2);
+$otaRizalari = array_values(array_filter($r['consents'] ?? [], fn ($c) => $c['type'] === 'ota_abroad'));
+check('Kayıttaki güncelleme rızası güncel sürümle saklanır', count($otaRizalari) === 1 && (int) $otaRizalari[0]['granted'] === 1 && $otaRizalari[0]['version'] === '2026-12-v1', $otaRizalari);
+call('DELETE', '/me', ['password' => 'ota-sifre-2'], $G2);
+
 echo "Hareket durumu ve son konum\n";
 [$s, $r] = call('POST', '/auth/register', ['name' => 'Elif', 'email' => "izleyen+$run@example.com", 'password' => 'izleyen-sifre-1', 'age_group' => 'adult', 'consents' => ['kvkk_notice' => true, 'location' => true], 'device' => device()]);
 $E = $r['token'] ?? '';

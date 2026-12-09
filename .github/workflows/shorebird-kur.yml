@@ -1,0 +1,105 @@
+name: Shorebird kurulumu (bir kez)
+
+# Uzaktan küçük güncelleme (OTA) için uygulamayı Shorebird'de oluşturur ve app/shorebird.yaml'ı
+# (app_id) bir PR ile depoya ekler (docs/OTA.md). YALNIZCA BİR KEZ çalıştırılır: her çalıştırma
+# Shorebird'de yeni bir uygulama açar; shorebird.yaml varsa iş durur.
+# Gerekli secret: SHOREBIRD_TOKEN (Shorebird konsolu > Service accounts; rolü App Manager).
+# app_id gizli değildir (Shorebird: herkese açık depoda durabilir); yama yayımlamak için anahtar gerekir.
+on:
+  workflow_dispatch:
+    inputs:
+      org_id:
+        description: 'İsteğe bağlı: Shorebird organizasyon kimliği (birden çok organizasyonda uygulama açabiliyorsanız)'
+        type: string
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: shorebird-kur
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: '3.50.2'
+
+jobs:
+  kur:
+    name: shorebird init
+    runs-on: ubuntu-latest
+    env:
+      # Anahtar yalnızca shorebird init adımına verilir; burada yalnızca var mı yok mu
+      SHOREBIRD_VAR: ${{ secrets.SHOREBIRD_TOKEN != '' }}
+      ORG_ID: ${{ inputs.org_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Denetim
+        run: |
+          hata() { echo "::error::$1"; { echo "### Shorebird kurulmadı"; echo "$1"; } >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          [ "$SHOREBIRD_VAR" = true ] || hata "SHOREBIRD_TOKEN secret'ı tanımlı değil (docs/OTA.md, bölüm 3.1)."
+          if [ -f app/shorebird.yaml ]; then
+            hata "app/shorebird.yaml zaten var ($(grep -E '^app_id:' app/shorebird.yaml)). Yeniden kurmak Shorebird'de yeni bir uygulama açar; gerekmiyor."
+          fi
+          if [ -n "$ORG_ID" ] && ! [[ "$ORG_ID" =~ ^[0-9]+$ ]]; then hata "org_id bir sayı olmalı: '$ORG_ID'"; fi
+      # shorebird init Android ürün çeşitlerini (flavor) Gradle'a sorar: Java ve local.properties gerekir
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - run: flutter pub get
+        working-directory: app
+      - uses: shorebirdtech/setup-shorebird@2735756df02d15fa193960618e941c3d2f22d867 # v1.5.0
+        with: { cache: true }
+      - name: shorebird init
+        working-directory: app
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: |
+          args=(--display-name "Ailem Nerede")
+          [ -n "$ORG_ID" ] && args+=(--org-id "$ORG_ID")
+          shorebird init "${args[@]}"
+          # Motor açılışta kendiliğinden sormasın: denetimi yalnızca uygulama yapar (giriş yapınca;
+          # KVKK, docs/OTA.md bölüm 8) ve indirmeyi kendisi yönetir (yarım indirmede bildirim çıkmaz)
+          if grep -qE '^auto_update:' shorebird.yaml; then
+            sed -i -E 's/^auto_update:.*/auto_update: false/' shorebird.yaml
+          else
+            printf '\n# Güncelleme denetimini yalnızca uygulama yapar (lib/services/ota_guncelleme.dart)\nauto_update: false\n' >> shorebird.yaml
+          fi
+          grep -qE '^auto_update: false$' shorebird.yaml
+          # Sürüm ve yamalar aynı Flutter'la derlensin (uygulama iş akışı da --flutter-version verir)
+          if ! grep -q '^flutter_version:' shorebird.yaml; then
+            printf '\n# Sürüm ve yamalar bu Flutter sürümüyle derlenir (CI: FLUTTER_VERSION)\nflutter_version: %s\n' "$FLUTTER_VERSION" >> shorebird.yaml
+          fi
+          echo "----- shorebird.yaml -----"; cat shorebird.yaml
+          git status --short
+      - name: PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dal="shorebird-kurulum-${{ github.run_number }}"
+          app_id="$(grep -E '^app_id:' app/shorebird.yaml | sed 's/app_id: *//')"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$dal"
+          # shorebird init yalnızca shorebird.yaml'ı oluşturur, pubspec.yaml assets'e ekler (gerekirse
+          # AndroidManifest'e INTERNET izni; bu projede zaten var). Derleme çıktıları .gitignore'da.
+          git add app/shorebird.yaml app/pubspec.yaml app/android/app/src/main/AndroidManifest.xml
+          git commit -m "chore: Shorebird kurulumu (OTA, app_id $app_id)"
+          git push origin "$dal"
+          govde="shorebird init ile oluşturuldu (iş akışı: Shorebird kurulumu, çalıştırma ${{ github.run_number }}).
+
+          - app/shorebird.yaml: app_id $app_id (gizli değil), auto_update: false (denetimi uygulama yapar)
+          - app/pubspec.yaml: shorebird.yaml assets'e eklendi
+
+          Birleştirdikten sonra mağaza derlemesi (Uygulama iş akışı, Run workflow) Shorebird sürümü alır;
+          ardından OTA iş akışıyla yama gönderilebilir. Ayrıntılar: docs/OTA.md"
+          if ! gh pr create --base "${{ github.ref_name }}" --head "$dal" --title "Shorebird kurulumu (OTA)" --body "$govde"; then
+            echo "::warning::PR açılamadı (Settings > Actions > General > 'Allow GitHub Actions to create and approve pull requests' kapalı olabilir). Dal gönderildi: $dal; PR'ı GitHub'da elle açın."
+          fi
+          {
+            echo "### Shorebird kuruldu"
+            echo "app_id: \`$app_id\` — dal: \`$dal\`"
+            echo ""
+            echo "PR'ı birleştirin, sonra Uygulama iş akışını çalıştırın (docs/OTA.md)."
+          } >> "$GITHUB_STEP_SUMMARY"
