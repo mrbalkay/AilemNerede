@@ -139,7 +139,7 @@ class _AfetHazirligiEkraniState extends State<AfetHazirligiEkrani> {
   // ---------------- SMS kişileri ----------------
 
   Future<void> _kisiEkle() async {
-    final k = await showDialog<SmsKisisi>(context: context, builder: (_) => const _KisiPenceresi());
+    final k = await showDialog<SmsKisisi>(context: context, builder: (_) => const SmsKisiPenceresi());
     if (k == null || !mounted) return;
     final yeni = [..._kisiler, k].take(SmsKisisi.enFazla).toList();
     await SmsKisileri.kaydet(yeni);
@@ -477,14 +477,18 @@ class _BaslatmaPenceresiState extends State<_BaslatmaPenceresi> {
       );
 }
 
-class _KisiPenceresi extends StatefulWidget {
-  const _KisiPenceresi();
+/// SMS kişisi ekleme penceresi (ad + telefon); afet hazırlığı ve sade görünüm kullanır
+class SmsKisiPenceresi extends StatefulWidget {
+  const SmsKisiPenceresi({super.key, this.sade = false});
+
+  /// Sade görünüm: kişi arama için de eklenir ("Yakın ekle"), düğmeler en az 64 dp
+  final bool sade;
 
   @override
-  State<_KisiPenceresi> createState() => _KisiPenceresiState();
+  State<SmsKisiPenceresi> createState() => _SmsKisiPenceresiState();
 }
 
-class _KisiPenceresiState extends State<_KisiPenceresi> {
+class _SmsKisiPenceresiState extends State<SmsKisiPenceresi> {
   final _ad = TextEditingController();
   final _tel = TextEditingController();
   String? _hata;
@@ -505,7 +509,9 @@ class _KisiPenceresiState extends State<_KisiPenceresi> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text(tx('SMS kişisi', 'SMS contact')),
+        title: Text(widget.sade ? tx('Yakın ekle', 'Add a contact') : tx('SMS kişisi', 'SMS contact')),
+        // Klavye açıkken (büyük yazıda) alanlar ve hata iletisi kesilmesin
+        scrollable: true,
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: _ad, maxLength: 40, decoration: InputDecoration(labelText: tx('Ad', 'Name')), textInputAction: TextInputAction.next),
           TextField(
@@ -516,8 +522,12 @@ class _KisiPenceresiState extends State<_KisiPenceresi> {
           ),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(tx('Vazgeç', 'Cancel'))),
-          FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(100, 48)), onPressed: _kaydet, child: Text(tx('Ekle', 'Add'))),
+          TextButton(
+            style: widget.sade ? TextButton.styleFrom(minimumSize: const Size(64, 64)) : null,
+            onPressed: () => Navigator.pop(context),
+            child: Text(tx('Vazgeç', 'Cancel')),
+          ),
+          FilledButton(style: FilledButton.styleFrom(minimumSize: Size(100, widget.sade ? 64 : 48)), onPressed: _kaydet, child: Text(tx('Ekle', 'Add'))),
         ],
       );
 }

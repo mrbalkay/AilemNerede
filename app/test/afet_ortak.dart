@@ -17,7 +17,7 @@ import 'package:provider/provider.dart';
 
 import 'a_sahteler.dart';
 
-/// Sahte sunucu: yol → yanıt gövdesi. [agYok] ise her istek ağ hatasıyla düşer.
+/// Sahte sunucu: yol → yanıt gövdesi (ya da hazır http.Response). [agYok] ise her istek ağ hatasıyla düşer.
 class SahteSunucu {
   final istekler = <http.Request>[];
   final yanitlar = <String, Object? Function(http.Request r)>{};
@@ -31,7 +31,10 @@ class SahteSunucu {
           final anahtar = '${r.method} $yol';
           final f = yanitlar[anahtar];
           if (f == null) return http.Response('{"error":{"code":"not_found","message":"Yok"}}', 404);
-          return http.Response(jsonEncode(f(r)), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+          final yanit = f(r);
+          // Hata yanıtı denemek için doğrudan http.Response verilebilir
+          if (yanit is http.Response) return yanit;
+          return http.Response(jsonEncode(yanit), 200, headers: {'content-type': 'application/json; charset=utf-8'});
         }),
       );
 

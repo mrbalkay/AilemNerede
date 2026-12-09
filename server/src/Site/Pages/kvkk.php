@@ -45,7 +45,7 @@ Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunma
     <tr><td>Hareket durumu</td><td>Telefonunuzun işletim sisteminin hareket sensörlerinden çıkardığı ya da konumun hızından tahmin edilen durum etiketi (duruyor, yürüyor, koşuyor, bisiklette, araçta). Hareket sensörlerinin ham verisi telefondan çıkmaz, işlenmez</td></tr>
     <tr><td>Görsel</td><td>Eklemeyi seçerseniz profil fotoğrafınız (sunucuda küçültülür, içindeki konum ve cihaz bilgileri silinir)</td></tr>
     <tr><td>Cihaz</td><td>Pil seviyesi ve şarj durumu, cihaz platformu ve modeli, uygulama sürümü, uygulama kurulum kimliği, bildirim jetonu</td></tr>
-    <tr><td>Güvenlik</td><td>SOS uyarıları ve isteğe bağlı SOS mesajı</td></tr>
+    <tr><td>Güvenlik</td><td>SOS uyarıları ve isteğe bağlı SOS mesajı; "Ben iyiyim" bildirimleri ve, konum paylaşımınızın açık olduğu çemberlerde, bildirimi gönderdiğiniz andaki konumunuz</td></tr>
     <tr><td>Afet modu</td><td>Afet modunda verdiğiniz yanıt ("İyiyim" / "Yardım lazım"), isteğe bağlı kısa notunuz (sağlık bilgisi içerebilir), yanıtı gönderdiğiniz andaki konumunuz ve doğruluğu, yanıt zamanı ve size soru sorulup sorulmadığı; çemberinizin aile buluşma noktaları. SMS ile bildireceğiniz kişiler ve afet çantası listesi yalnızca telefonunuzda tutulur, bize iletilmez</td></tr>
     <tr><td>Abonelik</td><td>Pro satın aldıysanız: mağaza (App Store / Google Play), ürün, abonelik durumu, bitiş tarihi, otomatik yenileme durumu, mağazanın işlem numarası ve Google Play'de satın alma jetonu. Ödeme ve kart bilgileriniz mağazada kalır, bize iletilmez</td></tr>
     <tr><td>Sigorta teklif talebi</td><td>Teklif isterseniz: telefon numaranız, seçtiğiniz sigorta türü, yazdığınız not ve bunların acenteye iletilmesine verdiğiniz açık rıza kaydı; "Gold çıkınca haber ver" dediyseniz bu isteğiniz. Sigorta önerileri için sorulan soruların yanıtları telefonunuzda kalır, işlenmez</td></tr>
@@ -65,6 +65,7 @@ Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunma
     <li><strong>Profil fotoğrafınızı çemberinizdekilere göstermek:</strong> fotoğrafı kendiniz eklemeniz ile verdiğiniz açık rıza (KVKK m.5/1). Fotoğrafı istediğiniz an kaldırabilirsiniz.</li>
     <li><strong>Afet modunda (deprem sonrası "İyi misin?") ailenizin durumunuzu öğrenmesini sağlamak, yanıtınızı ve isteğe bağlı notunuzu, konumunuzla birlikte çemberinize göstermek:</strong> afet sonrası aile iletişimi amacıyla hizmetin ifası (KVKK m.5/2-c) ve fiili imkânsızlık hâlinde hayatın veya beden bütünlüğünün korunması (KVKK m.5/2-b). "Yardım lazım" yanıtı ve not sağlık verisi sayılabileceğinden KVKK m.6/3 kapsamında yalnızca bu amaçla ve gerektiği kadar işlenir, 30 gün sonra silinir. Sorunun kime gideceği, AFAD Deprem Dairesi Başkanlığı'nın yayımladığı resmî deprem verisine ve yalnızca konum paylaşımı açık üyelerin son konumuna göre belirlenir. Yanıt vermek isteğe bağlıdır.</li>
     <li><strong>SOS uyarısını çemberinize iletmek:</strong> açık rızanız ve gerektiğinde fiili imkânsızlık hâlinde hayatın korunması (KVKK m.5/2-b).</li>
+    <li><strong>"Ben iyiyim" bildiriminizi çemberlerinize iletmek:</strong> hizmetin ifası (KVKK m.5/2-c). Konum yalnızca paylaşımınızın açık olduğu çemberlerde eklenir.</li>
     <li><strong>Hizmetin güvenliğini sağlamak, kötüye kullanımı önlemek:</strong> meşru menfaat (KVKK m.5/2-f).</li>
     <li><strong>Yasal yükümlülükleri yerine getirmek ve yetkili makamların taleplerini karşılamak:</strong> kanunlarda açıkça öngörülmesi ve hukuki yükümlülük (KVKK m.5/2-a, ç).</li>
   </ul>
@@ -94,7 +95,7 @@ Layout::head('KVKK aydınlatma metni', 'Ailem Nerede? kişisel verilerin korunma
     <li>"Gold çıkınca haber ver" isteği: vazgeçene ya da hesabınızı silene kadar</li>
     <li>Profil fotoğrafı: siz kaldırana ya da hesabınızı silene kadar</li>
     <li>Şifre sıfırlama ve e-posta değiştirme kodları: süresi dolduktan 1 gün sonra</li>
-    <li>Çember akışı (varış/ayrılış, sürüş özeti bildirimleri, SOS kayıtları): <?= $eventDays ?> gün</li>
+    <li>Çember akışı (varış/ayrılış, sürüş özeti bildirimleri, SOS ve "Ben iyiyim" kayıtları): <?= $eventDays ?> gün</li>
     <li>Afet modu yanıtları, notlar, yanıt anındaki konum ve çember akışındaki afet modu kayıtları ("İyi misin?", "yardım istiyor", "iyi olduğunu bildirdi" gibi): 30 gün</li>
     <li>Aile buluşma noktaları: siz ya da çemberinizden biri silene ya da çember silinene kadar</li>
     <li>Uygulama kullanım günleri ve site ziyaret istatistikleri: 400 gün</li>

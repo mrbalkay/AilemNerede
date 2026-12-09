@@ -76,6 +76,8 @@ return static function (Router $r): void {
     $r->add('GET', '/sos/active', [S::class, 'active']);
     $r->add('POST', '/sos/{sid}/resolve', [S::class, 'resolve']);
     $r->add('GET', '/circles/{id}/events', [S::class, 'events']);
+    // Sade görünüm "Ben iyiyim" (sade_gorunum bayrağıyla açılır; herkese ücretsiz)
+    $r->add('POST', '/circles/{id}/checkin', [S::class, 'checkin']);
 
     // Afet modu ve hazırlık (afet_modu ve toplanma_alanlari bayraklarıyla açılır; herkese ücretsiz)
     $r->add('GET', '/circles/{id}/disaster', [D::class, 'show']);

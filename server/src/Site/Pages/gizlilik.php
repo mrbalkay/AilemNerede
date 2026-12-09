@@ -72,6 +72,9 @@ Layout::head('Gizlilik politikası', 'Ailem Nerede? hangi verileri neden toplad�
   <h2>SOS</h2>
   <p>SOS butonuna bastığınızda, paylaşımınız kapalı olsa bile o anki konumunuz tüm çemberlerinize acil bildirim olarak gönderilir. Bunu kendiniz başlattığınız için bu bir istisnadır.</p>
 
+  <h2>"Ben iyiyim" bildirimi</h2>
+  <p>Sade görünümdeki "İyiyim" düğmesine bastığınızda tüm çemberlerinize "Ben iyiyim" bildirimi gider. O anki konumunuz yalnızca konum paylaşımınızın açık olduğu çemberlere eklenir; paylaşımı kapalı çembere konumsuz gider. Kayıt, çember akışının diğer kayıtlarıyla aynı süre saklanır. Sade görünüm ayarı yalnızca telefonunuzda tutulur.</p>
+
   <h2>Afet modu</h2>
   <p>Afet modu, deprem sonrasında ailenin birbirinin durumunu tek ekranda görmesi içindir. Bu bir erken uyarı sistemi değildir: yalnızca AFAD Deprem Dairesi Başkanlığı'nın yayımladığı, gerçekleşmiş depremlerin resmî verisine göre çalışır. Acil durumda 112'yi arayın.</p>
   <ul>

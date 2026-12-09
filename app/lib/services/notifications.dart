@@ -103,6 +103,8 @@ class LocalNotifications {
     // Afet modu: soru, elle başlatma ve yardım isteği acil; diğerleri çember bildirimi
     'afet_soru' || 'afet_basladi' || 'afet_yardim' => 'acil',
     'afet_durum' || 'afet_iyi' || 'afet_duzeltme' => 'uyari',
+    // "Ben iyiyim" (sade görünüm): sıradan çember bildirimi, acil değil
+    'checkin' => 'uyari',
     _ => 'uyari',
   };
 

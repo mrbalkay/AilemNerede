@@ -12,12 +12,14 @@ görünümdekiyle aynı çalışır; değişen yalnızca arayüzdür.
 
 1. **Kim açar:** Görünüm cihaza özeldir (SharedPreferences, sunucuya gitmez). Genelde
    aileden biri kurulumda annenin telefonunda açar. Ben > Uygulama > "Sade görünüm".
-   Uzaktan açıp kapatma yok (gizlilik ve karmaşıklık).
+   Uzaktan açıp kapatma yok (gizlilik ve karmaşıklık). Ayar yalnızca bilerek çıkışta ve
+   hesap silmede temizlenir; oturum düşmesi (401) ayarı silmez.
 2. **Kapatma:** Sade ekranın en altında küçük "Normal görünüme dön" bağlantısı; onay
    penceresi ister. Yanlışlıkla çıkılmasın diye.
 3. **Sunucu bayrağı:** `sade_gorunum` (varsayılan açık). Kapalıysa Ben'deki seçenek
    görünmez ve sade görünümdeki cihaz normal görünüme döner (yalnızca acil durumda
-   kullanılacak geri alma).
+   kullanılacak geri alma). Bayraklar uygulama öne gelince ve "özellik kapalı" yanıtında
+   yenilenir. Cihazdaki ayar korunur; bayrak yeniden açılınca sade görünüm geri gelir.
 4. **Yazı ve dokunma:** Ekran içinde yazı ölçeği en az 1,3 (telefonun ayarı daha büyükse
    o kullanılır, en çok 2,0). Dokunma alanları en az 64 dp. Renk tek başına anlam taşımaz,
    her durum yazıyla da söylenir. Ekran okuyucu etiketleri eksiksiz.
@@ -37,11 +39,16 @@ Yukarıdan aşağıya:
      Gönderince "Ailene iletildi" onayı; 60 sn içinde ikinci basış yeni bildirim üretmez.
    - **"Yardım çağır"** (kırmızı): mevcut SOS. Basılı tutma yerine tek dokunuş; 5 sn geri
      sayım penceresinde dev "Vazgeç" düğmesi (yanlış dokunuşa karşı geri sayım zaten var).
+     Sade pencerede "Hemen gönder" yok, dil düz ("Ailene yardım çağrısı gidiyor").
+   - "İyiyim" check-in'i SOS gibi kişinin bütün çemberlerine gider (sade ekranda çember
+     seçici yok). Konum yalnızca paylaşımı açık çembere eklenir; hiçbir çember paylaşmıyorsa
+     GPS hiç sorulmaz. Çemberlerden birine ulaştıysa "iletildi" denir.
 4. **Ailem:** her üye büyük kart: fotoğraf/baş harf, ad, düz durum cümlesi:
-   "Evde" / "Okulda" (bulunduğu yer), değilse "Son görülme 12 dakika önce";
+   "Şu an: Ev" (bulunduğu yer; yer adları kullanıcı tanımlı olduğundan Türkçe ek
+   eklenmez), değilse "Son görülme 12 dakika önce";
    konum yoksa "Konumu henüz yok"; SOS'taysa kırmızı "Yardım istiyor"; pil %15 altıysa
    "Telefonunun şarjı az". Karta dokununca tam ekran harita o üyeye odaklı açılır, üstte
-   dev "Geri" düğmesi.
+   dev "Geri" düğmesi. Kartlar seçili çemberin üyelerini gösterir; kişinin kendi kartı yok.
 5. **Hızlı arama:** "Ara" başlığı altında, cihazda kayıtlı yakınlar (afet modundaki SMS
    kişileriyle aynı liste, en çok 5) her biri büyük "Ara: Mehmet" düğmesi (`tel:`), en
    altta "112 Acil". Liste boşsa "Yakınlarını ekle" düğmesi (mevcut kişi düzenleme).
@@ -54,10 +61,13 @@ Bildirime dokununca açılan ekranlar (afet ekranı) değişmez; geri dönülün
 
 - `POST /circles/{id}/checkin` gövde `{lat?, lng?, accuracy?}`; üye olmayan 404.
 - Olay türü `checkin`: çemberdeki diğer herkese akışa yazılır ve bildirim gider
-  (kanal: `varis` gibi sıradan; acil değil). Metin TR "Ayşe: Ben iyiyim", EN "Ayşe: I'm OK";
-  konum varsa olay verisinde saklanır (akışta "konumu gör").
+  (kanal: `uyari`, "afet_iyi" ile aynı; acil değil). Başlık TR "Ayşe: Ben iyiyim",
+  EN "Ayşe: I'm OK"; gövde boş. Konum yalnızca o çemberde paylaşım açıksa olay verisinde
+  saklanır (ileride "konumu gör" eklenebilir; şimdilik uygulamada gösterilmiyor).
 - Sınır: kişi başına çember başına 60 sn'de bir olay; aşılırsa 200 ve `{"duplicate": true}`
-  (uygulama yine "iletildi" der). Ayrıca saatte 20.
+  (uygulama yine "iletildi" der). Ayrıca saatte 20 (aşılırsa 429). Başarıda 201.
+- Bayrak kapalıysa 403 `feature_disabled`.
+- Gizlilik politikası ve KVKK aydınlatma metni bu bildirimi anlatır (metin sürümü v7).
 - Eski uygulamalar bilinmeyen olay türünü akışta göstermeyebilir; bildirim metni sunucuda
   kurulduğu için push yine okunur.
 - Veri dışa aktarma ve 90 günlük akış temizliği mevcut olay kurallarıyla aynı.

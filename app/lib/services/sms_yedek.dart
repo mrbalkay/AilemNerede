@@ -98,25 +98,24 @@ Uri smsAdresi(String telefon, String metin, {TargetPlatform? platform}) {
 /// 112 arama adresi
 final acilAramaAdresi = Uri.parse('tel:112');
 
-/// Mesaj uygulamasını açar; açılamazsa false
-Future<bool> smsAc(String telefon, String metin) async {
+/// Kişiyi arama adresi (sade görünümdeki hızlı arama)
+Uri aramaAdresi(String telefon) => Uri.parse('tel:${telefonTemizle(telefon)}');
+
+/// Arama ya da SMS adresini telefonun uygulamasıyla açar; açılamazsa false
+Future<bool> adresAc(Uri adres) async {
   try {
-    return await launchUrl(smsAdresi(telefon, metin), mode: LaunchMode.externalApplication);
+    return await launchUrl(adres, mode: LaunchMode.externalApplication);
   } catch (e) {
-    debugPrint('SMS uygulaması açılamadı: $e');
+    debugPrint('Adres açılamadı ($adres): $e');
     return false;
   }
 }
 
+/// Mesaj uygulamasını açar; açılamazsa false
+Future<bool> smsAc(String telefon, String metin) => adresAc(smsAdresi(telefon, metin));
+
 /// 112'yi arar (telefonun arama ekranı açılır)
-Future<bool> acilAra() async {
-  try {
-    return await launchUrl(acilAramaAdresi, mode: LaunchMode.externalApplication);
-  } catch (e) {
-    debugPrint('Arama açılamadı: $e');
-    return false;
-  }
-}
+Future<bool> acilAra() => adresAc(acilAramaAdresi);
 
 /// Yanıt ve SMS için konumun en uzun beklenmesi. GPS bu sürede gelmezse son bilinen konum kullanılır.
 const konumBeklemesi = Duration(seconds: 10);
@@ -180,6 +179,10 @@ Future<SmsKonumu?> sonBilinenKonum() async {
 class SmsKisileri {
   static const _anahtar = 'an_sms_kisileri';
 
+  /// Liste kaydedilince artar: aynı listeyi gösteren ekranlar (sade ekran, afet ekranı altında
+  /// kalırken afet hazırlığında değiştirilince) yeniden okur
+  static final degisti = ValueNotifier<int>(0);
+
   static Future<List<SmsKisisi>> oku() async {
     try {
       final ham = await SharedPreferencesAsync().getString(_anahtar);
@@ -193,6 +196,8 @@ class SmsKisileri {
     }
   }
 
-  static Future<void> kaydet(List<SmsKisisi> kisiler) =>
-      SharedPreferencesAsync().setString(_anahtar, jsonEncode(kisiler.take(SmsKisisi.enFazla).map((k) => k.toJson()).toList()));
+  static Future<void> kaydet(List<SmsKisisi> kisiler) async {
+    await SharedPreferencesAsync().setString(_anahtar, jsonEncode(kisiler.take(SmsKisisi.enFazla).map((k) => k.toJson()).toList()));
+    degisti.value++;
+  }
 }
