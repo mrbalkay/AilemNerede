@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'package:ailemnerede/l10n/dil.dart';
+import 'package:ailemnerede/screens/map_tab.dart' show sagSutunYuksekligi;
 import 'package:ailemnerede/widgets/kisi_ekle_butonu.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -64,12 +65,12 @@ void main() {
   });
 
   testWidgets('büyük yazıda taşmaz, sütunu genişletmez', (t) async {
-    for (final dil in ['tr', 'en']) {
+    for (final (dil, olcek) in [('tr', 1.0), ('en', 1.0), ('tr', 2.5), ('en', 2.5)]) {
       Dil.testIcin(dil);
-      await t.pumpWidget(_sar(KisiEkleButonu(onTap: () {}), olcek: 2.5));
+      await t.pumpWidget(_sar(KisiEkleButonu(onTap: () {}), olcek: olcek));
       expect(t.takeException(), isNull);
       final g = t.getSize(find.byType(KisiEkleButonu)).width;
-      expect(g, lessThanOrEqualTo(KisiEkleButonu.etiketGenisligi), reason: '$dil: sağdaki düğme sütununu genişletmesin ($g)');
+      expect(g, lessThanOrEqualTo(KisiEkleButonu.genislik), reason: '$dil: sağdaki düğme sütununu genişletmesin ($g)');
     }
   });
 
@@ -77,5 +78,17 @@ void main() {
     final kod = File('lib/widgets/kisi_ekle_butonu.dart').readAsStringSync();
     final simgeler = RegExp(r'Icons\.(\w+)').allMatches(kod).map((m) => m.group(1)).toSet();
     expect(simgeler, {'person_add_alt_1_rounded'});
+  });
+
+  test('sağ sütun yüksekliği: üst çubuğun altında kalır, çok küçük ekranda en az 160', () {
+    MediaQueryData mq(double h, {double ust = 0, double alt = 0}) => MediaQueryData(
+      size: Size(375, h),
+      padding: EdgeInsets.only(top: ust, bottom: alt),
+    );
+    // iPhone SE/8: 667 - 80 (gezinme) - 250 (alttan) - 20 - 72 (üst çubuk)
+    expect(sagSutunYuksekligi(mq(667, ust: 20)), 245);
+    // Çentikli büyük telefon: 932 - 34 - 80 - 250 - 59 - 72
+    expect(sagSutunYuksekligi(mq(932, ust: 59, alt: 34)), 437);
+    expect(sagSutunYuksekligi(mq(500, ust: 20)), 160);
   });
 }
