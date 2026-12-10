@@ -399,7 +399,7 @@ class PushTestPenceresi extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Icon(c.ok ? Icons.check_rounded : Icons.error_outline_rounded, size: 20, color: c.ok ? Renk.turkuaz : Renk.sos),
+                  Icon(c.ok ? Icons.check_rounded : Icons.warning_amber_rounded, size: 20, color: c.ok ? Renk.turkuaz : Renk.sos),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -235,6 +235,16 @@ jobs:
         with:
           name: ios
           path: app/build/ios/ipa/*.ipa
+      # Swift paket sürümleri (Package.resolved): OTA yaması sürümle aynı sürümlerle derlenmeli, yoksa
+      # Shorebird native fark görür. Depoya işlenince sonraki derlemeler aynı sürümleri kullanır.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-package-resolved
+          path: |
+            app/ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved
+            app/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          if-no-files-found: warn
       - name: IPA yolu
         if: env.APP_STORE_CONNECT_API_KEY != ''
         run: echo "IPA_PATH=$(ls "$GITHUB_WORKSPACE"/app/build/ios/ipa/*.ipa | head -1)" >> "$GITHUB_ENV"
