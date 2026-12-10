@@ -105,9 +105,12 @@ Actions > **Uygulama (Android, iOS, Web)** > Run workflow. `SHOREBIRD_TOKEN` ve 
    - `release_version`: yamalanacak mağaza sürümü, ör. `1.2.5+123` (Uygulama iş akışının özetinde yazar)
    - `track`: **stable** herkese gider. **staging** ya da **beta** kullanıcılara gitmez; telefonda `shorebird preview --track staging` ile denenir, sonra Shorebird konsolundan stable'a alınır.
    - `rollout`: isteğe bağlı yüzde (ör. `20`); boşsa herkes alır.
+   - `bayrak_farki`: varsayılan kapalı. Sürümde olmayan dart-define değerleri yamada bilerek olacaksa açın (aşağıya bakın).
 3. Özet her platform için sonucu ve yama numarasını yazar.
 
 İş akışı dart-define değerlerini sürümdeki gibi üretir (`APP_VERSION` = `1.2.5 (123)`, aynı secrets/variables) ve sürümle aynı imza yolunu kullanır (bulut imzası yolunda `--no-codesign`). Apple'a bir şey yüklenmez. Bir secret (ör. `ESRI_API_KEY`) sürümden sonra değiştiyse Shorebird dart-define farkı uyarısı verir. O durumda eski değeri geri koyun ya da yeni mağaza sürümü çıkarın.
+
+Fark bilerek yapıldıysa `bayrak_farki` açılarak yama yine gönderilebilir (`--allow-build-flag-diffs`). Örnek: 1.2.5+140, Firebase ayarlarından önce derlendi. Firebase'in native SDK'sı ve bildirim yetkisi o sürümde zaten vardı; yama Firebase ayarlarını (yalnızca Dart sabitleri) ekleyerek App Store kullanıcılarında bildirimleri açtı. Bunu yalnızca farkın neyi değiştirdiği açıksa yapın. Yeni bir native özellik bu yolla açılamaz.
 
 Shorebird native (Swift/Kotlin, eklenti) bir fark bulursa uyarır. Uyarıyı geçiştirmeyin, mağaza sürümü çıkarın.
 
