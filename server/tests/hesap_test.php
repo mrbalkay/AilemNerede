@@ -13,8 +13,11 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
+use AilemNerede\Controllers\AuthController;
 use AilemNerede\Core\Config;
 use AilemNerede\Core\Deferred;
+use AilemNerede\Core\Dil;
+use AilemNerede\Core\HttpException;
 use AilemNerede\Services\Push;
 use AilemNerede\Services\Events;
 
@@ -367,6 +370,221 @@ try {
 } finally {
     db()->exec('ALTER TABLE devices ADD COLUMN channel_schema TINYINT UNSIGNED NULL AFTER app_version');
 }
+
+echo "Cihaz kaydı: bildirim jetonu saklandı mı (push_token_saved)\n";
+[$E, $eId] = kaydol('Ece', "hesap-e+$run@example.com");
+$eCihaz = device();
+$satirJetonu = fn (string $install) => db()->query("SELECT push_token FROM devices WHERE install_id = '$install'")->fetchColumn();
+[$s, $r] = call('POST', '/devices', $eCihaz + ['push_token' => "jeton-e1-$run"], $E);
+check('rıza yokken jeton saklanmaz, yanıtta false', $s === 200 && ($r['push_token_saved'] ?? null) === false && $satirJetonu($eCihaz['install_id']) === null, [$s, $r]);
+check('ok yine true (eski uygulamalar bozulmaz)', ($r['ok'] ?? null) === true, $r);
+[$s, $r] = call('POST', '/devices', $eCihaz, $E);
+check('istekte jeton yoksa push_token_saved null', $s === 200 && array_key_exists('push_token_saved', $r) && $r['push_token_saved'] === null, $r);
+[$s] = call('PUT', '/me/consents', ['push_abroad' => true], $E);
+[$s2, $r] = call('POST', '/devices', $eCihaz + ['push_token' => "jeton-e1-$run"], $E);
+check('rıza varken jeton saklanır, yanıtta true', $s === 200 && $s2 === 200 && ($r['push_token_saved'] ?? null) === true && $satirJetonu($eCihaz['install_id']) === "jeton-e1-$run", [$s, $s2, $r]);
+[$s, $r] = call('POST', '/devices', $eCihaz + ['push_token' => 'kisa'], $E);
+check('geçersiz jeton 400 (alan dönmez)', $s === 400, [$s, $r]);
+
+echo "Bildirim denemesi (POST /me/push-test; testte FCM kapalı)\n";
+[$s] = call('POST', '/me/push-test', []);
+check('oturum gerekir', $s === 401, $s);
+call('POST', '/devices', ['install_id' => device()['install_id'], 'platform' => 'web'], $E);
+[$s, $r] = call('POST', '/me/push-test', [], $E);
+$eCihazSayisi = (int) db()->query("SELECT COUNT(*) FROM devices WHERE user_id = $eId AND platform <> 'web'")->fetchColumn();
+check('FCM kapalı: sayılar döner, gönderim yok', $s === 200 && ($r['fcm_enabled'] ?? null) === false && ($r['consent'] ?? null) === true
+    && ($r['devices'] ?? null) === $eCihazSayisi && $eCihazSayisi === 2 && ($r['with_token'] ?? null) === 1 && ($r['results'] ?? null) === [], [$s, $r]);
+check('yanıtta jeton yok', !str_contains((string) json_encode($r), 'jeton-e1'), $r);
+check('isteği yapan cihaz web: current_has_token null', array_key_exists('current_has_token', $r) && $r['current_has_token'] === null, $r);
+call('POST', '/devices', $eCihaz, $E);
+[$s, $r] = call('POST', '/me/push-test', [], $E);
+check('isteği yapan cihazın jetonu var: current_has_token true', $s === 200 && ($r['current_has_token'] ?? null) === true, [$s, $r]);
+[$s, $r] = call('POST', '/me/push-test', [], $D);
+check('rıza yoksa consent false, jetonlu cihaz 0', $s === 200 && ($r['consent'] ?? null) === false && ($r['with_token'] ?? null) === 0 && ($r['results'] ?? null) === [], [$s, $r]);
+check('rıza yoksa isteği yapan cihazın jetonu yok: current_has_token false', ($r['current_has_token'] ?? null) === false, $r);
+
+echo "Bildirim denemesi: hız sınırı ve dil\n";
+$sinirKullanici = 900000000 + random_int(0, 99999999);
+$sinirAsildi = null;
+for ($i = 1; $i <= 6; $i++) {
+    try {
+        AuthController::pushTestSiniri($sinirKullanici, true);
+    } catch (HttpException $e) {
+        $sinirAsildi ??= [$i, $e->status];
+    }
+}
+check('10 dakikada 5 deneme, 6. deneme 429', $sinirAsildi === [6, 429], $sinirAsildi);
+Dil::ayarla('en');
+check('deneme bildirimi İngilizce', AuthController::pushTestMetni() === ['🔔 Test notification', 'Notifications are reaching this phone.'], AuthController::pushTestMetni());
+Dil::ayarla('tr');
+check('deneme bildirimi Türkçe', AuthController::pushTestMetni() === ['🔔 Deneme bildirimi', 'Bildirimler bu telefona ulaşıyor.'], AuthController::pushTestMetni());
+Dil::ayarla(null);
+
+echo "Bildirim rızasının metin sürümü\n";
+$pushSurumu = static fn (int $uid) => db()->query("SELECT version FROM consents WHERE user_id = $uid AND type = 'push_abroad' ORDER BY id DESC LIMIT 1")->fetchColumn();
+[$s] = call('PUT', '/me/consents', ['push_abroad' => true, 'push_abroad_version' => AuthController::PUSH_PROMPT_CONSENT_VERSION], $D);
+check('ana ekran sorusunun metni kendi sürümüyle kaydedilir', $s === 200 && $pushSurumu($dId) === AuthController::PUSH_PROMPT_CONSENT_VERSION, [$s, $pushSurumu($dId)]);
+[$s] = call('PUT', '/me/consents', ['push_abroad' => false, 'push_abroad_version' => 'bilinmeyen'], $D);
+check('bilinmeyen sürüm genel sürümle kaydedilir', $s === 200 && $pushSurumu($dId) === AuthController::CONSENT_VERSION, [$s, $pushSurumu($dId)]);
+[$s] = call('PUT', '/me/consents', ['push_abroad' => false], $D);
+check('sürümsüz (Hesap anahtarı, eski uygulama) genel sürüm', $s === 200 && $pushSurumu($dId) === AuthController::CONSENT_VERSION, [$s, $pushSurumu($dId)]);
+
+echo "FCM gönderimi (sahte HTTP; Google'a istek gitmez)\n";
+$rsa = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+openssl_pkey_export($rsa, $pem);
+$saDosya = sys_get_temp_dir() . "/hesap-test-sa-$run.php";
+file_put_contents($saDosya, '<?php return ' . var_export(json_encode([
+    'type' => 'service_account', 'project_id' => 'deneme-proje', 'private_key' => $pem,
+    'client_email' => "deneme-$run@deneme-proje.iam.gserviceaccount.com", 'token_uri' => 'https://oauth2.googleapis.com/token',
+]), true) . ";\n");
+$fcmLog = sys_get_temp_dir() . "/hesap-test-fcm-$run.log";
+$eskiLog = ini_get('error_log');
+ini_set('error_log', $fcmLog);
+Config::set('fcm.enabled', true);
+Config::set('fcm.service_account_file', $saDosya);
+/** @var list<array{url:string,body:?string}> $istekler */
+$istekler = [];
+// Jetona göre FCM yanıtı: tamam, kayıtsız (404 UNREGISTERED), APNs anahtarı reddedildi (401), ağ hatası (0)
+$fcmYanit = static function (string $jeton): array {
+    $hata = static fn (int $kod, string $durum, string $fcm) => [$kod, json_encode(['error' => ['code' => $kod, 'message' => 'x', 'status' => $durum,
+        'details' => [['@type' => 'type.googleapis.com/google.firebase.fcm.v1.FcmError', 'errorCode' => $fcm]]]])];
+    return match (true) {
+        str_starts_with($jeton, 'jeton-tamam') => [200, '{"name":"projects/deneme-proje/messages/1"}'],
+        str_starts_with($jeton, 'jeton-kayitsiz') => $hata(404, 'NOT_FOUND', 'UNREGISTERED'),
+        str_starts_with($jeton, 'jeton-apns') => $hata(401, 'UNAUTHENTICATED', 'THIRD_PARTY_AUTH_ERROR'),
+        default => [0, ''],
+    };
+};
+Push::$httpIslevi = static function (string $method, string $url, ?string $body, array $headers) use (&$istekler, $fcmYanit): array {
+    $istekler[] = ['url' => $url, 'body' => $body];
+    if (str_contains($url, 'oauth2.googleapis.com')) {
+        return [200, '{"access_token":"sahte-erisim","expires_in":3600}'];
+    }
+    $m = json_decode((string) $body, true);
+    return $fcmYanit((string) ($m['message']['token'] ?? ''));
+};
+try {
+    [$F, $fId] = kaydol('Fatma', "hesap-f+$run@example.com");
+    call('PUT', '/me/consents', ['push_abroad' => true], $F);
+    $jetonlar = ["jeton-tamam-$run" => 'ios', "jeton-kayitsiz-$run" => 'android', "jeton-apns-$run" => 'ios', "jeton-ag-$run" => 'android'];
+    foreach ($jetonlar as $j => $platform) {
+        [$s, $r] = call('POST', '/devices', ['install_id' => device()['install_id'], 'platform' => $platform, 'app_version' => '1.2.5', 'channel_schema' => 2, 'push_token' => $j], $F);
+        check("(hazırlık) $platform cihazı jetonla kaydedildi", $s === 200 && ($r['push_token_saved'] ?? null) === true, $r);
+    }
+    $fcmIstekleri = static function () use (&$istekler): array {
+        return array_values(array_filter($istekler, static fn ($i) => str_contains($i['url'], 'fcm.googleapis.com')));
+    };
+
+    $istekler = [];
+    $sonuc = Push::denemeGonder($fId, 'Test', 'Body');
+    $hatalar = [];
+    foreach ($sonuc['results'] as $x) {
+        $hatalar[] = [$x['platform'], $x['ok'], $x['status'], $x['error']];
+    }
+    sort($hatalar);
+    check('deneme: her jetonlu cihaza eşzamanlı gönderilir', count($fcmIstekleri()) === 4 && $sonuc['fcm_enabled'] === true && $sonuc['with_token'] === 4 && count($sonuc['results']) === 4, $sonuc);
+    check('deneme: cihaz başına durum ve FCM hata kodu', $hatalar === [
+        ['android', false, 0, 'NETWORK'], ['android', false, 404, 'UNREGISTERED'],
+        ['ios', false, 401, 'THIRD_PARTY_AUTH_ERROR'], ['ios', true, 200, null],
+    ], $hatalar);
+    check('deneme: sürüm bilgisi döner', array_unique(array_column($sonuc['results'], 'app_version')) === ['1.2.5'], $sonuc['results']);
+    check('deneme: sonuçta jeton yok', !str_contains((string) json_encode($sonuc), 'jeton-'), $sonuc);
+    $m = json_decode((string) ($fcmIstekleri()[0]['body'] ?? ''), true)['message'] ?? [];
+    check('deneme: sıradan uyarı kanalı, veri türü push_test', ($m['notification'] ?? null) === ['title' => 'Test', 'body' => 'Body']
+        && ($m['data']['type'] ?? null) === 'push_test' && ($m['android']['notification']['channel_id'] ?? null) === 'uyari', $m);
+    $kalan = db()->query("SELECT push_token FROM devices WHERE user_id = $fId AND push_token IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN);
+    sort($kalan);
+    check('deneme: kayıtsız jeton silinir, diğerleri kalır', $kalan === ["jeton-ag-$run", "jeton-apns-$run", "jeton-tamam-$run"], $kalan);
+    clearstatcache();
+    $gunluk = (string) @file_get_contents($fcmLog);
+    check('günlük: ağ hatası (durum 0) yazılır', str_contains($gunluk, 'FCM gönderilemedi: durum 0, hata NETWORK'), $gunluk);
+    check('günlük: APNs reddi yazılır', str_contains($gunluk, 'durum 401, hata THIRD_PARTY_AUTH_ERROR'), $gunluk);
+    check('günlük: jeton ve e-posta yazılmaz', !str_contains($gunluk, 'jeton-') && !str_contains($gunluk, '@'), $gunluk);
+
+    $istekler = [];
+    $sonuc = Push::denemeGonder($fId, 'Test', 'Body', false);
+    check('deneme: rıza yoksa gönderilmez, sayılar döner', $istekler === [] && $sonuc['results'] === [] && $sonuc['with_token'] === 3, $sonuc);
+
+    // İsteği yapan cihaz: önce ona gönderilir, sonuçta current ile işaretlenir
+    $cihazNo = static fn (string $jeton): int => (int) db()->query("SELECT id FROM devices WHERE push_token = '$jeton'")->fetchColumn();
+    $apnsNo = $cihazNo("jeton-apns-$run");
+    $sonuc = Push::denemeGonder($fId, 'Test', 'Body', true, $apnsNo);
+    $bu = array_values(array_filter($sonuc['results'], static fn ($x) => $x['current']));
+    check('deneme: bu cihaz ilk sırada ve tek', count($bu) === 1 && $sonuc['results'][0]['current'] === true && $bu[0]['error'] === 'THIRD_PARTY_AUTH_ERROR', $sonuc);
+    check('deneme: bu cihazın jetonu var', $sonuc['current_has_token'] === true, $sonuc);
+    $kayitsizNo = (int) db()->query("SELECT id FROM devices WHERE user_id = $fId AND push_token IS NULL AND platform <> 'web' ORDER BY id DESC LIMIT 1")->fetchColumn();
+    $istekler = [];
+    $sonuc = Push::denemeGonder($fId, 'Test', 'Body', true, $kayitsizNo);
+    check('deneme: bu cihazın jetonu yoksa current_has_token false, öbürlerine gönderilir', $sonuc['current_has_token'] === false
+        && array_filter($sonuc['results'], static fn ($x) => $x['current']) === [] && count($fcmIstekleri()) === 3, $sonuc);
+    $sonuc = Push::denemeGonder($fId, 'Test', 'Body', true);
+    check('deneme: cihaz bilinmiyorsa current_has_token null', $sonuc['current_has_token'] === null, $sonuc);
+
+    // Cihaz sayısında üst sınır: isteği yapan cihaz her zaman dahil
+    for ($i = 1; $i <= 3; $i++) {
+        call('POST', '/devices', ['install_id' => device()['install_id'], 'platform' => 'android', 'app_version' => '1.2.5', 'push_token' => "jeton-tamam-ek$i-$run"], $F);
+    }
+    $istekler = [];
+    $sonuc = Push::denemeGonder($fId, 'Test', 'Body', true, $cihazNo("jeton-ag-$run"));
+    check('deneme: en çok ' . Push::DENEME_EN_COK . ' cihaza gönderilir', $sonuc['with_token'] === 6 && count($sonuc['results']) === Push::DENEME_EN_COK && count($fcmIstekleri()) === Push::DENEME_EN_COK, $sonuc);
+    check('deneme: sınırda da bu cihaz dahil', $sonuc['results'][0]['current'] === true && $sonuc['results'][0]['error'] === 'NETWORK', $sonuc['results'][0]);
+
+    // Süre bütçesi yetmezse gönderilmez (uygulamanın zaman aşımından önce yanıt dönsün)
+    Push::$denemeButcesi = 0;
+    $istekler = [];
+    $sonuc = Push::denemeGonder($fId, 'Test', 'Body');
+    Push::$denemeButcesi = 15;
+    check('deneme: süre bütçesi yetmezse SKIPPED, FCM isteği yok', $fcmIstekleri() === [] && array_unique(array_column($sonuc['results'], 'error')) === ['SKIPPED'], $sonuc);
+    foreach (['ek1', 'ek2', 'ek3'] as $ek) {
+        db()->exec("DELETE FROM devices WHERE push_token = 'jeton-tamam-$ek-$run'");
+    }
+
+    // Acil bildirim: jetonu olmayan alıcı sayısı günlüğe yazılır (kimlik ve ad yok)
+    [, $gId] = kaydol('Gül', "hesap-g+$run@example.com");
+    @unlink($fcmLog);
+    $istekler = [];
+    Push::toUsers([$fId, $gId], 'SOS', 'Yardım', ['type' => 'sos'], 'acil');
+    Deferred::run();
+    clearstatcache();
+    $gunluk = (string) @file_get_contents($fcmLog);
+    check('acil: jetonlu cihazlara gönderilir', count($fcmIstekleri()) === 3, count($fcmIstekleri()));
+    check('acil: jetonsuz alıcı sayısı günlükte', str_contains($gunluk, 'Acil bildirim: 1/2 alıcının bildirim jetonlu cihazı yok'), $gunluk);
+    $acilSatirlari = array_values(array_filter(explode("\n", $gunluk), static fn ($l) => str_contains($l, 'Acil bildirim')));
+    check('acil: satırda yalnızca sayılar var (kimlik, ad yok)', $acilSatirlari !== [] && array_filter($acilSatirlari, static fn ($l) => !preg_match('~\[ailemnerede\] Acil bildirim: \d+/\d+ alıcının bildirim jetonlu cihazı yok$~u', $l)) === [], $acilSatirlari);
+    @unlink($fcmLog);
+    Push::toUsers([$fId, $gId], 'Okul', 'Vardı', ['type' => 'arrive'], 'varis');
+    Deferred::run();
+    clearstatcache();
+    check('sıradan kanalda jetonsuz alıcı uyarısı yok', !str_contains((string) @file_get_contents($fcmLog), 'Acil bildirim'));
+
+    // Erişim jetonu alınamazsa (Google'a ulaşılamadı, anahtar iptal) AUTH_TOKEN; hizmet hesabı sorunu değil
+    @unlink(sys_get_temp_dir() . '/ailemnerede-g-' . md5("deneme-$run@deneme-proje.iam.gserviceaccount.com|https://www.googleapis.com/auth/firebase.messaging") . '.json');
+    $oncekiHttp = Push::$httpIslevi;
+    Push::$httpIslevi = static fn (string $method, string $url, ?string $body, array $headers): array => str_contains($url, 'oauth2.googleapis.com')
+        ? [0, ''] : [200, '{}'];
+    $sonuc = Push::denemeGonder($fId, 'Test', 'Body');
+    Push::$httpIslevi = $oncekiHttp;
+    check('deneme: erişim jetonu alınamazsa AUTH_TOKEN', array_unique(array_column($sonuc['results'], 'error')) === ['AUTH_TOKEN'] && count($sonuc['results']) === 3, $sonuc);
+
+    // Hizmet hesabı okunamıyorsa deneme bunu söyler
+    Config::set('fcm.service_account_file', sys_get_temp_dir() . "/yok-$run.php");
+    $sonuc = Push::denemeGonder($fId, 'Test', 'Body');
+    check('deneme: hizmet hesabı yoksa SERVER_CONFIG', array_unique(array_column($sonuc['results'], 'error')) === ['SERVER_CONFIG'] && count($sonuc['results']) === 3, $sonuc);
+} finally {
+    Push::$httpIslevi = null;
+    Config::set('fcm.enabled', false);
+    ini_set('error_log', (string) $eskiLog);
+    @unlink($saDosya);
+    @unlink($fcmLog);
+    // GoogleAuth'un sahte hesap için yazdığı erişim jetonu önbelleği
+    @unlink(sys_get_temp_dir() . '/ailemnerede-g-' . md5("deneme-$run@deneme-proje.iam.gserviceaccount.com|https://www.googleapis.com/auth/firebase.messaging") . '.json');
+}
+
+echo "FCM hata kodu çözümü\n";
+check('ağ hatası', Push::hataKodu(0, '') === 'NETWORK');
+check('ayrıntı yoksa genel durum', Push::hataKodu(400, '{"error":{"status":"INVALID_ARGUMENT"}}') === 'INVALID_ARGUMENT');
+check('JSON değilse HTTP kodu', Push::hataKodu(502, '<html>') === 'HTTP_502');
+check('beklenmeyen biçim günlüğe taşınmaz', Push::hataKodu(400, '{"error":{"status":"x y <z>"}}') === 'HTTP_400');
 
 echo "\n$passed başarılı, $failures başarısız\n";
 exit($failures === 0 ? 0 : 1);

@@ -15,6 +15,7 @@ import 'map_tab.dart' show MapTab, haritaOdakIstegi;
 import 'me_tab.dart';
 import 'ota_rizasi_sorusu.dart';
 import 'places_tab.dart';
+import 'push_rizasi_sorusu.dart';
 import 'sade_ekran.dart';
 import 'yolculuk_rizasi.dart';
 
@@ -33,10 +34,14 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Yolculuk rızası soruldu (ya da sorulması gerekmedi)
   bool _yolculukBitti = false;
 
-  /// Yolculuk rızası ve bildirim izni soruldu: küçük güncelleme rızası sorulabilir (OtaRizasiSorusu).
+  /// Yolculuk rızası ve bildirim izni soruldu: push rızası sorulabilir (PushRizasiSorusu).
   /// Bildirim izni uygulama etkin değilken ertelendiyse izin sorulana dek beklenir: kişi uygulamayı
-  /// açınca sistem izin penceresi güncelleme sorusunun üstüne binmesin.
+  /// açınca sistem izin penceresi sonraki soruların üstüne binmesin.
   bool _ilkSorularBitti = false;
+
+  /// Push rızası sorusu bu oturumda tamamlandı (ya da gerekmedi): küçük güncelleme rızası sorulabilir
+  /// (OtaRizasiSorusu). Acil durum yüzünden vazgeçildiyse bu oturumda false kalır.
+  bool _pushSorusuBitti = false;
 
   /// Bildirim izni uygulama etkin değilken sorulamadı: öne gelince sorulur
   AppLifecycleListener? _izinDinleyici;
@@ -112,8 +117,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// Ana ekran ilk açılınca: önce yolculuk özeti rızası, sonra (konum akışından bağımsız) bildirim izni,
-  /// en son (kayıttan önce açılmış hesaplara bir kez) küçük güncelleme rızası. Yalnızca izleyen aile
-  /// üyesi konum iznini atlasa da bildirimleri alabilsin.
+  /// sonra (rızası yoksa bir kez) uygulama kapalıyken bildirim (push) rızası, en son (kayıttan önce
+  /// açılmış hesaplara bir kez) küçük güncelleme rızası. Yalnızca izleyen aile üyesi konum iznini atlasa
+  /// da bildirimleri alabilsin.
   Future<void> _ilkSorular() async {
     try {
       await _yolculukRizasi();
@@ -178,9 +184,16 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final sosActive = context.select<AppState, bool>((a) => a.detail?.members.any((m) => m.sosId != null && !m.isMe) ?? false);
     // Sade görünüm: sekmeler yerine tek ekran. Afet bildirimi yine afet ekranını üstüne açar.
-    if (context.select<AppState, bool>((a) => a.sadeGorunumEtkin)) return const SadeEkran();
-    // Küçük güncelleme rızası yalnızca sekmeli görünümde sorulur (sade görünümün kökünde sorulmaz)
-    return OtaRizasiSorusu(etkin: _ilkSorularBitti, child: _sekmeler(sosActive));
+    // Küçük güncelleme rızası yalnızca sekmeli görünümde sorulur (sade görünümün kökünde sorulmaz).
+    final govde = context.select<AppState, bool>((a) => a.sadeGorunumEtkin)
+        ? const SadeEkran()
+        : OtaRizasiSorusu(etkin: _pushSorusuBitti, child: _sekmeler(sosActive));
+    // Push rızası SOS için kritik: sade görünümde de sorulur; bitince küçük güncelleme sorusu gelir
+    return PushRizasiSorusu(etkin: _ilkSorularBitti, bitti: _pushSorusuTamam, child: govde);
+  }
+
+  void _pushSorusuTamam() {
+    if (mounted && !_pushSorusuBitti) setState(() => _pushSorusuBitti = true);
   }
 
   Widget _sekmeler(bool sosActive) {

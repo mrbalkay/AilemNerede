@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import '../services/location_service.dart';
 import '../services/ota_guncelleme.dart';
 import '../services/push.dart';
+import '../services/push_testi.dart';
 import '../l10n/dil.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -42,6 +43,7 @@ class _HesapEkraniState extends State<HesapEkrani> {
   bool? _hareket;
   var _fotoSuruyor = false;
   var _kaydediliyor = false;
+  var _pushTestiSuruyor = false;
 
   @override
   void initState() {
@@ -279,9 +281,23 @@ class _HesapEkraniState extends State<HesapEkrani> {
           SwitchListTile(
             secondary: const Icon(Icons.notifications_active_rounded),
             title: Text(tx('Uygulama kapalıyken de bildirim al', 'Get notifications when the app is closed too')),
-            subtitle: Text(tx('Bildirim metinleri Google Firebase ve Apple üzerinden (yurt dışı) iletilir. Kapalıyken bildirimleri yalnızca uygulama açıkken görürsün.', 'Notification text is delivered through Google Firebase and Apple (servers outside Türkiye). When this is off, you only see notifications while the app is open.')),
+            subtitle: Text(tx('Bildirim metinleri Google Firebase ve Apple üzerinden (yurt dışı) iletilir. Kapalıyken bildirimler güvenilir biçimde yalnızca uygulama açıkken gelir.', 'Notification text is delivered through Google Firebase and Apple (servers outside Türkiye). When this is off, notifications only arrive reliably while the app is open.')),
             value: app.pushAbroadConsent,
             onChanged: (v) => _dene(() => app.setPushConsent(v)),
+          ),
+        // Bildirimin gerçekten gelip gelmediğini kişi kendisi dener (uygulama açıkken: Firebase'in kabul
+        // edip etmediği ve bu telefonun kaydı görünür)
+        if (PushService.available && app.pushAbroadConsent)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(72, 0, 16, 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: _pushTestiSuruyor ? null : _pushTesti,
+                icon: const Icon(Icons.send_rounded),
+                label: Text(tx('Test bildirimi gönder', 'Send a test notification')),
+              ),
+            ),
           ),
         SwitchListTile(
           secondary: const Icon(Icons.battery_alert_rounded),
@@ -340,6 +356,20 @@ class _HesapEkraniState extends State<HesapEkrani> {
     );
   }
 
+  /// Sunucu kişinin cihazlarına deneme bildirimi gönderir; sonuç cihaz başına anlaşılır metinle gösterilir
+  Future<void> _pushTesti() async {
+    setState(() => _pushTestiSuruyor = true);
+    try {
+      final sonuc = await context.read<AppState>().pushTesti();
+      if (!mounted) return;
+      await showDialog<void>(context: context, builder: (_) => PushTestPenceresi(sonuc: sonuc));
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _pushTestiSuruyor = false);
+    }
+  }
+
   Future<void> _dene(Future<void> Function() f) async {
     try {
       await f();
@@ -347,6 +377,42 @@ class _HesapEkraniState extends State<HesapEkrani> {
       if (mounted) showError(context, e);
     }
   }
+}
+
+/// Bildirim denemesinin sonucu: özet (önce bu telefon), kayıtsız cihaz sayısı ve cihaz başına (platform,
+/// sürüm, bu telefon mu) durum
+class PushTestPenceresi extends StatelessWidget {
+  const PushTestPenceresi({super.key, required this.sonuc});
+
+  final PushTestSonucu sonuc;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        icon: Icon(sonuc.basarili ? Icons.check_circle_rounded : Icons.info_outline_rounded),
+        title: Text(tx('Test bildirimi', 'Test notification')),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(pushTestOzeti(sonuc)),
+            if (pushTestKayitsizNotu(sonuc) case final not?)
+              Padding(padding: const EdgeInsets.only(top: 12), child: Text(not)),
+            for (final c in sonuc.sonuclar)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(c.ok ? Icons.check_rounded : Icons.warning_amber_rounded, size: 20, color: c.ok ? Renk.turkuaz : Renk.sos),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(pushTestCihazAdi(c), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Text(pushTestCihazMetni(c)),
+                    ]),
+                  ),
+                ]),
+              ),
+          ]),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tx('Tamam', 'OK')))],
+      );
 }
 
 class _Bolum extends StatelessWidget {

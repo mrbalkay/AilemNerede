@@ -175,7 +175,7 @@ jobs:
         run: |
           durum() { case "$1" in success) echo "gönderildi ${2:+($2)}";; skipped) echo "seçilmedi";; *) echo "BAŞARISIZ ($1): günlüğe bakın";; esac; }
           {
-            echo "### OTA yaması: $RELEASE_VERSION, kanal: $TRACK${ROLLOUT:+, kullanıcıların %$ROLLOUT'i}"
+            echo "### OTA yaması: $RELEASE_VERSION, kanal: $TRACK${ROLLOUT:+, kullanıcıların yüzde $ROLLOUT kadarı}"
             echo ""
             echo "| Platform | Sonuç |"
             echo "|---|---|"

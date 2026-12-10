@@ -10,6 +10,7 @@ import '../services/yasam_dongusu.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 import '../widgets/ota_bildirimi.dart';
+import 'push_rizasi_sorusu.dart' show cemberdeSosVar;
 
 /// "Küçük güncellemeleri otomatik al?" sorusu: kayıttan önce açılmış hesaplar küçük güncelleme
 /// rızasını (ota_abroad) hiç görmedi. Ana ekranda (sekmeli görünüm), ilk sorular (yolculuk rızası,
@@ -19,9 +20,9 @@ import '../widgets/ota_bildirimi.dart';
 /// (bu bileşen yalnızca sekmeli ana ekranı sarar), uygulama ön planda değilken (öne gelince denenir),
 /// ana ekranın üstünde başka bir sayfa/pencere varken (sonraki açılışta).
 ///
-/// Acil durumdan hemen sonra rıza istenmez: bu oturumda kaza ekranı açıldıysa ya da ilk sorular
+/// Acil durumdan hemen sonra rıza istenmez: bu oturumda kaza ekranı açıldıysa, ilk sorular
 /// bittikten sonra bir [KesintisizAlan] açıldıysa (SOS geri sayımı ve gönderimi, rıza pencereleri,
-/// izin akışı) bu oturumda vazgeçilir, sonraki açılışta sorulur. İlk sorulardaki pencere kapanırken
+/// izin akışı) ya da çemberde etkin bir SOS varsa bu oturumda vazgeçilir, sonraki açılışta sorulur. İlk sorulardaki pencere kapanırken
 /// (kesintisiz alan azalırken) beklenir.
 ///
 /// "Evet, al" rızayı verir; "Hayır", geri tuşu ya da dışına dokunmak hiçbir şey göndermez. Üçünde de
@@ -118,6 +119,11 @@ class _OtaRizasiSorusuState extends State<OtaRizasiSorusu> {
     final app = context.read<AppState>();
     final uid = app.user?.id;
     if (uid == null || !_uygun(app)) return;
+    // Çemberde etkin SOS varken rıza istenmez: bu oturumda vazgeçilir
+    if (cemberdeSosVar(app)) {
+      _bitti = true;
+      return;
+    }
     if (!_musait()) return;
     _suruyor = true;
     try {

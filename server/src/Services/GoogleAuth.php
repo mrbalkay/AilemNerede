@@ -18,8 +18,11 @@ final class GoogleAuth
         return is_array($sa) && isset($sa['client_email'], $sa['private_key'], $sa['project_id']) ? $sa : null;
     }
 
-    /** @param array<string,string> $sa */
-    public static function token(array $sa, string $scope): ?string
+    /**
+     * @param array<string,string> $sa
+     * @param (callable(string,string,?string,list<string>):array{0:int,1:string})|null $http testlerde sahte HTTP
+     */
+    public static function token(array $sa, string $scope, ?callable $http = null): ?string
     {
         $cache = sys_get_temp_dir() . '/ailemnerede-g-' . md5($sa['client_email'] . '|' . $scope) . '.json';
         if (is_readable($cache)) {
@@ -30,7 +33,7 @@ final class GoogleAuth
         }
 
         $now = time();
-        [$status, $json] = self::jetonIste($sa, $scope);
+        [$status, $json] = self::jetonIste($sa, $scope, $http);
         if ($status === -1) {
             error_log('[ailemnerede] Google JWT imzalanamadı');
             return null;
@@ -85,16 +88,20 @@ final class GoogleAuth
         return rtrim(strtr(base64_encode($s), '+/', '-_'), '=');
     }
 
-    /** @param list<string> $headers @return array{0:int,1:string} */
-    public static function http(string $method, string $url, ?string $body, array $headers): array
+    /**
+     * @param list<string> $headers
+     * @param int $zamanAsimi toplam süre sınırı (saniye); bağlantı en çok 5 saniye
+     * @return array{0:int,1:string}
+     */
+    public static function http(string $method, string $url, ?string $body, array $headers, int $zamanAsimi = 10): array
     {
         $ch = curl_init($url);
         $opts = [
             CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_TIMEOUT => 10,
+            CURLOPT_CONNECTTIMEOUT => min(5, $zamanAsimi),
+            CURLOPT_TIMEOUT => $zamanAsimi,
         ];
         if ($body !== null) {
             $opts[CURLOPT_POSTFIELDS] = $body;

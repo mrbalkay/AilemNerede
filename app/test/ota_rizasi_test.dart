@@ -174,6 +174,44 @@ void main() {
       app.dispose();
     });
 
+    testWidgets('kayıt ekranı push rızasını sorduysa (push kurulabilir) ana ekrandaki push sorusu da sorulmaz', (t) async {
+      PushService.arka = _BosPush();
+      late AppState app;
+      http.runWithClient(() => app = AppState(), sunucu);
+      expect(await PushRizaSorusuKaydi.soruldu(1), isFalse);
+      // Kişi kutuyu boş bıraktı: aynı rıza ana ekranda hemen yeniden istenmez
+      await app.register(
+          name: 'Ben',
+          email: 'a@b.c',
+          password: '12345678',
+          minor: false,
+          guardian: false,
+          pushAbroad: false,
+          otaAbroad: false,
+          tripSummary: true);
+      await t.pump();
+      expect(app.status, AppStatus.ready);
+      expect(await PushRizaSorusuKaydi.soruldu(1), isTrue);
+      app.dispose();
+    });
+
+    testWidgets('push bu cihazda kurulamıyorsa kayıt ekranı sormadı: push sorusu işaretlenmez', (t) async {
+      late AppState app;
+      http.runWithClient(() => app = AppState(), sunucu);
+      await app.register(
+          name: 'Ben',
+          email: 'a@b.c',
+          password: '12345678',
+          minor: false,
+          guardian: false,
+          pushAbroad: false,
+          otaAbroad: false,
+          tripSummary: true);
+      await t.pump();
+      expect(await PushRizaSorusuKaydi.soruldu(1), isFalse);
+      app.dispose();
+    });
+
     testWidgets('girişte sorulmuş sayılmaz: rızası olmayan eski hesaba ana ekranda bir kez sorulur', (t) async {
       final app = await ac(t);
       expect(app.user?.id, 1);
@@ -320,4 +358,16 @@ void main() {
     }
     expect(RegExp(r'^auto_update:\s*false\s*$', multiLine: true).hasMatch(f.readAsStringSync()), isTrue);
   });
+}
+
+/// Push kurulabilir sayılsın diye (PushService.available) Firebase yerine geçen boş platform tarafı
+class _BosPush extends PushArka {
+  @override
+  Future<void> izinIste() async {}
+
+  @override
+  Future<String?> jeton() async => null;
+
+  @override
+  Future<void> jetonuSil() async {}
 }

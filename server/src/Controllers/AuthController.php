@@ -16,6 +16,7 @@ use AilemNerede\Services\Accounts;
 use AilemNerede\Services\Circles;
 use AilemNerede\Services\Kaza;
 use AilemNerede\Services\Mailer;
+use AilemNerede\Services\Push;
 
 final class AuthController
 {
@@ -44,6 +45,13 @@ final class AuthController
      */
     public const OTA_CONSENT_VERSION = '2026-12-v1';
 
+    /**
+     * Ana ekrandaki bildirim (push_abroad) rızası sorusunun metin sürümü (uygulamada PushRizasiSorusu).
+     * Kayıttaki ve Hesap ekranındaki metinden farklı olduğu için ayrı kaydedilir; metin değişirse
+     * uygulamadaki sürümle birlikte yükseltilir.
+     */
+    public const PUSH_PROMPT_CONSENT_VERSION = '2026-12-push-v1';
+
     /** İsteğe bağlı, PUT /me/consents ile değiştirilebilen rızalar */
     private const OPTIONAL_CONSENTS = ['push_abroad', 'ota_abroad', 'trip_summary', Kaza::RIZA];
 
@@ -62,6 +70,17 @@ final class AuthController
     private static function tripVersion(array $kaynak): string
     {
         return ($kaynak['trip_summary_version'] ?? null) === self::TRIP_CONSENT_VERSION ? self::TRIP_CONSENT_VERSION : self::CONSENT_VERSION;
+    }
+
+    /**
+     * Bildirim (push_abroad) rızasının kaydedilecek sürümü: uygulama ana ekrandaki ayrı rıza sorusunun
+     * metnini gösterdiyse (push_abroad_version) o metnin sürümü, yoksa (kayıt, Hesap anahtarı, eski
+     * uygulama) genel sürüm. Hangi metne "evet" dendiği rıza kaydından ayırt edilebilsin diye; rızanın
+     * geçerliliği sürüme bağlı değildir.
+     */
+    private static function pushVersion(array $kaynak): string
+    {
+        return ($kaynak['push_abroad_version'] ?? null) === self::PUSH_PROMPT_CONSENT_VERSION ? self::PUSH_PROMPT_CONSENT_VERSION : self::CONSENT_VERSION;
     }
 
     /** Kaza algılama rızasının kaydedilecek sürümü: istemci güncel metni gösterdiğini bildirmezse eski sayılır */
@@ -496,7 +515,8 @@ final class AuthController
     /**
      * İsteğe bağlı rızaların güncellenmesi; istekte en az biri bulunmalıdır.
      * push_abroad: bildirimlerin Firebase (Google, ABD) üzerinden iletilmesi için yurt dışına aktarım
-     * rızası (KVKK m.9). Geri alınırsa tüm cihaz bildirim jetonları silinir.
+     * rızası (KVKK m.9). Geri alınırsa tüm cihaz bildirim jetonları silinir. push_abroad_version: gösterilen
+     * metnin sürümü (bkz. pushVersion).
      * ota_abroad: küçük güncellemeler için uygulamanın Shorebird'e (Code Town, Inc., ABD) sorması, yani
      * yurt dışına aktarım rızası (KVKK m.9). Sunucuda saklanan bir veri yoktur; uygulama rıza geri
      * alınınca Shorebird'e sormayı hemen bırakır.
@@ -520,7 +540,12 @@ final class AuthController
         foreach ($types as $type) {
             $out[$type] = V::bool($b, $type);
         }
-        $versions = ['trip_summary' => self::tripVersion($b), Kaza::RIZA => self::crashVersion($b), 'ota_abroad' => self::OTA_CONSENT_VERSION];
+        $versions = [
+            'trip_summary' => self::tripVersion($b),
+            Kaza::RIZA => self::crashVersion($b),
+            'ota_abroad' => self::OTA_CONSENT_VERSION,
+            'push_abroad' => self::pushVersion($b),
+        ];
         Db::transaction(static function () use ($uid, $out, $req, $versions): void {
             // Konum yüklemesiyle aynı kilit (LocationController::upload): yarışta yolculuk yeniden oluşmasın
             Db::one('SELECT id FROM users WHERE id = ? FOR UPDATE', [$uid]);
@@ -588,10 +613,58 @@ final class AuthController
         );
     }
 
+    /**
+     * Bildirim denemesi: kişinin kendi (web dışı, jetonlu) cihazlarına hemen (yanıttan önce) bir deneme
+     * bildirimi gönderir ve her cihazın sonucunu döner (platform, sürüm, isteği yapan cihaz mı, FCM durumu
+     * ve hata kodu; jeton dönmez). current_has_token: isteği yapan cihazın jetonu sunucuda var mı.
+     * push_abroad rızası yoksa gönderilmez, yalnızca sayılar döner. Geçersiz jetonlar silinir.
+     * 10 dakikada 5 deneme.
+     */
+    public static function pushTest(Request $req): Response
+    {
+        $uid = Auth::id();
+        self::pushTestSiniri($uid);
+        $riza = self::hasConsent($uid, 'push_abroad');
+        [$baslik, $metin] = self::pushTestMetni();
+        $sonuc = Push::denemeGonder($uid, $baslik, $metin, $riza, Auth::deviceId());
+        return new Response([
+            'fcm_enabled' => $sonuc['fcm_enabled'],
+            'consent' => $riza,
+            'devices' => $sonuc['devices'],
+            'with_token' => $sonuc['with_token'],
+            'current_has_token' => $sonuc['current_has_token'],
+            'results' => $sonuc['results'],
+        ]);
+    }
+
+    /**
+     * Bildirim denemesinin hız sınırı: kişi başına 10 dakikada 5. $her: test ortamında da uygula
+     * (RateLimiter test ortamında yalnızca "test:" kovalarını uygular; sınır testi bununla sınanır).
+     */
+    public static function pushTestSiniri(int $uid, bool $her = false): void
+    {
+        RateLimiter::hit('push-test:' . $uid, 5, 600, $her);
+    }
+
+    /** @return array{0:string,1:string} deneme bildiriminin başlığı ve metni, istek dilinde */
+    public static function pushTestMetni(): array
+    {
+        return [
+            Dil::t('🔔 Deneme bildirimi', '🔔 Test notification'),
+            Dil::t('Bildirimler bu telefona ulaşıyor.', 'Notifications are reaching this phone.'),
+        ];
+    }
+
+    /**
+     * Cihaz kaydı. Yanıtta push_token_saved: istekte push_token varsa ve cihaz satırına yazıldıysa true,
+     * yazılmadıysa (push_abroad rızası yok) false; istekte jeton yoksa null. Uygulama false görünce push'u
+     * çalışıyor saymaz (SOS yedek denetimi açık kalır). Eski sunucular alanı göndermez.
+     */
     public static function registerDevice(Request $req): Response
     {
         $b = $req->body;
-        $deviceId = self::upsertDevice(Auth::id(), $b);
+        $jetonSaklandi = null;
+        $deviceId = self::upsertDevice(Auth::id(), $b, $jetonSaklandi);
         if ($deviceId !== null && Auth::sessionId() !== null) {
             Db::run('UPDATE sessions SET device_id = ? WHERE id = ?', [$deviceId, Auth::sessionId()]);
         }
@@ -607,12 +680,16 @@ final class AuthController
                 }
             }
         }
-        return new Response(['ok' => true, 'device_id' => $deviceId, 'channel_schema' => $sema]);
+        return new Response(['ok' => true, 'device_id' => $deviceId, 'channel_schema' => $sema, 'push_token_saved' => $jetonSaklandi]);
     }
 
-    /** @param array<string,mixed>|null $d */
-    private static function upsertDevice(int $userId, ?array $d): ?int
+    /**
+     * @param array<string,mixed>|null $d
+     * @param ?bool $jetonSaklandi istekte push_token varsa saklanıp saklanmadığı, yoksa null
+     */
+    private static function upsertDevice(int $userId, ?array $d, ?bool &$jetonSaklandi = null): ?int
     {
+        $jetonSaklandi = null;
         if ($d === null) {
             return null;
         }
@@ -625,6 +702,7 @@ final class AuthController
         if ($pushToken !== null && !preg_match('/^[\x21-\x7E]+$/', $pushToken)) {
             throw HttpException::badRequest(Dil::t('push_token geçersiz.', 'push_token is invalid.'));
         }
+        $jetonVardi = $pushToken !== null;
         if ($pushToken !== null && !self::hasConsent($userId, 'push_abroad')) {
             $pushToken = null; // yurt dışı aktarım rızası yoksa bildirim jetonu saklanmaz
         }
@@ -657,6 +735,10 @@ final class AuthController
             }
             Accounts::migrationUyarisi('devices.channel_schema');
             Db::run(sprintf($ekle, '', '', ''), [$userId, $installId, $platform, $pushToken, $appVersion, $model]);
+        }
+        // Yazma başarılı: istekteki jeton ancak rıza süzgecinden geçtiyse satırdadır
+        if ($jetonVardi) {
+            $jetonSaklandi = $pushToken !== null;
         }
         return (int) Db::value('SELECT id FROM devices WHERE user_id = ? AND install_id = ?', [$userId, $installId]);
     }
