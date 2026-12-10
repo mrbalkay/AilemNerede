@@ -14,6 +14,7 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/afet.dart';
 import '../widgets/common.dart';
+import '../widgets/kisi_ekle_butonu.dart';
 import '../widgets/sos.dart';
 import 'afet_ekrani.dart';
 import 'circle_screen.dart';
@@ -326,47 +327,55 @@ class _MapTabState extends State<MapTab> {
         ),
       ),
 
-      // Sağ butonlar
+      // Sağ butonlar. Küçük ekranda sütun üst çubuğun altına sığmazsa orantılı küçülür
+      // (üstteki düğme durum çubuğunun altına ya da ekran dışına taşmasın).
       Positioned(
         right: 12,
         bottom: 250,
-        child: HaritaUstu(
-          child: Column(children: [
-            if (_hazir && app.feature('satellite_map') && HaritaTuruSecimi.uyduAyarli && _c != null && uyduKullanilabilir(_c!)) ...[
-              _RoundButton(icon: Icons.layers_rounded, tooltip: tx('Harita türü', 'Map type'), onTap: _turSec),
-              const SizedBox(height: 10),
-            ],
-            ValueListenableBuilder(
-              valueListenable: HaritaTuruSecimi.secili,
-              builder: (context, tur, _) => tur != HaritaTuru.harita && _c != null && uyduKullanilabilir(_c!)
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _RoundButton(icon: Icons.view_in_ar_rounded, tooltip: _ucb ? tx('Düz görünüm', 'Flat view') : tx('3B görünüm', '3D view'), secili: _ucb, onTap: _hazir ? _ucbDegistir : null),
-                    ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: sagSutunYuksekligi(MediaQuery.of(context))),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.bottomRight,
+            child: HaritaUstu(
+              child: Column(children: [
+                if (_hazir && app.feature('satellite_map') && HaritaTuruSecimi.uyduAyarli && _c != null && uyduKullanilabilir(_c!)) ...[
+                  _RoundButton(icon: Icons.layers_rounded, tooltip: tx('Harita türü', 'Map type'), onTap: _turSec),
+                  const SizedBox(height: 10),
+                ],
+                ValueListenableBuilder(
+                  valueListenable: HaritaTuruSecimi.secili,
+                  builder: (context, tur, _) => tur != HaritaTuru.harita && _c != null && uyduKullanilabilir(_c!)
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _RoundButton(icon: Icons.view_in_ar_rounded, tooltip: _ucb ? tx('Düz görünüm', 'Flat view') : tx('3B görünüm', '3D view'), secili: _ucb, onTap: _hazir ? _ucbDegistir : null),
+                        ),
+                ),
+                if (_yon.abs() > 0.5) ...[
+                  _RoundButton(
+                    icon: Icons.navigation_rounded,
+                    tooltip: tx('Kuzeye çevir', 'Face north'),
+                    donme: -_yon,
+                    onTap: _kuzey,
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                _RoundButton(icon: Icons.groups_rounded, tooltip: tx('Herkesi göster', 'Show everyone'), onTap: d == null ? null : () => _herkesiGoster(d)),
+                const SizedBox(height: 10),
+                _RoundButton(
+                  icon: Icons.my_location_rounded,
+                  tooltip: tx('Beni göster', 'Show me'),
+                  onTap: d?.me?.location == null ? null : () => _focus(d!.me!),
+                ),
+                const SizedBox(height: 14),
+                const SosButton(),
+                const SizedBox(height: 8),
+                // SOS'un altında: çembere kişi ekle (davet kodu sayfası, çember yönetimine girmeden)
+                KisiEkleButonu(onTap: d == null ? null : () => showInviteSheet(context, d)),
+              ]),
             ),
-            if (_yon.abs() > 0.5) ...[
-              _RoundButton(
-                icon: Icons.navigation_rounded,
-                tooltip: tx('Kuzeye çevir', 'Face north'),
-                donme: -_yon,
-                onTap: _kuzey,
-              ),
-              const SizedBox(height: 10),
-            ],
-            _RoundButton(icon: Icons.groups_rounded, tooltip: tx('Herkesi göster', 'Show everyone'), onTap: d == null ? null : () => _herkesiGoster(d)),
-            const SizedBox(height: 10),
-            _RoundButton(
-              icon: Icons.my_location_rounded,
-              tooltip: tx('Beni göster', 'Show me'),
-              onTap: d?.me?.location == null ? null : () => _focus(d!.me!),
-            ),
-            const SizedBox(height: 14),
-            // Çembere kişi ekle: davet kodu sayfasını açar (çember yönetimine girmeden)
-            _KisiEkleButonu(onTap: d == null ? null : () => showInviteSheet(context, d)),
-            const SizedBox(height: 14),
-            const SosButton(),
-          ]),
+          ),
         ),
       ),
 
@@ -686,51 +695,13 @@ class _RoundButton extends StatelessWidget {
   }
 }
 
-/// Haritadaki "Kişi ekle" düğmesi: SOS'un üstünde, yazılı ve dolu renkli (kolay bulunsun)
-class _KisiEkleButonu extends StatelessWidget {
-  const _KisiEkleButonu({required this.onTap});
-
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final etiket = tx('Kişi ekle', 'Add person');
-    return Semantics(
-      button: true,
-      enabled: onTap != null,
-      label: etiket,
-      excludeSemantics: true,
-      child: Tooltip(
-        message: etiket,
-        child: Material(
-          color: onTap == null ? Renk.gri : Renk.turkuaz,
-          borderRadius: BorderRadius.circular(28),
-          elevation: 3,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(28),
-            onTap: onTap,
-            child: SizedBox(
-              width: 64,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.person_add_alt_1_rounded, color: Colors.white, size: 26),
-                  const SizedBox(height: 2),
-                  Text(
-                    etiket,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800, height: 1.1),
-                  ),
-                ]),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
+/// Haritanın sağındaki düğme sütununa ayrılan en büyük yükseklik: sütun alttan 250'de başlar
+/// (alt panelin üstü), üstte durum çubuğu ve üst çubuk (çember seçici, yaklaşık 72) kalır. Alt
+/// gezinme çubuğu (80) ve alt güvenli alan gövdeye dahil değildir. Çok küçük ekranda bile en az
+/// 160 bırakılır (düğmeler okunmaz olacak kadar küçülmesin).
+@visibleForTesting
+double sagSutunYuksekligi(MediaQueryData mq) =>
+    max(160, mq.size.height - mq.padding.bottom - 80 - 250 - (mq.padding.top + 72));
 
 /// Konum paylaşımı aç/kapat sayfası (çember bazında)
 Future<void> showSharingSheet(BuildContext context) {
