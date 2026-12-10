@@ -26,6 +26,10 @@ on:
         description: 'İsteğe bağlı: kullanıcıların yüzde kaçına (1-100). Boş: hepsine.'
         type: string
         required: false
+      bayrak_farki:
+        description: 'Sürümde olmayan dart-define değerleri yamada da olsun (ör. sürümden sonra eklenen Firebase ayarları). Shorebird bu farkı varsayılan olarak durdurur (--allow-build-flag-diffs).'
+        type: boolean
+        default: false
 
 # Aynı sürüme iki yama aynı anda gönderilmesin
 concurrency:
@@ -39,6 +43,7 @@ env:
   RELEASE_VERSION: ${{ inputs.release_version }}
   TRACK: ${{ inputs.track }}
   ROLLOUT: ${{ inputs.rollout }}
+  BAYRAK_FARKI: ${{ inputs.bayrak_farki }}
   API_BASE: ${{ vars.API_BASE }}
   SITE_BASE: ${{ vars.SITE_BASE }}
   MAP_STYLE_URL: ${{ vars.MAP_STYLE_URL }}
@@ -103,6 +108,7 @@ jobs:
           set -o pipefail
           args=(--release-version="$RELEASE_VERSION" --track="$TRACK" --dart-define-from-file=dart-defines.json)
           [ -n "$ROLLOUT" ] && args+=(--rollout="$ROLLOUT")
+          [ "$BAYRAK_FARKI" = true ] && args+=(--allow-build-flag-diffs)
           shorebird patch android "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/yama.log"
           echo "sonuc=$(grep -Eio 'patch [#]?[0-9]+' "$RUNNER_TEMP/yama.log" | tail -1)" >> "$GITHUB_OUTPUT"
 
@@ -157,6 +163,7 @@ jobs:
           args=(--release-version="$RELEASE_VERSION" --track="$TRACK" --dart-define-from-file=dart-defines.json)
           if [ -n "$IOS_CERTIFICATE_P12_BASE64" ]; then args+=(--export-options-plist="$EXPORT_OPTIONS"); else args+=(--no-codesign); fi
           [ -n "$ROLLOUT" ] && args+=(--rollout="$ROLLOUT")
+          [ "$BAYRAK_FARKI" = true ] && args+=(--allow-build-flag-diffs)
           shorebird patch ios "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/yama.log"
           echo "sonuc=$(grep -Eio 'patch [#]?[0-9]+' "$RUNNER_TEMP/yama.log" | tail -1)" >> "$GITHUB_OUTPUT"
 
