@@ -362,6 +362,9 @@ class _MapTabState extends State<MapTab> {
               onTap: d?.me?.location == null ? null : () => _focus(d!.me!),
             ),
             const SizedBox(height: 14),
+            // Çembere kişi ekle: davet kodu sayfasını açar (çember yönetimine girmeden)
+            _KisiEkleButonu(onTap: d == null ? null : () => showInviteSheet(context, d)),
+            const SizedBox(height: 14),
             const SosButton(),
           ]),
         ),
@@ -677,6 +680,52 @@ class _RoundButton extends StatelessWidget {
           icon: donme == 0 ? simge : Transform.rotate(angle: donme * pi / 180, child: simge),
           tooltip: tooltip,
           onPressed: onTap,
+        ),
+      ),
+    );
+  }
+}
+
+/// Haritadaki "Kişi ekle" düğmesi: SOS'un üstünde, yazılı ve dolu renkli (kolay bulunsun)
+class _KisiEkleButonu extends StatelessWidget {
+  const _KisiEkleButonu({required this.onTap});
+
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final etiket = tx('Kişi ekle', 'Add person');
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: etiket,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: etiket,
+        child: Material(
+          color: onTap == null ? Renk.gri : Renk.turkuaz,
+          borderRadius: BorderRadius.circular(28),
+          elevation: 3,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(28),
+            onTap: onTap,
+            child: SizedBox(
+              width: 64,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.person_add_alt_1_rounded, color: Colors.white, size: 26),
+                  const SizedBox(height: 2),
+                  Text(
+                    etiket,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800, height: 1.1),
+                  ),
+                ]),
+              ),
+            ),
+          ),
         ),
       ),
     );
