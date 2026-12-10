@@ -12,11 +12,13 @@ import 'package:ailemnerede/screens/afet_hazirligi_ekrani.dart';
 import 'package:ailemnerede/screens/home_screen.dart';
 import 'package:ailemnerede/screens/map_tab.dart' show haritaOdakIstegi;
 import 'package:ailemnerede/screens/me_tab.dart';
+import 'package:ailemnerede/screens/push_rizasi_sorusu.dart';
 import 'package:ailemnerede/screens/sade_ekran.dart';
 import 'package:ailemnerede/screens/yolculuk_rizasi.dart';
 import 'package:ailemnerede/services/bildirim_yonlendirme.dart';
 import 'package:ailemnerede/services/notifications.dart';
 import 'package:ailemnerede/services/ota_guncelleme.dart';
+import 'package:ailemnerede/services/push.dart';
 import 'package:ailemnerede/services/sms_yedek.dart';
 import 'package:ailemnerede/state/app_state.dart';
 import 'package:ailemnerede/widgets/ota_bildirimi.dart';
@@ -235,6 +237,7 @@ void main() {
       // içinde olduğu için hata ayıklama denetimine takılır; bu testin konusu değil)
       final app = _sadeUygulama(sunucu)
         ..features = {'sade_gorunum': false}
+        ..circles = []
         ..detail = null;
       await ekraniAc(t, app, const HomeScreen());
       await t.pump();
@@ -378,6 +381,85 @@ void main() {
       expect(cagrilar.where((c) => c == 'requestPermissions'), hasLength(1));
       expect(izinSorulurkenPencereAcik, [isFalse]);
       expect(find.text(baslik), findsOneWidget);
+    });
+  });
+
+  group('push rızası sorusu (ana ekran)', () {
+    const baslik = 'Uygulama kapalıyken de bildirim alınsın mı?';
+    const otaBaslik = 'Küçük güncellemeleri otomatik al?';
+
+    Future<void> bekle(WidgetTester t) async {
+      for (var i = 0; i < 10; i++) {
+        await t.pump(const Duration(milliseconds: 200));
+      }
+    }
+
+    setUp(() async {
+      // Bildirim izni bu cihazda daha önce soruldu, uygulama ön planda: ilk sorular hemen biter
+      await SharedPreferencesAsync().setBool('an_notif_perm_asked', true);
+      PushRizasiSorusu.kullanilabilir = () => true;
+    });
+    tearDown(() => PushRizasiSorusu.kullanilabilir = PushRizasiSorusu.varsayilanKullanilabilir);
+
+    /// Çemberde etkin SOS yok (örnek üyelerde Zeynep'in SOS'u var)
+    CircleDetail sosuz() => CircleDetail.fromJson({
+          'circle': {'id': 1, 'name': 'Ailem', 'my_role': 'admin'},
+          'members': _uyeler().where((u) => u['sos_id'] == null).toList(),
+        });
+
+    testWidgets('sade görünümde de sorulur (SOS kritik); güncelleme sorusu sade görünümde yine sorulmaz', (t) async {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final app = _sadeUygulama(sunucu)..detail = sosuz();
+      await ekraniAc(t, app, const HomeScreen());
+      await bekle(t);
+      expect(find.byType(SadeEkran), findsOneWidget);
+      expect(find.text(baslik), findsOneWidget);
+      await t.tap(find.text('Hayır'));
+      await bekle(t);
+      expect(find.text(baslik), findsNothing);
+      expect(find.text(otaBaslik), findsNothing);
+      expect(await PushRizaSorusuKaydi.soruldu(1), isTrue);
+      expect(sunucu.yol('PUT', '/me/consents'), isEmpty);
+    });
+
+    testWidgets('sekmeli görünümde önce push sorusu, bitince güncelleme sorusu', (t) async {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final app = _sadeUygulama(sunucu)
+        ..features = {'sade_gorunum': false}
+        ..circles = []
+        ..detail = null;
+      await ekraniAc(t, app, const HomeScreen());
+      await bekle(t);
+      expect(find.text(baslik), findsOneWidget);
+      expect(find.text(otaBaslik), findsNothing);
+      await t.tap(find.text('Hayır'));
+      await bekle(t);
+      expect(find.text(baslik), findsNothing);
+      expect(find.text(otaBaslik), findsOneWidget);
+    });
+
+    testWidgets('rıza varsa push sorusu yok, güncelleme sorusu hemen gelir', (t) async {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final app = _sadeUygulama(sunucu)
+        ..features = {'sade_gorunum': false}
+        ..circles = []
+        ..detail = null
+        ..pushAbroadConsent = true;
+      await ekraniAc(t, app, const HomeScreen());
+      await bekle(t);
+      expect(find.text(baslik), findsNothing);
+      expect(find.text(otaBaslik), findsOneWidget);
+    });
+
+    testWidgets('çemberde etkin SOS varken sade görünümde de sorulmaz (haritadaki SOS\'un üstüne binmez)', (t) async {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final app = _sadeUygulama(sunucu);
+      expect(app.detail!.members.any((m) => m.sosId != null), isTrue);
+      await ekraniAc(t, app, const HomeScreen());
+      await bekle(t);
+      expect(find.byType(SadeEkran), findsOneWidget);
+      expect(find.text(baslik), findsNothing);
+      expect(await PushRizaSorusuKaydi.soruldu(1), isFalse, reason: 'sonraki açılışta sorulur');
     });
   });
 

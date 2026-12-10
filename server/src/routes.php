@@ -47,6 +47,8 @@ return static function (Router $r): void {
     $r->add('DELETE', '/me/photo', [F::class, 'delete']);
     $r->add('GET', '/users/{id}/photo', [F::class, 'show']);
     $r->add('POST', '/devices', [A::class, 'registerDevice']);
+    // Bildirim denemesi: kendi cihazlarına eşzamanlı gönderim, cihaz başına sonuç (10 dakikada 5)
+    $r->add('POST', '/me/push-test', [A::class, 'pushTest']);
 
     // Çemberler
     $r->add('GET', '/circles', [C::class, 'index']);

@@ -57,6 +57,12 @@ void main() {
   late List<Map<String, dynamic>> olaylar;
   late List<String> olaySorgulari;
 
+  /// /me ve /circles'taki çemberler (boşsa hesap çembersiz)
+  late List<Map<String, dynamic>> cemberler;
+
+  /// POST /me/push-test yanıtı
+  late Map<String, dynamic> denemeYaniti;
+
   MockClient sunucu() => MockClient((r) async {
         final yol = r.url.path.replaceFirst('/api/v1', '');
         Object govde = {};
@@ -70,10 +76,22 @@ void main() {
           govde = {
             'user': {'id': 1, 'name': 'Ben', 'email': 'a@b.c'},
             'consents': {'push_abroad': rizaAcik, 'trip_summary': true},
-            'circles': [
-              {'id': 1, 'name': 'Aile', 'role': 'admin', 'sharing_enabled': true},
+            'circles': cemberler,
+          };
+        } else if (yol == '/circles' && r.method == 'GET') {
+          govde = {'circles': cemberler};
+        } else if (yol == '/circles' && r.method == 'POST') {
+          cemberler = [
+            {'id': 1, 'name': 'Aile', 'role': 'admin', 'sharing_enabled': true},
+          ];
+          govde = {
+            'circle': {'id': 1, 'name': 'Aile', 'my_role': 'admin'},
+            'members': [
+              {'id': 1, 'name': 'Ben', 'is_me': true},
             ],
           };
+        } else if (yol == '/me/push-test') {
+          govde = denemeYaniti;
         } else if (yol == '/features') {
           govde = {'flags': {}, 'premium': {'active': false}};
         } else if (yol == '/circles/1') {
@@ -116,6 +134,10 @@ void main() {
     bildirimler = [];
     olaylar = [];
     olaySorgulari = [];
+    cemberler = [
+      {'id': 1, 'name': 'Aile', 'role': 'admin', 'sharing_enabled': true},
+    ];
+    denemeYaniti = {};
     FlutterLocalNotificationsPlatform.instance = IOSFlutterLocalNotificationsPlugin();
     final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     m.setMockMethodCallHandler(
@@ -251,6 +273,102 @@ void main() {
       expect(kayitSayisi, 2);
     });
 
+    testWidgets('sunucu jetonu saklamadıysa (push_token_saved: false) çalışmıyor sayılır, yeniden denenmez', (t) async {
+      kayitYaniti = {...kayitYaniti, 'push_token_saved': false};
+      final degisimler = <bool>[];
+      void dinle() => degisimler.add(PushService.active);
+      PushService.degisti.addListener(dinle);
+      addTearDown(() => PushService.degisti.removeListener(dinle));
+      await PushService.enable(Api(client: sunucu()));
+      expect(PushService.active, isFalse, reason: 'SOS yedek denetimi açık kalmalı');
+      expect(PushService.kayitReddedildi, isTrue);
+      expect(degisimler, isNot(contains(true)));
+      expect(kayitSayisi, 1);
+      await t.pump(const Duration(hours: 2));
+      await bosalt(t);
+      expect(kayitSayisi, 1, reason: 'aynı yanıt gelirdi: sonsuz yeniden deneme yok');
+
+      // Rıza yeniden verildi (setPushConsent enable'ı yeniden çağırır): bu kez saklandı
+      kayitYaniti = {...kayitYaniti, 'push_token_saved': true};
+      await PushService.enable(Api(client: sunucu()), izinIste: false);
+      expect(PushService.active, isTrue);
+      expect(PushService.kayitReddedildi, isFalse);
+    });
+
+    testWidgets('push_token_saved alanı yoksa (eski sunucu) kayıt başarılıysa çalışıyor sayılır', (t) async {
+      kayitYaniti = {'ok': true, 'device_id': 1, 'channel_schema': LocalNotifications.kanalSemasi};
+      await PushService.enable(Api(client: sunucu()));
+      expect(PushService.active, isTrue);
+      expect(PushService.kayitReddedildi, isFalse);
+    });
+
+    testWidgets('disable reddedildi bayrağını temizler', (t) async {
+      kayitYaniti = {...kayitYaniti, 'push_token_saved': false};
+      await PushService.enable(Api(client: sunucu()));
+      expect(PushService.kayitReddedildi, isTrue);
+      await PushService.disable();
+      expect(PushService.kayitReddedildi, isFalse);
+    });
+
+    testWidgets('bildirim denemesi bu cihazın jetonunu kayıtsız bulursa: çalışmıyor sayılır, jeton yenilenip yeniden kaydedilir', (t) async {
+      final api = Api(client: sunucu());
+      await PushService.enable(api, izinIste: false);
+      expect(PushService.active, isTrue);
+      expect(kayitSayisi, 1);
+      final degisimler = <bool>[];
+      void dinle() => degisimler.add(PushService.active);
+      PushService.degisti.addListener(dinle);
+      addTearDown(() => PushService.degisti.removeListener(dinle));
+      push.token = 'J2';
+      await PushService.jetonGecersiz();
+      expect(degisimler.first, isFalse, reason: 'önce SOS yedeği açılır');
+      expect(push.silindi, 1, reason: 'eski jeton silinir');
+      expect(kayitSayisi, 2);
+      expect(sonKayit?['push_token'], 'J2');
+      expect(PushService.active, isTrue);
+      expect(PushService.sunucuJetonuGecersiz, isFalse, reason: 'yeni jeton kaydedildi');
+
+      // Rıza bu süreçte kapalıysa bir şey yapılmaz
+      await PushService.disable();
+      await PushService.jetonGecersiz();
+      expect(kayitSayisi, 2);
+    });
+
+    testWidgets('deneme yanıtında bu cihaz UNREGISTERED ise AppState yeniden kaydı başlatır; başka cihazınki başlatmaz', (t) async {
+      late AppState app;
+      http.runWithClient(() => app = AppState(), sunucu);
+      await PushService.enable(app.api, izinIste: false);
+      expect(kayitSayisi, 1);
+      denemeYaniti = {
+        'fcm_enabled': true,
+        'consent': true,
+        'devices': 2,
+        'with_token': 2,
+        'current_has_token': true,
+        'results': [
+          {'platform': 'ios', 'current': true, 'ok': true, 'status': 200},
+          {'platform': 'android', 'current': false, 'ok': false, 'status': 404, 'error': 'UNREGISTERED'},
+        ],
+      };
+      await app.pushTesti();
+      await bosalt(t);
+      expect(kayitSayisi, 1);
+      expect(push.silindi, 0);
+      denemeYaniti = {
+        ...denemeYaniti,
+        'results': [
+          {'platform': 'ios', 'current': true, 'ok': false, 'status': 404, 'error': 'UNREGISTERED'},
+        ],
+      };
+      final sonuc = await app.pushTesti();
+      await bosalt(t);
+      expect(sonuc.buCihazJetonuSilindi, isTrue);
+      expect(push.silindi, 1);
+      expect(kayitSayisi, 2);
+      await PushService.disable();
+      app.dispose();
+    });
+
     testWidgets('disable: kapanır, jeton silinir, yeniden deneme durur', (t) async {
       kayitBasarili = false;
       await PushService.enable(Api(client: sunucu()));
@@ -260,6 +378,58 @@ void main() {
       expect(push.silindi, 1);
       await t.pump(const Duration(hours: 1));
       expect(kayitSayisi, 1);
+    });
+  });
+
+  group('Çembersiz hesap', () {
+    testWidgets('rıza varsa çember yokken de jeton kaydedilir; çember kurulunca kayıt sürer', (t) async {
+      cemberler = [];
+      late AppState app;
+      http.runWithClient(() => app = AppState(), sunucu);
+      await app.bootstrap();
+      await bosalt(t);
+      expect(app.status, AppStatus.needsCircle);
+      expect(kayitSayisi, 1, reason: 'çember beklenmeden kaydedilir');
+      expect(sonKayit?['push_token'], 'J');
+      expect(PushService.active, isTrue);
+      expect(push.izinIstendi, 0, reason: 'çember kurma ekranına sistem izin penceresi binmez (izin ana ekranda istenir)');
+
+      await app.createCircle('Aile');
+      await bosalt(t);
+      expect(app.status, AppStatus.ready);
+      expect(PushService.active, isTrue, reason: 'ilk SOS push ile gelebilir (uygulama yeniden açılmadan)');
+      expect(kayitSayisi, 1);
+      await PushService.disable();
+      app.dispose();
+    });
+
+    testWidgets('rıza başka cihazdan geri alındıysa çembersiz hesapta da bu süreçteki kayıt kapatılır', (t) async {
+      await PushService.enable(Api(client: sunucu()), izinIste: false);
+      expect(PushService.acik, isTrue);
+      cemberler = [];
+      rizaAcik = false;
+      late AppState app;
+      http.runWithClient(() => app = AppState(), sunucu);
+      await app.bootstrap();
+      await bosalt(t);
+      expect(app.status, AppStatus.needsCircle);
+      expect(PushService.acik, isFalse);
+      expect(PushService.active, isFalse);
+      expect(push.silindi, 1, reason: 'jeton silinir');
+      app.dispose();
+    });
+
+    testWidgets('rıza yoksa çembersiz hesapta da jeton kaydedilmez', (t) async {
+      cemberler = [];
+      rizaAcik = false;
+      late AppState app;
+      http.runWithClient(() => app = AppState(), sunucu);
+      await app.bootstrap();
+      await bosalt(t);
+      expect(app.status, AppStatus.needsCircle);
+      expect(kayitSayisi, 0);
+      expect(PushService.acik, isFalse);
+      app.dispose();
     });
   });
 
@@ -381,6 +551,18 @@ void main() {
       await bosalt(t);
       expect(PushService.active, isFalse);
       expect(gosterilen(), [101]);
+      await PushService.disable();
+      app.dispose();
+    }, variant: _ios);
+
+    testWidgets('rıza açık ama sunucu jetonu saklamadı (push_token_saved: false): kaçırılan olay gösterilir', (t) async {
+      kayitYaniti = {...kayitYaniti, 'push_token_saved': false};
+      final app = await ac(t);
+      app.setForeground(true);
+      await bosalt(t);
+      expect(PushService.active, isFalse);
+      expect(PushService.kayitReddedildi, isTrue);
+      expect(gosterilen(), [101], reason: 'push ile gelmemiştir');
       await PushService.disable();
       app.dispose();
     }, variant: _ios);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api.dart';
 import '../config.dart';
@@ -106,6 +107,12 @@ class PushService {
   /// Başarılı bir kayıtta ya da disable() ile temizlenir.
   static bool sunucuJetonuGecersiz = false;
 
+  /// Sunucu son kayıtta jetonu saklamadı (POST /devices > push_token_saved: false; sunucuda
+  /// push_abroad rızası yok, ör. başka cihazdan geri alındı). Push çalışmıyor sayılır ve yeniden
+  /// denenmez (aynı yanıt gelirdi); rıza yeniden verilince [enable] yeniden kaydeder.
+  /// Başarılı bir kayıtta ya da [disable] ile temizlenir.
+  static bool kayitReddedildi = false;
+
   static bool get available => arka != null || _options() != null;
 
   static Future<void> initFirebase() async {
@@ -154,8 +161,9 @@ class PushService {
       final token = await _arka.jeton();
       if (nesil != _nesil) return;
       _dinleyicileriKur(api);
-      // Jeton yok (ör. APNs kaydı henüz yok) ya da kayıt başarısız: yeniden denenir
-      if (token != null && await _kaydet(api, token, nesil)) return;
+      // Jeton yok (ör. APNs kaydı henüz yok) ya da kayıt başarısız: yeniden denenir.
+      // Sunucu jetonu bilerek saklamadıysa (rıza yok) yeniden denenmez.
+      if (token != null && await _kaydet(api, token, nesil) != _Kayit.hata) return;
       _basarisiz(api, nesil);
     } catch (e) {
       debugPrint('Bildirim jetonu alınamadı: $e');
@@ -172,6 +180,24 @@ class PushService {
     unawaited(enable(api, izinIste: false));
   }
 
+  /// Sunucu bu cihazın jetonunu kayıtsız bulup sildi (bildirim denemesinde UNREGISTERED): push çalışmıyor
+  /// sayılır (SOS yedek denetimi açılır, kaçırılan olaylar uygulama içinden gösterilir); eski jeton
+  /// silinir, yenisi alınıp kaydedilir. Rıza bu süreçte kapalıysa bir şey yapılmaz.
+  static Future<void> jetonGecersiz() async {
+    final api = _api;
+    if (!_acik || api == null) return;
+    sunucuJetonuGecersiz = true;
+    _aktif(false);
+    final nesil = _nesil;
+    try {
+      await _arka.jetonuSil();
+    } catch (e) {
+      debugPrint('Geçersiz bildirim jetonu silinemedi: $e');
+    }
+    if (nesil != _nesil) return;
+    await enable(api, izinIste: false);
+  }
+
   static void _basarisiz(Api api, int nesil) {
     if (nesil != _nesil) return;
     _aktif(false);
@@ -184,7 +210,7 @@ class PushService {
     _jetonYenileme ??= FirebaseMessaging.instance.onTokenRefresh.listen((t) async {
       final nesil = _nesil;
       // Yeni jeton kaydedilemedi: sunucudaki eskisi artık geçersiz
-      if (!await _kaydet(api, t, nesil)) {
+      if (await _kaydet(api, t, nesil) == _Kayit.hata) {
         if (nesil == _nesil) sunucuJetonuGecersiz = true;
         _basarisiz(api, nesil);
       }
@@ -211,6 +237,7 @@ class PushService {
     _api = null;
     _aktif(false);
     sunucuJetonuGecersiz = false;
+    kayitReddedildi = false;
     _yenidenDeneme?.cancel();
     _yenidenDeneme = null;
     _denemeSayisi = 0;
@@ -224,23 +251,31 @@ class PushService {
     } catch (_) {}
   }
 
-  static Future<bool> _kaydet(Api api, String token, int nesil) async {
+  static Future<_Kayit> _kaydet(Api api, String token, int nesil) async {
     try {
       final yanit = await _register(api, token);
       // Sunucu şemayı kaydettiyse artık yeni kanal adlarını gönderir: eskileri kaldır.
       // Onaylamadıysa (eski ya da geri alınmış sunucu) eski adlara göndermeyi sürdürür: kanallar kalır.
       final sema = yanit['channel_schema'];
       if (sema is int && sema >= LocalNotifications.kanalSemasi) await LocalNotifications.eskiKanallariSil();
-      if (nesil != _nesil) return true;
-      _aktif(true);
-      sunucuJetonuGecersiz = false;
+      if (nesil != _nesil) return _Kayit.tamam;
       _denemeSayisi = 0;
       _yenidenDeneme?.cancel();
       _yenidenDeneme = null;
-      return true;
+      // İstek başarılı ama jeton saklanmadı (sunucuda rıza yok): push gelmez, SOS yedek denetimi açık
+      // kalmalı. Alanı göndermeyen eski sunucuda eski davranış (kayıt başarılıysa çalışıyor).
+      if (yanit['push_token_saved'] == false) {
+        kayitReddedildi = true;
+        _aktif(false);
+        return _Kayit.reddedildi;
+      }
+      kayitReddedildi = false;
+      _aktif(true);
+      sunucuJetonuGecersiz = false;
+      return _Kayit.tamam;
     } catch (e) {
       debugPrint('Bildirim jetonu sunucuya kaydedilemedi: $e');
-      return false;
+      return _Kayit.hata;
     }
   }
 
@@ -258,6 +293,7 @@ class PushService {
   @visibleForTesting
   static void testIcinSifirla() {
     sunucuJetonuGecersiz = false;
+    kayitReddedildi = false;
     _nesil++;
     _acik = false;
     _api = null;
@@ -295,6 +331,24 @@ class PushService {
           : LocalNotifications.kanal(m.data['type']?.toString() ?? ''),
     );
   }
+}
+
+/// Jeton kaydının sonucu: kaydedildi, istek başarısız (yeniden denenir), sunucu jetonu saklamadı
+enum _Kayit { tamam, hata, reddedildi }
+
+/// Push rızası sorusunun (PushRizasiSorusu) bu cihazda bu hesaba sorulup sorulmadığı
+/// (SharedPreferences, hesap başına: rıza kişiye ait, aynı telefonda giriş yapan başka birine de
+/// ayrıca sorulur). Küçük güncelleme sorusunun kaydından (OtaRizaSorusuKaydi) ayrıdır.
+abstract final class PushRizaSorusuKaydi {
+  /// Sorunun metin sürümü (PUT /me/consents > push_abroad_version): sunucu rızayı bu metnin sürümüyle
+  /// kaydeder. Metin değişirse sunucudaki PUSH_PROMPT_CONSENT_VERSION ile birlikte yükseltilir.
+  static const metinSurumu = '2026-12-push-v1';
+
+  static String anahtar(int kullanici) => 'an_push_soruldu_$kullanici';
+
+  static Future<bool> soruldu(int kullanici) async => await SharedPreferencesAsync().getBool(anahtar(kullanici)) == true;
+
+  static Future<void> isaretle(int kullanici) => SharedPreferencesAsync().setBool(anahtar(kullanici), true);
 }
 
 /// Push'un platform tarafı (testte sahtesi kullanılır)

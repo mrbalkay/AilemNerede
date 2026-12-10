@@ -20,6 +20,7 @@ import '../services/kaza_algilama.dart';
 import '../services/kaza_yonlendirme.dart';
 import '../services/sos_yedek.dart';
 import '../services/push.dart';
+import '../services/push_testi.dart';
 import '../widgets/common.dart';
 import '../screens/kaza_algilama_ekrani.dart' show kazaRizasiGovdesi;
 import '../screens/yolculuk_rizasi.dart';
@@ -340,14 +341,22 @@ class AppState extends ChangeNotifier {
           tripSummary: tripSummary),
       'device': await _device(),
     });
-    // Kayıt ekranı güncelleme rızasını sordu: ana ekranda yeniden sorulmaz. Ana ekran açılmadan
-    // (_afterAuth hazır duruma geçirmeden) işaretlenir.
+    // Kayıt ekranı güncelleme ve bildirim (push) rızalarını sordu: ana ekranda yeniden sorulmaz (kutuyu
+    // boş bırakan kişiye aynı rıza hemen yeniden sorulmasın). Ana ekran açılmadan (_afterAuth hazır
+    // duruma geçirmeden) işaretlenir.
     final uid = ((r['user'] as Map?)?['id'] as num?)?.toInt();
     if (otaPlatformu && uid != null) {
       try {
         await OtaRizaSorusuKaydi.isaretle(uid);
       } catch (e) {
         debugPrint('Güncelleme rızası sorusu işaretlenemedi: $e');
+      }
+    }
+    if (PushService.available && uid != null) {
+      try {
+        await PushRizaSorusuKaydi.isaretle(uid);
+      } catch (e) {
+        debugPrint('Bildirim rızası sorusu işaretlenemedi: $e');
       }
     }
     await _afterAuth(r);
@@ -401,6 +410,17 @@ class AppState extends ChangeNotifier {
     circles = (r['circles'] as List).map((c) => CircleSummary.fromJson(c as Map<String, dynamic>)).toList();
     _paylasimiHatirla();
     await _loadFeatures();
+    // Push kaydı arka planda sürer; sonucu (PushService.degisti) arka plan yoklamasını yeniden
+    // değerlendirir. Başsız motorda bildirim izni sorulmaz. Rıza başka cihazdan geri alındıysa
+    // bu süreçteki kayıt kapatılır. Çember yokken de kaydedilir: çember kurulunca ya da katılınca
+    // (uygulama yeniden açılmadan) gelen ilk SOS da push ile ulaşsın. Çember yokken bildirim izni
+    // penceresi açılmaz (çember kurma ekranına binmesin): jeton izinsiz de alınır, izin ana ekrandaki
+    // ilk sorularda istenir.
+    if (pushAbroadConsent) {
+      unawaited(PushService.enable(api, izinIste: !arkaPlan && circles.isNotEmpty));
+    } else if (PushService.acik) {
+      unawaited(PushService.disable());
+    }
     if (circles.isEmpty) {
       selectedCircleId = null;
       detail = null;
@@ -409,14 +429,6 @@ class AppState extends ChangeNotifier {
     }
     final saved = await _prefs.getInt('an_selected_circle');
     selectedCircleId = circles.any((c) => c.id == saved) ? saved : circles.first.id;
-    // Push kaydı arka planda sürer; sonucu (PushService.degisti) arka plan yoklamasını yeniden
-    // değerlendirir. Başsız motorda bildirim izni sorulmaz. Rıza başka cihazdan geri alındıysa
-    // bu süreçteki kayıt kapatılır.
-    if (pushAbroadConsent) {
-      unawaited(PushService.enable(api, izinIste: !arkaPlan));
-    } else if (PushService.acik) {
-      unawaited(PushService.disable());
-    }
     _set(AppStatus.ready);
     try {
       await Future.wait([refreshDetail(), refreshPlaces(), _olaylariHazirla(kayitliIlk: true)]);
@@ -783,9 +795,20 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setPushConsent(bool granted) async {
-    await api.put('/me/consents', {'push_abroad': granted});
+  /// Bildirim (push) rızası. [metinSurumu]: ana ekrandaki rıza sorusunun metin sürümü
+  /// ([PushRizaSorusuKaydi.metinSurumu]); sunucu rızayı o metnin sürümüyle kaydeder. Kişi bir kez karar verdi
+  /// (açtı ya da kapattı): ana ekrandaki soru bu cihazda bu hesaba artık sorulmaz.
+  Future<void> setPushConsent(bool granted, {String? metinSurumu}) async {
+    await api.put('/me/consents', {'push_abroad': granted, 'push_abroad_version': ?metinSurumu});
     pushAbroadConsent = granted;
+    final uid = user?.id;
+    if (uid != null) {
+      try {
+        await PushRizaSorusuKaydi.isaretle(uid);
+      } catch (e) {
+        debugPrint('Bildirim rızası sorusu işaretlenemedi: $e');
+      }
+    }
     if (granted) {
       await PushService.enable(api);
     } else {
@@ -794,6 +817,16 @@ class AppState extends ChangeNotifier {
     // Push durumu arka plan yoklamasının gerekip gerekmediğini değiştirir
     _startPolling();
     notifyListeners();
+  }
+
+  /// Bildirim denemesi (POST /me/push-test): sunucu kişinin jetonlu cihazlarına hemen bir deneme
+  /// bildirimi gönderir ve cihaz başına sonucu döner (Hesap ayarları > Bildirimler)
+  /// Sunucu bu cihazın jetonunu kayıtsız bulup sildiyse push çalışmıyor sayılır (SOS yedeği açılır) ve
+  /// yeni jetonla yeniden kaydedilir.
+  Future<PushTestSonucu> pushTesti() async {
+    final sonuc = PushTestSonucu.fromJson(await api.post('/me/push-test', {}));
+    if (sonuc.buCihazJetonuSilindi) unawaited(PushService.jetonGecersiz());
+    return sonuc;
   }
 
   // ---------------- Konum paylaşımı ----------------
@@ -1081,7 +1114,9 @@ class AppState extends ChangeNotifier {
     if (yeni.isEmpty) return;
     final push = PushService.active;
     // Push bu cihazda hiç kurulamıyorsa kaçırılan olaylar push ile de gelmemiştir
-    final telafiPushIle = pushAbroadConsent && PushService.available && !PushService.sunucuJetonuGecersiz;
+    // Sunucu jetonu saklamadıysa (kayitReddedildi) da push ile gelmemişlerdir
+    final telafiPushIle =
+        pushAbroadConsent && PushService.available && !PushService.sunucuJetonuGecersiz && !PushService.kayitReddedildi;
     final simdi = DateTime.now();
     final yerOnbellek = <int, List<Place>?>{};
     final gorulen = <String>{};
