@@ -17,6 +17,7 @@ import '../widgets/afet.dart';
 import '../widgets/common.dart';
 import 'afet_ekrani.dart';
 import 'bildirim_sesleri_ekrani.dart';
+import 'deprem_dudugu_ekrani.dart';
 
 /// e-Devlet "Acil Toplanma Alanı Sorgulama" (resmî açık veri olmayan bölgeler için)
 final eDevletToplanmaAdresi = Uri.parse('https://www.turkiye.gov.tr/afet-ve-acil-durum-yonetimi-acil-toplanma-alani-sorgulama');
@@ -243,6 +244,18 @@ class _AfetHazirligiEkraniState extends State<AfetHazirligiEkrani> {
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AfetEkrani(circleId: _cember!))),
             ),
           ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+          child: ListTile(
+            key: const ValueKey('hazirlik-duduk'),
+            leading: const Icon(Icons.campaign_rounded, color: AfetRenk.bant, size: 32),
+            title: Text(tx('Deprem düdüğü', 'Earthquake whistle'), style: const TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: Text(tx('İnternetsiz çalışır: mahsur kalırsan yerini duyurmak için yüksek sesli düdük, ışık ve titreşim.',
+                'Works without internet: a loud whistle, light and vibration to show where you are if you are trapped.')),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => depremDuduguAc(context),
+          ),
+        ),
         _Bolum(tx('Aile buluşma noktaları', 'Family meeting points')),
         _aciklama(tx('Telefonlar çalışmazsa ailenin buluşacağı yerler. En fazla ${BulusmaNoktasi.enFazla}.',
             'Where your family meets if phones don\'t work. Up to ${BulusmaNoktasi.enFazla}.')),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/dil.dart';
+import '../screens/deprem_dudugu_ekrani.dart';
 import '../services/yasam_dongusu.dart';
 import '../theme.dart';
 import 'common.dart';
@@ -74,7 +75,8 @@ class _BaglantiYokEkraniState extends State<BaglantiYokEkrani> {
     return Scaffold(
       body: SafeArea(
         child: Center(
-          child: Padding(
+          // Küçük ekranda ve büyük yazıda kaydırılabilir
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(32),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const Icon(Icons.wifi_off_rounded, size: 56, color: Renk.gri),
@@ -94,6 +96,15 @@ class _BaglantiYokEkraniState extends State<BaglantiYokEkrani> {
               ),
               const SizedBox(height: 24),
               BusyButton(label: tx('Tekrar dene', 'Try again'), onPressed: widget.onTekrarDene),
+              const SizedBox(height: 12),
+              // İnternet yokken de çalışır (deprem sonrası şebeke çökmüş olabilir)
+              OutlinedButton.icon(
+                key: const ValueKey('baglanti-duduk'),
+                style: OutlinedButton.styleFrom(foregroundColor: DudukRenk.koyu, side: const BorderSide(color: DudukRenk.koyu, width: 1.5)),
+                onPressed: () => depremDuduguAc(context),
+                icon: const Icon(Icons.campaign_rounded),
+                label: Text(tx('Deprem düdüğü', 'Earthquake whistle')),
+              ),
               const SizedBox(height: 8),
               TextButton(onPressed: widget.onCikis, child: Text(tx('Çıkış yap', 'Log out'))),
             ]),

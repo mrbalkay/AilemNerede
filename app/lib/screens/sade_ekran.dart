@@ -19,6 +19,7 @@ import '../widgets/sade_olcek.dart';
 import '../widgets/sos.dart';
 import 'afet_ekrani.dart';
 import 'afet_hazirligi_ekrani.dart';
+import 'deprem_dudugu_ekrani.dart';
 import 'map_tab.dart';
 
 /// Sade görünüm: akıllı telefonu az kullanan aile üyeleri için tek ekran, alt menü yok.
@@ -346,6 +347,15 @@ class _SadeEkranState extends State<SadeEkran> {
                 metin: tx('Yardım çağır', 'Call for help'),
                 anlam: tx('Yardım çağır: ailene acil uyarı gönder', 'Call for help: send an emergency alert to your family'),
                 onTap: () => sosGonder(context, sade: true),
+              ),
+              const SizedBox(height: 12),
+              _BuyukDugme(
+                key: const ValueKey('sade-duduk'),
+                renk: DudukRenk.koyu,
+                simge: Icons.campaign_rounded,
+                metin: tx('Deprem düdüğü', 'Earthquake whistle'),
+                anlam: tx('Deprem düdüğü: yüksek sesli düdük çal, internet gerekmez', 'Earthquake whistle: sound a loud whistle, no internet needed'),
+                onTap: () => depremDuduguAc(context),
               ),
               _Baslik(tx('Ailem', 'My family')),
               if (d == null)

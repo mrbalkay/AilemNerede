@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../widgets/afet.dart';
 import '../widgets/common.dart';
 import '../widgets/kisi_ekle_butonu.dart';
+import 'deprem_dudugu_ekrani.dart';
 import '../widgets/sos.dart';
 import 'afet_ekrani.dart';
 import 'circle_screen.dart';
@@ -379,6 +380,11 @@ class _MapTabState extends State<MapTab> {
         ),
       ),
 
+      // Sol altta, harita atfının üstünde: internetsiz de çalışan deprem düdüğü. Sağ sütuna
+      // konmaz: orası küçük ekranda zaten sığmıyor, SOS daha da küçülürdü.
+      if (dudukSigar(MediaQuery.of(context)))
+        Positioned(left: 12, bottom: duduguAltBosluk, child: const HaritaUstu(child: DepremDuduguButonu())),
+
       // Üye listesi
       DraggableScrollableSheet(
         initialChildSize: 0.28,
@@ -699,6 +705,14 @@ class _RoundButton extends StatelessWidget {
 /// (alt panelin üstü), üstte durum çubuğu ve üst çubuk (çember seçici, yaklaşık 72) kalır. Alt
 /// gezinme çubuğu (80) ve alt güvenli alan gövdeye dahil değildir. Çok küçük ekranda bile en az
 /// 160 bırakılır (düğmeler okunmaz olacak kadar küçülmesin).
+/// Haritadaki düdük düğmesinin alttan uzaklığı: sol kenardaki harita atfının (250) üstünde
+const duduguAltBosluk = 296.0;
+
+/// Düdük düğmesi üst çubuğun altına sığıyor mu (yatay ekranda sığmaz; düdük o zaman sade
+/// görünüm, afet ekranı ve afet hazırlığından açılır). Düğme yaklaşık 80 yüksekliğindedir.
+@visibleForTesting
+bool dudukSigar(MediaQueryData mq) => mq.size.height - mq.padding.bottom - 80 - duduguAltBosluk - 80 >= mq.padding.top + 72;
+
 @visibleForTesting
 double sagSutunYuksekligi(MediaQueryData mq) =>
     max(160, mq.size.height - mq.padding.bottom - 80 - 250 - (mq.padding.top + 72));

@@ -1,0 +1,365 @@
+// Deprem düdüğü: üretilen WAV (iOS bildirim sesi kuralları), SOS deseni, titreşim deseni,
+// iOS ses klasörü, ekranın başlatıp durdurması, uyarı metinleri, giriş düğmeleri ve OTA'ya
+// uygun simgeler.
+import 'dart:async';
+import 'dart:io';
+
+import 'package:ailemnerede/l10n/dil.dart';
+import 'package:ailemnerede/screens/deprem_dudugu_ekrani.dart';
+import 'package:ailemnerede/screens/map_tab.dart' show dudukSigar;
+import 'package:ailemnerede/services/deprem_dudugu.dart';
+import 'package:ailemnerede/widgets/kisi_ekle_butonu.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+String _ascii(Uint8List b, int bas, int uzunluk) => String.fromCharCodes(b.sublist(bas, bas + uzunluk));
+
+void main() {
+  setUp(() => Dil.testIcin('tr'));
+  tearDown(() => Dil.testIcin('tr'));
+
+  group('WAV', () {
+    final wav = DepremDudugu.wavUret();
+    final v = ByteData.sublistView(wav);
+
+    test('geçerli 16 bit tek kanal PCM başlığı', () {
+      expect(_ascii(wav, 0, 4), 'RIFF');
+      expect(_ascii(wav, 8, 4), 'WAVE');
+      expect(_ascii(wav, 12, 4), 'fmt ');
+      expect(v.getUint16(20, Endian.little), 1, reason: 'PCM');
+      expect(v.getUint16(22, Endian.little), 1, reason: 'tek kanal');
+      expect(v.getUint32(24, Endian.little), DepremDudugu.ornekleme);
+      expect(v.getUint16(34, Endian.little), 16);
+      expect(_ascii(wav, 36, 4), 'data');
+      expect(v.getUint32(4, Endian.little), wav.length - 8);
+      expect(v.getUint32(40, Endian.little), wav.length - 44);
+    });
+
+    test('boyut önceden bilinir (yarım dosya yeniden üretilir)', () {
+      expect(wav.length, DepremDudugu.wavBoyutu());
+    });
+
+    test('iOS bildirim sesi 30 saniyeden kısa', () {
+      final saniye = (wav.length - 44) / 2 / DepremDudugu.ornekleme;
+      expect(saniye, lessThan(30));
+      expect(saniye, greaterThan(20));
+      expect(DepremDudugu.sesSuresi.inMilliseconds, closeTo(saniye * 1000, 5));
+    });
+
+    test('ötüşte gür (neredeyse tam ölçek), aralarda sessiz', () {
+      int ornek(double t) => v.getInt16(44 + (t * DepremDudugu.ornekleme).round() * 2, Endian.little);
+      var enBuyuk = 0;
+      for (var n = 0; n < DepremDudugu.ornekleme * 0.3; n++) {
+        final o = v.getInt16(44 + n * 2, Endian.little).abs();
+        if (o > enBuyuk) enBuyuk = o;
+      }
+      expect(enBuyuk, greaterThan(30000), reason: 'ilk kısa ötüş gür olmalı');
+      // 0,3–0,5 arası sessizlik
+      expect(ornek(0.4), 0);
+      expect(ornek(DepremDudugu.desenSuresi - 0.5), 0, reason: 'desen sonu sessizliği');
+    });
+
+    test('ötüş başında tık sesi yok (yumuşak giriş)', () {
+      final ilk = v.getInt16(44, Endian.little).abs();
+      expect(ilk, lessThan(2000));
+    });
+  });
+
+  test('desen: üç kısa, üç uzun, üç kısa; çakışmasız ve desen süresinin içinde', () {
+    final d = DepremDudugu.desen;
+    expect(d, hasLength(9));
+    for (var i = 0; i < d.length; i++) {
+      expect(d[i].$2, greaterThan(d[i].$1));
+      if (i > 0) expect(d[i].$1, greaterThan(d[i - 1].$2));
+    }
+    expect(d.last.$2, lessThan(DepremDudugu.desenSuresi));
+    final sureler = [for (final a in d) a.$2 - a.$1];
+    for (final i in [0, 1, 2, 6, 7, 8]) {
+      expect(sureler[i], lessThan(0.5), reason: 'kısa ötüş $i');
+    }
+    for (final i in [3, 4, 5]) {
+      expect(sureler[i], greaterThan(0.7), reason: 'uzun ötüş $i');
+    }
+    expect(DepremDudugu.caliyorMu(0.1), isTrue);
+    expect(DepremDudugu.caliyorMu(0.4), isFalse);
+    expect(DepremDudugu.caliyorMu(DepremDudugu.desenSuresi + 0.1), isTrue, reason: 'desen yinelenir');
+  });
+
+  test('ışık en fazla saniyede 3 kez yanıp söner (ışığa duyarlılık)', () {
+    final d = DepremDudugu.desen;
+    for (var i = 1; i < d.length; i++) {
+      expect(d[i].$1 - d[i - 1].$1, greaterThanOrEqualTo(1 / 3), reason: 'ötüş $i');
+    }
+  });
+
+  test('titreşim deseni düdük desenine uyar', () {
+    final t = DepremDudugu.titresimDeseni;
+    expect(t.first, 0);
+    expect(t.reduce((a, b) => a + b), (DepremDudugu.desenSuresi * 1000).round());
+    expect(t[1], 300, reason: 'ilk kısa ötüş');
+    expect(t.where((x) => x == 900), hasLength(3), reason: 'üç uzun ötüş');
+  });
+
+  test('iOS ses klasörü: kapsayıcının Library/Sounds klasörü', () {
+    expect(DepremDudugu.iosSesKlasoru('/var/mobile/Containers/Data/Application/ABC/tmp/'), '/var/mobile/Containers/Data/Application/ABC/Library/Sounds');
+    expect(DepremDudugu.iosSesKlasoru('/var/mobile/Containers/Data/Application/ABC/tmp'), '/var/mobile/Containers/Data/Application/ABC/Library/Sounds');
+  });
+
+  test('Android kanalı alarm ses düzeyinde, en yüksek önemde, kendi kimliğiyle', () {
+    final k = DepremDudugu.kanal;
+    expect(k.id, 'deprem_dudugu');
+    expect(k.importance.value, 5);
+    expect(k.audioAttributesUsage.value, 4, reason: 'USAGE_ALARM');
+    expect(k.vibrationPattern, isNotNull);
+  });
+
+  group('ekran', () {
+    late ValueNotifier<bool> caliyor;
+    late int tazeleme;
+    setUp(() {
+      caliyor = ValueNotifier(false);
+      tazeleme = 0;
+    });
+
+    Future<(List<String>, Widget)> kur(WidgetTester t, {DudukSonuc sonuc = DudukSonuc.calindi, TargetPlatform platform = TargetPlatform.iOS}) async {
+      final olaylar = <String>[];
+      final ekran = DepremDuduguEkrani(
+        platform: platform,
+        caliyor: caliyor,
+        baslat: () async {
+          olaylar.add('baslat');
+          caliyor.value = true;
+          return sonuc;
+        },
+        durdur: () async {
+          olaylar.add('durdur');
+          caliyor.value = false;
+        },
+        tazele: () async => tazeleme++,
+      );
+      await t.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (c) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => ekran)),
+                child: const Text('aç'),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await t.tap(find.text('aç'));
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+      return (olaylar, ekran);
+    }
+
+    testWidgets("Durdur'a iki kez basmak alttaki ekranı kapatmaz", (t) async {
+      final (olaylar, _) = await kur(t);
+      await t.tap(find.byKey(const ValueKey('duduk-durdur')));
+      await t.tap(find.byKey(const ValueKey('duduk-durdur')), warnIfMissed: false);
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(olaylar.where((o) => o == 'durdur'), hasLength(1));
+      expect(find.text('aç'), findsOneWidget, reason: 'alttaki ekran yerinde kalmalı');
+    });
+
+    testWidgets('düdük başka yerden susturulunca (bildirime dokunma) ekran kapanır', (t) async {
+      final (olaylar, _) = await kur(t);
+      caliyor.value = false;
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.byType(DepremDuduguEkrani), findsNothing);
+      expect(find.text('aç'), findsOneWidget);
+      expect(olaylar, ['baslat'], reason: 'zaten sustu: yeniden durdurulmaz');
+    });
+
+    testWidgets('üstünde başka ekran açıkken düdük susturulursa yalnızca düdük ekranı kapanır', (t) async {
+      await kur(t);
+      final nav = t.state<NavigatorState>(find.byType(Navigator));
+      unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('afet ekranı')))));
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+      caliyor.value = false;
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.text('afet ekranı'), findsOneWidget, reason: 'üstteki ekran kapanmamalı');
+      expect(find.byType(DepremDuduguEkrani, skipOffstage: false), findsNothing, reason: 'düdük ekranı kaldırılmalı');
+      nav.pop();
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.text('aç'), findsOneWidget);
+    });
+
+    testWidgets('ses başlarken "başlatılıyor" yazar, çalıyor demez', (t) async {
+      final bekle = Completer<DudukSonuc>();
+      await t.pumpWidget(MaterialApp(
+        home: DepremDuduguEkrani(baslat: () => bekle.future, durdur: () async {}, tazele: () async {}, caliyor: caliyor),
+      ));
+      await t.pump(const Duration(milliseconds: 100));
+      expect(find.text('Düdük başlatılıyor…'), findsOneWidget);
+      expect(find.textContaining('Düdük çalıyor'), findsNothing);
+      bekle.complete(DudukSonuc.calindi);
+      await t.pump(const Duration(milliseconds: 100));
+      expect(find.textContaining('Düdük çalıyor'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('ekran açıkken ses saniyede bir tazelenir', (t) async {
+      await kur(t);
+      final once = tazeleme;
+      for (var i = 0; i < 60; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      expect(tazeleme - once, inInclusiveRange(2, 4));
+      await t.tap(find.byKey(const ValueKey('duduk-durdur')));
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+    });
+
+    testWidgets('iOS: uygulamanın bildirim sesleri kapalıysa nedeni ve Ayarları aç; kilit bilgisi yazmaz', (t) async {
+      await kur(t, sonuc: DudukSonuc.sesKapali);
+      expect(find.textContaining('bildirim sesleri kapalı'), findsOneWidget);
+      expect(find.text('Ayarları aç'), findsOneWidget);
+      expect(find.textContaining('Telefon kilitlense de'), findsNothing);
+      expect(find.textContaining('Düdük çalıyor'), findsNothing);
+      await t.tap(find.byKey(const ValueKey('duduk-durdur')));
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+    });
+
+    testWidgets('açılınca çalar, Durdur susturur ve kapatır', (t) async {
+      final (olaylar, _) = await kur(t);
+      expect(olaylar, ['baslat']);
+      expect(find.text('Deprem düdüğü'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('duduk-durdur')));
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(olaylar, ['baslat', 'durdur'], reason: 'bir kez durdurulmalı');
+      expect(find.byType(DepremDuduguEkrani), findsNothing);
+    });
+
+    testWidgets('geri ile kapanınca da susar', (t) async {
+      final (olaylar, _) = await kur(t);
+      final nav = t.state<NavigatorState>(find.byType(Navigator));
+      nav.pop();
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(olaylar, ['baslat', 'durdur']);
+    });
+
+    testWidgets('ekran düdük deseninde yanıp söner; kapatılınca sabit beyaz', (t) async {
+      await kur(t);
+      Color zemin() => t.widget<Scaffold>(find.descendant(of: find.byType(DepremDuduguEkrani), matching: find.byType(Scaffold))).backgroundColor!;
+      final renkler = <Color>{};
+      for (var i = 0; i < 30; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+        renkler.add(zemin());
+      }
+      expect(renkler, hasLength(2), reason: 'beyaz ve kırmızı arasında yanıp sönmeli');
+      await t.tap(find.byType(Switch));
+      await t.pump();
+      for (var i = 0; i < 20; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+        expect(zemin(), Colors.white);
+      }
+      await t.tap(find.byKey(const ValueKey('duduk-durdur')));
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+    });
+
+    testWidgets('iOS: sessiz mod uyarısı', (t) async {
+      await kur(t);
+      expect(find.textContaining('sessiz modu'), findsOneWidget);
+      expect(find.textContaining('Düdük çalıyor'), findsOneWidget);
+      expect(find.textContaining('Telefon kilitlense de'), findsOneWidget);
+      expect(find.text('Ayarları aç'), findsNothing);
+      await t.tap(find.byKey(const ValueKey('duduk-durdur')));
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+    });
+
+    testWidgets('Android: alarm ses düzeyi bilgisi', (t) async {
+      await kur(t, platform: TargetPlatform.android);
+      expect(find.textContaining('alarm ses düzeyinde'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('duduk-durdur')));
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+    });
+
+    testWidgets('izin yoksa nedeni ve Ayarları aç', (t) async {
+      await kur(t, sonuc: DudukSonuc.izinYok);
+      expect(find.textContaining('Bildirim izni kapalı'), findsOneWidget);
+      expect(find.text('Ayarları aç'), findsOneWidget);
+      expect(find.textContaining('yalnızca ekran açıkken yanar'), findsOneWidget);
+      expect(find.textContaining('Düdük çalıyor'), findsNothing, reason: 'ses yokken çalıyor denmez');
+      await t.tap(find.byKey(const ValueKey('duduk-durdur')));
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+    });
+
+    testWidgets('küçük ekranda ve büyük yazıda taşmaz; İngilizce', (t) async {
+      Dil.testIcin('en');
+      t.view.physicalSize = const Size(320, 568);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(320, 568), textScaler: TextScaler.linear(2)),
+          child: DepremDuduguEkrani(baslat: () async => DudukSonuc.izinYok, durdur: () async {}, tazele: () async {}, caliyor: ValueNotifier(false)),
+        ),
+      ));
+      await t.pump(const Duration(milliseconds: 100));
+      expect(t.takeException(), isNull);
+      expect(find.text('Earthquake whistle'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+  });
+
+  testWidgets('harita düğmesi: "Düdük" etiketi, erişilebilirlikte tam ad, dokununca ekran açılır', (t) async {
+    final h = t.ensureSemantics();
+    await t.pumpWidget(const MaterialApp(home: Scaffold(body: Center(child: DepremDuduguButonu()))));
+    expect(find.text('Düdük'), findsOneWidget);
+    expect(find.byIcon(Icons.campaign_rounded), findsOneWidget);
+    expect(t.getSemantics(find.byType(EtiketliYuvarlakDugme)), matchesSemantics(label: 'Deprem düdüğü', isButton: true, hasEnabledState: true, isEnabled: true, hasTapAction: true));
+    expect(t.getSize(find.byType(DepremDuduguButonu)).width, lessThanOrEqualTo(KisiEkleButonu.genislik));
+    h.dispose();
+    // Gerçek servis platform eklentisi ister: yalnızca ekranın açıldığına bakılır
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('flutter.baseflow.com/permissions/methods'),
+      (c) async => c.method == 'checkPermissionStatus' ? 0 : <int, int>{},
+    );
+    await t.tap(find.text('Düdük'));
+    await t.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.byType(DepremDuduguEkrani), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('duduk-durdur')));
+    await t.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.byType(DepremDuduguEkrani), findsNothing);
+    expect(DepremDudugu.caliyor.value, isFalse);
+  });
+
+  test('iOS penceresi: çalmış olanlar ve yaklaşık 4 dakika ileri; 64 sınırının çok altında', () {
+    final a = DepremDudugu.iosAraligi;
+    expect(DepremDudugu.iosHedef(Duration.zero), DepremDudugu.iosIleri + 1);
+    expect(a * DepremDudugu.iosIleri, greaterThan(const Duration(minutes: 3)));
+    // Bir saat sonra da bekleyen (henüz çalmamış) sayısı aynı kalır
+    final saat = const Duration(hours: 1);
+    final calmis = saat.inMilliseconds ~/ a.inMilliseconds + 1;
+    expect(DepremDudugu.iosHedef(saat) - calmis, DepremDudugu.iosIleri);
+    expect(DepremDudugu.iosIleri, lessThan(16));
+    expect(a, greaterThan(DepremDudugu.sesSuresi), reason: 'sesler üst üste binmez');
+  });
+
+  test('iOS: kilitliyken pencere tükendiyse boşluk anlaşılır (düdük baştan başlar)', () {
+    final a = DepremDudugu.iosAraligi;
+    final kurulan = DepremDudugu.iosHedef(const Duration(seconds: 30));
+    expect(DepremDudugu.iosBosluk(kurulan, const Duration(seconds: 31)), isFalse, reason: 'pencere sürüyor');
+    expect(DepremDudugu.iosBosluk(kurulan, a * kurulan), isTrue, reason: 'sıradaki an geldi: kurulmamış');
+    expect(DepremDudugu.iosBosluk(kurulan, const Duration(minutes: 10)), isTrue);
+  });
+
+  test('harita: düdük düğmesi dikey ekranda görünür, yatayda (sığmazsa) gizlenir', () {
+    expect(dudukSigar(const MediaQueryData(size: Size(375, 667), padding: EdgeInsets.only(top: 20))), isTrue);
+    expect(dudukSigar(const MediaQueryData(size: Size(320, 568), padding: EdgeInsets.only(top: 20))), isTrue);
+    expect(dudukSigar(const MediaQueryData(size: Size(430, 932), padding: EdgeInsets.only(top: 59, bottom: 34))), isTrue);
+    expect(dudukSigar(const MediaQueryData(size: Size(800, 411), padding: EdgeInsets.only(top: 24))), isFalse);
+  });
+
+  test('OTA: düdük dosyaları yalnızca mağaza sürümünde olan simgeleri kullanır', () {
+    // 1.2.5 mağaza sürümünde (2b103cd) zaten kullanılan simgeler: yeni simge yazı tipini değiştirir
+    const izinli = {'campaign_rounded', 'stop_circle_outlined', 'warning_amber_rounded', 'info_outline_rounded', 'settings_rounded', 'chevron_right_rounded'};
+    for (final yol in ['lib/screens/deprem_dudugu_ekrani.dart', 'lib/services/deprem_dudugu.dart']) {
+      final simgeler = RegExp(r'Icons\.([a-z_0-9]+)').allMatches(File(yol).readAsStringSync()).map((m) => m.group(1)!).toSet();
+      expect(izinli.containsAll(simgeler), isTrue, reason: '$yol: ${simgeler.difference(izinli)}');
+    }
+  });
+}

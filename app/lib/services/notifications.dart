@@ -9,6 +9,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../l10n/dil.dart';
 import 'bildirim_yonlendirme.dart';
+import 'deprem_dudugu.dart';
 import 'kaza_algilama.dart' show KazaYaniti;
 import 'kaza_yonlendirme.dart';
 import 'yasam_dongusu.dart';
@@ -387,6 +388,11 @@ class LocalNotifications {
     }
     if (r.payload == kazaYuku) {
       KazaYonlendirme.ekraniIste();
+      return;
+    }
+    // Deprem düdüğü bildirimine dokunmak düdüğü susturur (açık düdük ekranı da kapanır)
+    if (r.payload == DepremDudugu.yuk) {
+      unawaited(DepremDudugu.durdur());
       return;
     }
     BildirimYonlendirme.yukDokunuldu(r.payload);
