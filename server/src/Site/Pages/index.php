@@ -68,15 +68,15 @@ $indir = static function (string $ek = '') use ($appStore, $play, $t): void {
         <rect x="120" y="215" width="90" height="70" rx="6"/><rect x="380" y="20" width="100" height="135" rx="6"/>
       </g>
       <!-- yerler: Ev ve Okul -->
-      <circle cx="118" cy="412" r="38" fill="#17A398" fill-opacity=".14" stroke="#17A398" stroke-opacity=".5"/>
-      <circle cx="408" cy="128" r="44" fill="#F6C445" fill-opacity=".22" stroke="#E5AE1F" stroke-opacity=".7"/>
+      <circle cx="118" cy="412" r="38" fill="#0A7A70" fill-opacity=".14" stroke="#0A7A70" stroke-opacity=".5"/>
+      <circle cx="408" cy="128" r="44" fill="#F6B93B" fill-opacity=".22" stroke="#E5AE1F" stroke-opacity=".7"/>
       <circle class="okul-halka" cx="408" cy="128" r="44" fill="none" stroke="#E5AE1F" stroke-width="3"/>
-      <g font-family="Figtree, sans-serif" font-size="15" font-weight="700" fill="#0B4F4A">
+      <g font-family="Figtree, sans-serif" font-size="15" font-weight="700" fill="#073B37">
         <text x="<?= $t('82', '68') ?>" y="470"><?= $t('Ev', 'Home') ?></text>
         <text x="<?= $t('380', '372') ?>" y="70"><?= $t('Okul', 'School') ?></text>
       </g>
       <!-- rota -->
-      <path class="rota" d="M118 412 C 170 330, 250 330, 290 262 S 360 150, 408 128" fill="none" stroke="#0B4F4A" stroke-width="4"/>
+      <path class="rota" d="M118 412 C 170 330, 250 330, 290 262 S 360 150, 408 128" fill="none" stroke="#073B37" stroke-width="4"/>
       <!-- anne: evde -->
       <g transform="translate(150 395)">
         <circle r="21" fill="#fff"/><circle r="18" fill="#6C5CE7"/>
@@ -96,7 +96,7 @@ $indir = static function (string $ek = '') use ($appStore, $play, $t): void {
       </g>
     </svg>
     <div class="bildirim" aria-hidden="true">
-      <span class="ikon"><svg width="22" height="22" viewBox="0 0 48 48"><path fill="#fff" d="M24 3C13.5 3 6 10.8 6 20.6 6 33.4 24 46 24 46s18-12.6 18-25.4C42 10.8 34.5 3 24 3z"/><circle cx="24" cy="20" r="6" fill="#F6C445"/></svg></span>
+      <span class="ikon"><svg width="22" height="22" viewBox="0 0 48 48"><path fill="#fff" d="M24 3C13.5 3 6 10.8 6 20.6 6 33.4 24 46 24 46s18-12.6 18-25.4C42 10.8 34.5 3 24 3z"/><circle cx="24" cy="20" r="6" fill="#F6B93B"/></svg></span>
       <span><strong>📍 <?= $t('Okul', 'School') ?></strong><?= $t('Can vardı.', 'Can arrived.') ?></span>
       <time><?= $t('şimdi', 'now') ?></time>
     </div>

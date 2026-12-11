@@ -1,13 +1,22 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
 import 'package:material_ui/material_ui.dart';
 
-/// Ailem Nerede? renkleri — tanıtım sitesiyle aynı palet.
+/// Ailem Nerede? renkleri ("Sıcak yuva", 1.2.6) — tanıtım sitesi (site.css) ve uygulama simgesiyle
+/// (tool/simgeler.js) aynı palet. Beyaz yazı [deniz] ve [turkuaz] üstünde AA kontrastındadır.
 class Renk {
-  static const deniz = Color(0xFF0B4F4A);
-  static const turkuaz = Color(0xFF17A398);
-  static const turkuazAcik = Color(0xFFD6F1EE);
-  static const simit = Color(0xFFF6C445);
-  static const kagit = Color(0xFFF3F7F6);
+  /// Ana koyu: başlıklar, dolu düğmeler (simgedeki konum işaretinin alt tonu)
+  static const deniz = Color(0xFF073B37);
+
+  /// Eylem rengi ve açılış ekranı zemini
+  static const turkuaz = Color(0xFF0A7A70);
+
+  /// Parlak turkuaz: yalnızca süs ve geçişler (üstünde beyaz yazı okunmaz)
+  static const parlak = Color(0xFF1FBFA8);
+  static const turkuazAcik = Color(0xFFD3F2EC);
+
+  /// Sıcak ışık: vurgu, pencere ışığı, "vardı" anı
+  static const simit = Color(0xFFF6B93B);
+  static const kagit = Color(0xFFF4F8F7);
   static const murekkep = Color(0xFF12201F);
   static const gri = Color(0xFF51625F);
   static const cizgi = Color(0xFFCFDCDA);

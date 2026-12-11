@@ -99,7 +99,7 @@ final class Layout
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= self::e($full) ?></title>
 <meta name="description" content="<?= self::e($description) ?>">
-<meta name="theme-color" content="#0B4F4A">
+<meta name="theme-color" content="#073B37">
 <meta property="og:title" content="<?= self::e($full) ?>">
 <meta property="og:description" content="<?= self::e($description) ?>">
 <meta property="og:type" content="website">
@@ -113,14 +113,14 @@ final class Layout
 <?php if (self::$appStoreId !== ''): ?>
 <meta name="apple-itunes-app" content="app-id=<?= self::e(self::$appStoreId) ?>">
 <?php endif; ?>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/bricolage-grotesque-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/site.css?v=4">
+<link rel="stylesheet" href="/assets/site.css?v=5">
 </head>
 <body class="<?= self::e($bodyClass) ?>">
 <header class="kap ust">
   <a class="marka" href="<?= $home ?>" aria-label="<?= self::t('Ailem Nerede? ana sayfa', 'Ailem Nerede? home') ?>">
-    <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#0B4F4A" d="M24 3C13.5 3 6 10.8 6 20.6 6 33.4 24 46 24 46s18-12.6 18-25.4C42 10.8 34.5 3 24 3z"/><path fill="#fff" d="M24 12.5 14.5 21h2.7v9.5h13.6V21h2.7z"/><circle cx="24" cy="24.6" r="2.6" fill="#F6C445"/></svg>
+    <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#073B37" d="M24 3C13.5 3 6 10.8 6 20.6 6 33.4 24 46 24 46s18-12.6 18-25.4C42 10.8 34.5 3 24 3z"/><path fill="#fff" d="M24 11.2c.55 0 1.1.18 1.55.56l7.07 5.95c.56.5.88 1.18.88 1.92V27.8a2.17 2.17 0 0 1-2.17 2.17H16.67a2.17 2.17 0 0 1-2.17-2.17v-8.17c0-.74.32-1.43.88-1.92l7.07-5.95c.45-.38 1-.56 1.55-.56z"/><circle cx="24" cy="22.1" r="3.45" fill="#F6B93B"/></svg>
     <span>Ailem Nerede?</span>
   </a>
   <nav aria-label="<?= self::t('Üst menü', 'Main menu') ?>">
@@ -164,7 +164,7 @@ final class Layout
   <div class="kap alt-izgara">
     <div class="alt-marka">
       <a class="marka" href="<?= self::u('/', '/en') ?>">
-        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#0B4F4A" d="M24 3C13.5 3 6 10.8 6 20.6 6 33.4 24 46 24 46s18-12.6 18-25.4C42 10.8 34.5 3 24 3z"/><path fill="#fff" d="M24 12.5 14.5 21h2.7v9.5h13.6V21h2.7z"/><circle cx="24" cy="24.6" r="2.6" fill="#F6C445"/></svg>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#073B37" d="M24 3C13.5 3 6 10.8 6 20.6 6 33.4 24 46 24 46s18-12.6 18-25.4C42 10.8 34.5 3 24 3z"/><path fill="#fff" d="M24 11.2c.55 0 1.1.18 1.55.56l7.07 5.95c.56.5.88 1.18.88 1.92V27.8a2.17 2.17 0 0 1-2.17 2.17H16.67a2.17 2.17 0 0 1-2.17-2.17v-8.17c0-.74.32-1.43.88-1.92l7.07-5.95c.45-.38 1-.56 1.55-.56z"/><circle cx="24" cy="22.1" r="3.45" fill="#F6B93B"/></svg>
         <span>Ailem Nerede?</span>
       </a>
       <p><?= self::t('Ailenin birbirini tek haritada gördüğü, gizli takibe yer vermeyen konum paylaşma uygulaması. Veriler Türkiye\'de saklanır.', 'A location sharing app where your family sees each other on one map, with no room for secret tracking. Data is stored in Türkiye.') ?></p>

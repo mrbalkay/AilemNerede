@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreLocation
 import Flutter
 import UIKit
@@ -7,6 +8,9 @@ import UserNotifications
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   /// Konum paylaşımı açıkken uygulama sonlansa da iOS'un onu yeniden başlatması için
   private let arkaPlanKonum = ArkaPlanKonum()
+
+  /// Deprem düdüğü: sessiz modda da çalan yüksek sesli düdük
+  private let duduk = DudukCalar()
 
   /// Sahne bağlanmadan arka planda başlatılırsa (konum olayı) Dart'ı çalıştıran motor
   private var arkaPlanMotoru: FlutterEngine?
@@ -37,6 +41,7 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     arkaPlanKonum.kanalKur(engineBridge.applicationRegistrar.messenger())
+    duduk.kanalKur(engineBridge.applicationRegistrar.messenger())
     ortukMotorHazir = true
     // Arayüz geldi: başsız motoru kapat (iki Dart örneği aynı anda konum göndermesin)
     arkaPlanMotorunuKapat()
@@ -185,5 +190,173 @@ final class ArkaPlanKonum: NSObject, CLLocationManagerDelegate {
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
     // Geçici hatalar (kCLErrorLocationUnknown) yok sayılır; izin reddi yetki değişikliğiyle gelir
+  }
+}
+
+/// Deprem düdüğü (lib/services/deprem_dudugu.dart): Dart'ın ürettiği düdük sesini (WAV) "playback"
+/// ses oturumunda döngüyle çalar: sessiz modda da duyulur, telefon kilitlenince de sürer
+/// (UIBackgroundModes: audio). Ses düzeyi kullanıcının medya ses düzeyidir (uygulama değiştiremez).
+/// [sure] sonra kendiliğinden susar; ekran açıkken Dart "uzat" ile yeniler.
+/// "ekran": düdük ekranı açıkken ekran kararmaz ve parlaklık en yüksek olur; kapanınca eski hâline döner.
+final class DudukCalar: NSObject {
+  private static let sure: TimeInterval = 10 * 60
+
+  private var calar: AVAudioPlayer?
+  private var wav: Data?
+  private var zamanlayici: Timer?
+  private var eskiParlaklik: CGFloat?
+  private var ekranAcik = false
+  /// Arama, alarm gibi bir kesinti sürüyor: ses oturumu şimdi açılamaz, bitince yeniden çalınır
+  private var kesintide = false
+
+  override init() {
+    super.init()
+    let m = NotificationCenter.default
+    let oturum = AVAudioSession.sharedInstance()
+    // Arama, alarm, Siri sesi duraklatır; bitince düdük kendiliğinden sürmez: yeniden başlatılır
+    m.addObserver(self, selector: #selector(kesinti(_:)), name: AVAudioSession.interruptionNotification, object: oturum)
+    // Ses hizmetleri sıfırlanırsa oynatıcı geçersiz olur: yeniden kurulur
+    m.addObserver(self, selector: #selector(sifirlandi), name: AVAudioSession.mediaServicesWereResetNotification, object: oturum)
+    // Kilit ya da arka plan sonrası iOS parlaklığı sistem değerine döndürür
+    m.addObserver(self, selector: #selector(etkinlesti), name: UIApplication.didBecomeActiveNotification, object: nil)
+  }
+
+  func kanalKur(_ messenger: FlutterBinaryMessenger) {
+    let k = FlutterMethodChannel(name: "ailemnerede/duduk", binaryMessenger: messenger)
+    k.setMethodCallHandler { [weak self] call, result in
+      guard let self else {
+        result(nil)
+        return
+      }
+      let arg = call.arguments as? [String: Any]
+      switch call.method {
+      case "cal":
+        guard let veri = arg?["wav"] as? FlutterStandardTypedData else {
+          result(false)
+          return
+        }
+        result(self.cal(veri.data))
+      case "uzat":
+        // Bir kesinti sonrası susmuşsa yeniden çalmayı dener; çalmıyorsa Dart bildirime düşer
+        let caliyor = self.calmayaDevam()
+        if caliyor { self.sureyiKur() }
+        result(caliyor)
+      case "durdur":
+        self.durdur()
+        result(nil)
+      case "ekran":
+        self.ekran(acik: (arg?["acik"] as? Bool) ?? false)
+        result(nil)
+      case "hoparlor":
+        result(self.hoparlordenMi())
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private func cal(_ veri: Data) -> Bool {
+    durdur()
+    wav = veri
+    guard oynat() else {
+      durdur()
+      return false
+    }
+    sureyiKur()
+    return true
+  }
+
+  /// Saklanan sesle oturumu açar ve döngüyle çalar.
+  private func oynat() -> Bool {
+    guard let veri = wav else { return false }
+    calar?.stop()
+    calar = nil
+    do {
+      let oturum = AVAudioSession.sharedInstance()
+      try oturum.setCategory(.playback, mode: .default, options: [])
+      try oturum.setActive(true)
+      let p = try AVAudioPlayer(data: veri)
+      p.numberOfLoops = -1
+      p.volume = 1
+      p.prepareToPlay()
+      guard p.play() else { return false }
+      calar = p
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private func calmayaDevam() -> Bool {
+    guard wav != nil else { return false }
+    if let p = calar, p.isPlaying { return true }
+    // Kesinti sürerken çalınamaz; düdük bırakılmaz, kesinti bitince [kesinti] yeniden başlatır
+    if kesintide { return true }
+    if let p = calar, (try? AVAudioSession.sharedInstance().setActive(true)) != nil, p.play() { return true }
+    return oynat()
+  }
+
+  /// Ses dâhili hoparlörden mi çıkıyor (kulaklık, Bluetooth hoparlör ya da araç bağlıysa düdük oradan çalar).
+  private func hoparlordenMi() -> Bool {
+    let cikislar = AVAudioSession.sharedInstance().currentRoute.outputs
+    return cikislar.isEmpty || cikislar.contains { $0.portType == .builtInSpeaker }
+  }
+
+  @objc private func kesinti(_ n: Notification) {
+    guard let deger = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+          let tur = AVAudioSession.InterruptionType(rawValue: deger) else { return }
+    switch tur {
+    case .began:
+      kesintide = wav != nil
+    case .ended:
+      kesintide = false
+      // Acil durum sesi: "sürdürülebilir" bilgisi gelmese de yeniden başlatılır
+      if wav != nil { _ = calmayaDevam() }
+    @unknown default:
+      break
+    }
+  }
+
+  @objc private func sifirlandi() {
+    guard wav != nil else { return }
+    calar = nil
+    _ = oynat()
+  }
+
+  @objc private func etkinlesti() {
+    if ekranAcik { UIScreen.main.brightness = 1 }
+  }
+
+  private func sureyiKur() {
+    zamanlayici?.invalidate()
+    zamanlayici = Timer.scheduledTimer(withTimeInterval: Self.sure, repeats: false) { [weak self] _ in
+      self?.durdur()
+    }
+  }
+
+  func durdur() {
+    zamanlayici?.invalidate()
+    zamanlayici = nil
+    let vardi = calar != nil || wav != nil
+    calar?.stop()
+    calar = nil
+    wav = nil
+    kesintide = false
+    if vardi {
+      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+  }
+
+  private func ekran(acik: Bool) {
+    ekranAcik = acik
+    UIApplication.shared.isIdleTimerDisabled = acik
+    if acik {
+      if eskiParlaklik == nil { eskiParlaklik = UIScreen.main.brightness }
+      UIScreen.main.brightness = 1
+    } else if let eski = eskiParlaklik {
+      // Kişi bu arada parlaklığı kendisi değiştirdiyse ona dokunulmaz
+      if UIScreen.main.brightness > 0.99 { UIScreen.main.brightness = eski }
+      eskiParlaklik = nil
+    }
   }
 }

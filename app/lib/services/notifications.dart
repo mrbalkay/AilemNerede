@@ -337,7 +337,7 @@ class LocalNotifications {
         category: acilMi ? AndroidNotificationCategory.alarm : null,
         sound: ch.sound,
         audioAttributesUsage: ch.audioAttributesUsage,
-        color: const Color(0xFF17A398),
+        color: const Color(0xFF0A7A70),
       ),
       iOS: DarwinNotificationDetails(
         sound: iosSesi(ad),

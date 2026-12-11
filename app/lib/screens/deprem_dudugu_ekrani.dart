@@ -43,18 +43,28 @@ class DepremDuduguEkrani extends StatefulWidget {
     this.baslat = DepremDudugu.baslat,
     this.durdur = DepremDudugu.durdur,
     this.tazele = DepremDudugu.tazele,
+    this.ekran = DepremDudugu.ekran,
     ValueListenable<bool>? caliyor,
+    ValueListenable<bool>? kulaklikta,
     this.platform,
-  }) : caliyor = caliyor ?? DepremDudugu.caliyor;
+  }) : caliyor = caliyor ?? DepremDudugu.caliyor,
+       kulaklikta = kulaklikta ?? DepremDudugu.kulaklikta;
 
   final Future<DudukSonuc> Function() baslat;
   final Future<void> Function() durdur;
 
-  /// Ekran açıkken saniyede bir: sesin sürmesini sağlar ([DepremDudugu.tazele])
-  final Future<void> Function() tazele;
+  /// Ekran açıkken saniyede bir: sesin sürmesini sağlar ([DepremDudugu.tazele]). Sesin durumu
+  /// değiştiyse (yerel düdük sustu, bildirim yoluna geçildi) yeni sonucu döndürür.
+  final Future<DudukSonuc?> Function() tazele;
+
+  /// Ekran açıkken kararmasın ve en parlak olsun (true), kapanınca eski hâli (false)
+  final Future<void> Function(bool acik) ekran;
 
   /// Düdük başka yerden susturulursa (bildirime dokunma) ekran kapanır
   final ValueListenable<bool> caliyor;
+
+  /// Ses kulaklık ya da bağlı hoparlörden çıkıyor: uyarı gösterilir
+  final ValueListenable<bool> kulaklikta;
 
   /// Uyarı metni için platform (testte); yoksa [defaultTargetPlatform]
   final TargetPlatform? platform;
@@ -85,6 +95,7 @@ class _DepremDuduguEkraniState extends State<DepremDuduguEkrani> {
   void initState() {
     super.initState();
     widget.caliyor.addListener(_caliyorDegisti);
+    unawaited(widget.ekran(true));
     _zamanlayici = Timer.periodic(const Duration(milliseconds: _tikSuresi), (_) => _tik());
     widget.baslat().then((s) {
       if (mounted) setState(() => _sonuc = s);
@@ -117,7 +128,13 @@ class _DepremDuduguEkraniState extends State<DepremDuduguEkrani> {
 
   void _tik() {
     _gecen += _tikSuresi;
-    if (_gecen % (_tikSuresi * _tazelemeTiki) == 0) unawaited(widget.tazele());
+    if (_gecen % (_tikSuresi * _tazelemeTiki) == 0) {
+      unawaited(
+        widget.tazele().then((s) {
+          if (s != null && mounted && !_kapaniyor) setState(() => _sonuc = s);
+        }),
+      );
+    }
     final simdi = DepremDudugu.caliyorMu(_gecen / 1000);
     if (simdi == _otuyor) return;
     // Her ötüşün başında titreşim (ses çalmasa da yer belli olsun)
@@ -129,6 +146,7 @@ class _DepremDuduguEkraniState extends State<DepremDuduguEkrani> {
   void dispose() {
     widget.caliyor.removeListener(_caliyorDegisti);
     _zamanlayici?.cancel();
+    unawaited(widget.ekran(false));
     // Geri ile kapandıysa da susar ([_durdur] zaten susturduysa yeniden değil)
     if (!_kapaniyor) unawaited(widget.durdur());
     super.dispose();
@@ -145,11 +163,12 @@ class _DepremDuduguEkraniState extends State<DepremDuduguEkrani> {
   bool get _ios => (widget.platform ?? defaultTargetPlatform) == TargetPlatform.iOS;
 
   /// Ses çalıyor mu: başlık ve kilit bilgisi buna göre yazılır (sonuç gelene kadar başlatılıyor)
-  bool get _sesVar => _sonuc == DudukSonuc.calindi;
+  bool get _sesVar => _sonuc == DudukSonuc.calindi || _sonuc == DudukSonuc.yuksekSes;
 
   String get _baslikMetni => switch (_sonuc) {
     null => tx('Düdük başlatılıyor…', 'Starting the whistle…'),
-    DudukSonuc.calindi => tx('Düdük çalıyor: üç kısa, üç uzun, üç kısa (SOS).', 'The whistle is sounding: three short, three long, three short (SOS).'),
+    DudukSonuc.calindi || DudukSonuc.yuksekSes =>
+      tx('Düdük çalıyor: üç kısa, üç uzun, üç kısa (SOS).', 'The whistle is sounding: three short, three long, three short (SOS).'),
     _ => tx('Ekran SOS deseninde yanıp sönerek yerini belli ediyor.', 'The screen flashes in an SOS pattern to show where you are.'),
   };
 
@@ -158,6 +177,22 @@ class _DepremDuduguEkraniState extends State<DepremDuduguEkrani> {
   /// Sesin durumu: (uyarı mı, metin, ayarlara yönlendirilsin mi)
   (bool, String, bool) get _sesDurumu => switch (_sonuc) {
     null => (false, tx('Düdük hazırlanıyor…', 'Getting the whistle ready…'), false),
+    DudukSonuc.yuksekSes when _ios => (
+      false,
+      tx(
+        'Düdük sessiz modda da duyulur. Daha yüksek ses için telefonun yanındaki ses tuşuyla sesi sonuna kadar aç.',
+        'The whistle can be heard even in silent mode. For more volume, turn the volume all the way up with the side buttons.',
+      ),
+      false,
+    ),
+    DudukSonuc.yuksekSes => (
+      false,
+      tx(
+        'Düdük, alarm ses düzeyi en yükseğe çıkarılarak çalıyor; sessiz modda da duyulur. Durdurunca ses düzeyi eski hâline döner.',
+        'The whistle plays with the alarm volume turned all the way up, even in silent mode. The volume goes back when you stop it.',
+      ),
+      false,
+    ),
     DudukSonuc.calindi when _ios => (
       true,
       tx(
@@ -244,10 +279,31 @@ class _DepremDuduguEkraniState extends State<DepremDuduguEkrani> {
                     ),
                     const SizedBox(height: 14),
                     _SesKutusu(uyari: uyari, metin: sesMetni, ayarlar: ayarlar),
+                    ValueListenableBuilder<bool>(
+                      valueListenable: widget.kulaklikta,
+                      builder: (context, kulaklikta, _) => !kulaklikta || !_sesVar
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.only(top: 10),
+                              child: _SesKutusu(
+                                uyari: true,
+                                metin: tx(
+                                  "Ses kulaklıktan ya da bağlı bir hoparlörden çıkıyor, çevredekiler duymaz. Kulaklığı çıkar ya da Bluetooth'u kapat.",
+                                  "The sound is going to headphones or a connected speaker, so people nearby can't hear it. Unplug the headphones or turn off Bluetooth.",
+                                ),
+                                ayarlar: false,
+                              ),
+                            ),
+                    ),
                     const SizedBox(height: 14),
                     Text(
                       [
-                        if (_sesVar)
+                        if (_sonuc == DudukSonuc.yuksekSes)
+                          tx(
+                            'Ekran açık ve en parlak tutulur. Telefon kilitlense de düdük 10 dakika çalmaya devam eder.',
+                            'The screen stays on at full brightness. The whistle keeps sounding for 10 minutes even if the phone locks.',
+                          )
+                        else if (_sesVar)
                           tx(
                             'Telefon kilitlense de düdük birkaç dakika çalmaya devam eder; ışık ise ekran açıkken yanar.',
                             'The whistle keeps sounding for a few minutes even if the phone locks; the light only works while the screen is on.',
@@ -301,7 +357,7 @@ class _SesKutusu extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: uyari ? const Color(0x33F6C445) : const Color(0x2217A398),
+      color: uyari ? const Color(0x33F6B93B) : const Color(0x221FBFA8),
       borderRadius: BorderRadius.circular(14),
       border: Border.all(color: uyari ? Renk.simit : Renk.turkuaz),
     ),

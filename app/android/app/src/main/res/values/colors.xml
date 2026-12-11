@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Ailem Nerede? turkuaz -->
-    <color name="ic_launcher_background">#17A398</color>
-    <color name="bildirim_rengi">#17A398</color>
+    <!-- Ailem Nerede? turkuaz (Renk.turkuaz, "Sıcak yuva" 1.2.6). Açılış ekranının düz zemini. -->
+    <color name="ic_launcher_background">#0A7A70</color>
+    <color name="bildirim_rengi">#0A7A70</color>
 </resources>

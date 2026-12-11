@@ -283,7 +283,7 @@ class LocationService {
       notificationInitialRoute: '/',
       notificationIcon: const NotificationIcon(
         metaDataName: 'net.balkay.ailemnerede.NOTIFICATION_ICON',
-        backgroundColor: Color(0xFF17A398),
+        backgroundColor: Color(0xFF0A7A70),
       ),
       callback: locationTaskCallback,
     );

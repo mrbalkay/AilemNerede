@@ -25,11 +25,12 @@
 }
 
 :root {
-  --deniz: #0B4F4A;      /* derin deniz yeşili — ana koyu */
-  --turkuaz: #17A398;    /* eylem rengi */
-  --turkuaz-acik: #D6F1EE;
-  --simit: #F6C445;      /* vurgu: pin, "vardı" anı */
-  --kagit: #F3F7F6;      /* serin, hafif mavi zemin */
+  --deniz: #073B37;      /* derin deniz yeşili — ana koyu ("Sıcak yuva") */
+  --turkuaz: #0A7A70;    /* eylem rengi (beyaz yazıyla AA) */
+  --parlak: #1FBFA8;     /* yalnızca süs ve geçiş */
+  --turkuaz-acik: #D3F2EC;
+  --simit: #F6B93B;      /* sıcak ışık: vurgu, "vardı" anı */
+  --kagit: #F4F8F7;      /* serin, hafif mavi zemin */
   --murekkep: #12201F;   /* metin */
   --gri: #51625F;
   --cizgi: #CFDCDA;
@@ -270,7 +271,7 @@ a:hover { color: var(--turkuaz); }
 .paket li { position: relative; padding-left: 1.7rem; line-height: 1.45; }
 .paket li::before {
   content: ""; position: absolute; left: 0; top: 0.3em; width: 1.05rem; height: 1.05rem; border-radius: 50%;
-  background: var(--turkuaz-acik) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4.5 8.2 2.3 2.3 4.7-5' fill='none' stroke='%230B4F4A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 0.8rem no-repeat;
+  background: var(--turkuaz-acik) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4.5 8.2 2.3 2.3 4.7-5' fill='none' stroke='%23073B37' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 0.8rem no-repeat;
 }
 .paket-alt { margin: auto 0 0; padding-top: 1.1rem; border-top: 1px solid var(--cizgi); font-size: 0.925rem; color: var(--gri); }
 .paket.pro { background: var(--deniz); border-color: var(--deniz); color: #E8F4F2; box-shadow: 0 30px 60px -36px rgba(11, 79, 74, 0.7); }
