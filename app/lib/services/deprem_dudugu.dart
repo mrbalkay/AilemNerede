@@ -14,17 +14,15 @@ import 'notifications.dart';
 /// Deprem düdüğü: enkaz altında ya da mahsur kalınca yerini duyurmak için yüksek sesli düdük.
 /// İnternet gerekmez. Bu sürüm sesi bildirim sistemiyle çalar (yeni yerel kod gerektirmez):
 /// - Android: alarm ses düzeyinde çalan, durdurulana kadar yinelenen ("ısrarcı") bildirim.
-/// - iOS: uygulamanın ürettiği 3 kHz düdük sesi bildirim sesi olarak, [_ardArda] kez art arda
-///   zamanlanır: telefon kilitlense de birkaç dakika çalar. Sessiz modda ve zil sesi kısıkken duyulmaz.
+/// - iOS: uygulamanın ürettiği 3 kHz düdük sesi bildirim sesi olarak art arda zamanlanır
+///   ([iosHedef]): telefon kilitlense de birkaç dakika çalar. Sessiz modda ve zil sesi kısıkken duyulmaz.
+/// Ekran açıkken [tazele] sesi sürdürür; bildirime dokunmak ya da Durdur susturur.
 /// Ekran ışığı ve titreşim [DepremDuduguEkrani]'nda.
 abstract final class DepremDudugu {
   static const kanalId = 'deprem_dudugu';
 
-  /// Bildirim kimlikleri: [_ilkNo] .. [_ilkNo] + [_ardArda] - 1
+  /// Bildirim kimliklerinin ilki ([_halka] tane)
   static const _ilkNo = 0x7FFFFD00;
-
-  /// iOS: bir düdük dosyası [sesSuresi] sürer; [_ardArda] tanesi yaklaşık 8 dakika eder.
-  static const _ardArda = 22;
 
   /// iOS ses dosyasının adı (Library/Sounds). Ses değişirse ad da değişmeli (iOS önbelleğe alır).
   static const iosSesAdi = 'deprem_dudugu_1.wav';
@@ -78,20 +76,57 @@ abstract final class DepremDudugu {
     return Int64List.fromList(d);
   }
 
+  /// Bildirimin dokunma yükü: dokununca düdük susar ([LocalNotifications.yanitGeldi])
+  static const yuk = 'deprem_dudugu';
+
+  /// Her başlatma ve durdurma yeni bir oturum açar: durdurulmuş bir başlatmanın geç kalan
+  /// adımları (izin, ses üretimi) bildirim kurmaz.
+  static int _oturum = 0;
+  static DateTime? _baslangic;
+
+  /// iOS: bu oturumda kurulan (gösterilen ya da zamanlanan) bildirim sayısı
+  static int _kurulan = 0;
+
+  /// Android: ısrarcı bildirimin son gönderildiği an
+  static DateTime? _sonGonderim;
+  static bool _tazeleniyor = false;
+
+  /// iOS: art arda gelen iki bildirim arası (ses bitince sıradaki çalar)
+  static Duration get iosAraligi => sesSuresi + const Duration(milliseconds: 400);
+
+  /// iOS: o an kurulu olması gereken bildirim sayısı: çalmış olanlar ve [iosIleri] tane ileri
+  /// (yaklaşık 4 dakika). Ekran açıkken [tazele] pencereyi kaydırır; telefon kilitlenince
+  /// uygulama durur ama kurulmuş olanlar çalmaya devam eder. Kimlikler [_halka] içinde döner.
+  /// Az tutulur: iOS en yakın 64 bekleyen bildirimi tutar, afet çantası hatırlatmaları kaybolmasın.
+  static int iosHedef(Duration gecen) => gecen.inMilliseconds ~/ iosAraligi.inMilliseconds + 1 + iosIleri;
+  static const iosIleri = 10;
+
+  /// Kimlik halkası: [_ilkNo] .. [_ilkNo] + [_halka] - 1 (durdurulunca hepsi kaldırılır)
+  static const _halka = 32;
+
+  /// Android: ısrarcı bildirim ekran açıkken bu arayla yeniden gönderilir: bildirim panelini
+  /// açmak ya da [androidSuresi] dolması sesi kalıcı olarak susturmasın.
+  static const androidYenileme = Duration(seconds: 30);
+
   /// Düdüğü başlatır. Ses çalınamıyorsa nedenini döndürür (ekran yine ışık ve titreşimle çalışır).
   static Future<DudukSonuc> baslat() async {
+    final oturum = ++_oturum;
     caliyor.value = true;
+    _baslangic = DateTime.now();
+    _kurulan = 0;
+    _sonGonderim = null;
     if (kIsWeb) return DudukSonuc.desteklenmiyor;
+    bool gecerli() => oturum == _oturum && caliyor.value;
     try {
       var izin = await Permission.notification.status;
       if (izin.isDenied) izin = await Permission.notification.request();
       if (!(izin.isGranted || izin.isProvisional || izin.isLimited)) return DudukSonuc.izinYok;
       await LocalNotifications.init();
-      // Bekleyen eskiler temizlenir (iki kez başlatılınca üst üste binmesin)
+      // Önceki oturumdan kalanlar temizlenir (iki kez başlatılınca üst üste binmesin)
       await _iptalEt();
-      if (!caliyor.value) return DudukSonuc.calindi;
-      if (defaultTargetPlatform == TargetPlatform.android) return await _androidBaslat();
-      if (defaultTargetPlatform == TargetPlatform.iOS) return await _iosBaslat();
+      if (!gecerli()) return DudukSonuc.calindi;
+      if (defaultTargetPlatform == TargetPlatform.android) return await _androidBaslat(gecerli);
+      if (defaultTargetPlatform == TargetPlatform.iOS) return await _iosBaslat(gecerli);
       return DudukSonuc.desteklenmiyor;
     } catch (e) {
       debugPrint('Deprem düdüğü çalınamadı: $e');
@@ -99,9 +134,32 @@ abstract final class DepremDudugu {
     }
   }
 
+  /// Ekran açıkken sık çağrılır: iOS'ta zamanlanmış bildirim penceresini ileri kaydırır, Android'de
+  /// ısrarcı bildirimi aralıkla yeniden gönderir. Gerekmiyorsa hiçbir şey yapmaz.
+  static Future<void> tazele() async {
+    if (kIsWeb || !caliyor.value || _tazeleniyor || _baslangic == null) return;
+    final oturum = _oturum;
+    bool gecerli() => oturum == _oturum && caliyor.value;
+    _tazeleniyor = true;
+    try {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final son = _sonGonderim;
+        if (son != null && DateTime.now().difference(son) >= androidYenileme) await _androidGonder(gecerli);
+      } else if (defaultTargetPlatform == TargetPlatform.iOS && _kurulan > 0) {
+        await _iosKur(gecerli);
+      }
+    } catch (e) {
+      debugPrint('Deprem düdüğü tazelenemedi: $e');
+    } finally {
+      _tazeleniyor = false;
+    }
+  }
+
   /// Düdüğü susturur (bekleyen ve ekrandaki düdük bildirimleri kalkar)
   static Future<void> durdur() async {
+    _oturum++;
     caliyor.value = false;
+    _baslangic = null;
     if (kIsWeb) return;
     try {
       await _iptalEt();
@@ -111,7 +169,7 @@ abstract final class DepremDudugu {
   }
 
   static Future<void> _iptalEt() async {
-    for (var i = 0; i < _ardArda; i++) {
+    for (var i = 0; i < _halka; i++) {
       await _plugin.cancel(id: _ilkNo + i);
     }
   }
@@ -119,17 +177,24 @@ abstract final class DepremDudugu {
   static String get _baslik => tx('📣 Deprem düdüğü çalıyor', '📣 Earthquake whistle is sounding');
   static String get _metin => tx('Susturmak için dokun.', 'Tap to stop.');
 
-  static Future<DudukSonuc> _androidBaslat() async {
+  static Future<DudukSonuc> _androidBaslat(bool Function() gecerli) async {
     final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     if (android == null) return DudukSonuc.desteklenmiyor;
-    final ch = kanal;
-    await android.createNotificationChannel(ch);
+    await android.createNotificationChannel(kanal);
     final kanallar = await android.getNotificationChannels();
     if (kanallar?.any((c) => c.id == kanalId && c.importance == Importance.none) ?? false) return DudukSonuc.kanalKapali;
+    await _androidGonder(gecerli);
+    return DudukSonuc.calindi;
+  }
+
+  static Future<void> _androidGonder(bool Function() gecerli) async {
+    if (!gecerli()) return;
+    final ch = kanal;
     await _plugin.show(
       id: _ilkNo,
       title: _baslik,
       body: _metin,
+      payload: yuk,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           ch.id,
@@ -146,45 +211,68 @@ abstract final class DepremDudugu {
           autoCancel: true,
           onlyAlertOnce: false,
           timeoutAfter: androidSuresi.inMilliseconds,
-          // FLAG_INSISTENT: ses (ve titreşim) bildirim kalkana kadar yinelenir
+          // FLAG_INSISTENT: ses (ve titreşim) bildirim kalkana ya da panel açılana kadar yinelenir
           additionalFlags: Int32List.fromList(const [4]),
         ),
       ),
     );
+    _sonGonderim = DateTime.now();
+    // Gönderilirken durdurulduysa kaldırılır
+    if (!gecerli()) await _iptalEt();
+  }
+
+  static NotificationDetails get _iosAyrinti => NotificationDetails(
+    iOS: DarwinNotificationDetails(
+      sound: iosSesAdi,
+      presentSound: true,
+      // Uygulama açıkken ses çalar ve bildirim listede kalır; her yinelemede afiş çıkmaz
+      presentAlert: false,
+      presentBanner: false,
+      presentList: true,
+      interruptionLevel: InterruptionLevel.timeSensitive,
+      threadIdentifier: kanalId,
+    ),
+  );
+
+  static Future<DudukSonuc> _iosBaslat(bool Function() gecerli) async {
+    await _iosSesiniHazirla();
+    if (!gecerli()) return DudukSonuc.calindi;
+    // Ses üretilirken geçen süre sayılmasın: ilk düdük şimdi çalar
+    _baslangic = DateTime.now();
+    await _iosKur(gecerli);
+    if (!gecerli()) {
+      await _iptalEt();
+      return DudukSonuc.calindi;
+    }
+    final ios = _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
+    final izinler = await ios?.checkPermissions();
+    if (izinler != null && !izinler.isSoundEnabled) return DudukSonuc.sesKapali;
     return DudukSonuc.calindi;
   }
 
-  static Future<DudukSonuc> _iosBaslat() async {
-    await _iosSesiniHazirla();
-    final ayrinti = NotificationDetails(
-      iOS: DarwinNotificationDetails(
-        sound: iosSesAdi,
-        presentSound: true,
-        // Uygulama açıkken ses çalar ve bildirim listede kalır; her yinelemede afiş çıkmaz
-        presentAlert: false,
-        presentBanner: false,
-        presentList: true,
-        interruptionLevel: InterruptionLevel.timeSensitive,
-        threadIdentifier: kanalId,
-      ),
-    );
-    await _plugin.show(id: _ilkNo, title: _baslik, body: _metin, notificationDetails: ayrinti);
-    final simdi = DateTime.now().toUtc();
-    final aralik = sesSuresi + const Duration(milliseconds: 400);
-    for (var i = 1; i < _ardArda; i++) {
-      if (!caliyor.value) break;
-      await _plugin.zonedSchedule(
-        id: _ilkNo + i,
-        scheduledDate: tz.TZDateTime.from(simdi.add(aralik * i), tz.UTC),
-        notificationDetails: ayrinti,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        title: _baslik,
-        body: _metin,
-      );
+  /// iOS: [iosHedef]'e kadar bildirim kurar (ilki hemen gösterilir, gerisi zamanlanır)
+  static Future<void> _iosKur(bool Function() gecerli) async {
+    final bas = _baslangic;
+    if (bas == null) return;
+    final hedef = iosHedef(DateTime.now().difference(bas));
+    while (_kurulan < hedef && gecerli()) {
+      final n = _kurulan;
+      final id = _ilkNo + n % _halka;
+      if (n == 0) {
+        await _plugin.show(id: id, title: _baslik, body: _metin, payload: yuk, notificationDetails: _iosAyrinti);
+      } else {
+        await _plugin.zonedSchedule(
+          id: id,
+          scheduledDate: tz.TZDateTime.from(bas.toUtc().add(iosAraligi * n), tz.UTC),
+          notificationDetails: _iosAyrinti,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          title: _baslik,
+          body: _metin,
+          payload: yuk,
+        );
+      }
+      _kurulan = n + 1;
     }
-    // Zamanlama sürerken durdurulduysa kurulanlar da kalksın
-    if (!caliyor.value) await _iptalEt();
-    return DudukSonuc.calindi;
   }
 
   /// iOS: sesi önceden üretir (açılıştan sonra boşta çağrılır). Hata sessizce geçilir.
@@ -303,6 +391,9 @@ enum DudukSonuc {
 
   /// Android: Deprem düdüğü bildirim türü telefonun ayarlarında kapalı
   kanalKapali,
+
+  /// iOS: uygulamanın bildirim sesleri ayarlarda kapalı
+  sesKapali,
 
   /// Bu platformda ses yok (web)
   desteklenmiyor,

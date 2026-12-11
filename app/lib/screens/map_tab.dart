@@ -370,9 +370,6 @@ class _MapTabState extends State<MapTab> {
                   onTap: d?.me?.location == null ? null : () => _focus(d!.me!),
                 ),
                 const SizedBox(height: 14),
-                // SOS'un üstünde: internetsiz de çalışan deprem düdüğü
-                const DepremDuduguButonu(),
-                const SizedBox(height: 10),
                 const SosButton(),
                 const SizedBox(height: 8),
                 // SOS'un altında: çembere kişi ekle (davet kodu sayfası, çember yönetimine girmeden)
@@ -382,6 +379,10 @@ class _MapTabState extends State<MapTab> {
           ),
         ),
       ),
+
+      // Sol altta, harita atfının üstünde: internetsiz de çalışan deprem düdüğü. Sağ sütuna
+      // konmaz: orası küçük ekranda zaten sığmıyor, SOS daha da küçülürdü.
+      Positioned(left: 12, bottom: duduguAltBosluk, child: const HaritaUstu(child: DepremDuduguButonu())),
 
       // Üye listesi
       DraggableScrollableSheet(
@@ -703,6 +704,9 @@ class _RoundButton extends StatelessWidget {
 /// (alt panelin üstü), üstte durum çubuğu ve üst çubuk (çember seçici, yaklaşık 72) kalır. Alt
 /// gezinme çubuğu (80) ve alt güvenli alan gövdeye dahil değildir. Çok küçük ekranda bile en az
 /// 160 bırakılır (düğmeler okunmaz olacak kadar küçülmesin).
+/// Haritadaki düdük düğmesinin alttan uzaklığı: sol kenardaki harita atfının (250) üstünde
+const duduguAltBosluk = 296.0;
+
 @visibleForTesting
 double sagSutunYuksekligi(MediaQueryData mq) =>
     max(160, mq.size.height - mq.padding.bottom - 80 - 250 - (mq.padding.top + 72));

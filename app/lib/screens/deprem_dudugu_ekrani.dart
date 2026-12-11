@@ -7,12 +7,16 @@ import 'package:permission_handler/permission_handler.dart' show openAppSettings
 import '../l10n/dil.dart';
 import '../services/deprem_dudugu.dart';
 import '../theme.dart';
-import '../widgets/afet.dart';
 import '../widgets/kisi_ekle_butonu.dart';
+
+/// Düdük renkleri. [koyu] beyaz üstünde yazı olarak da okunur (AA, 4,5:1 üstü).
+abstract final class DudukRenk {
+  static const koyu = Color(0xFFA9500F);
+}
 
 /// Deprem düdüğünü açar (tam ekran). İnternet gerekmez.
 Future<void> depremDuduguAc(BuildContext context) => Navigator.of(context).push(
-  MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => const DepremDuduguEkrani()),
+  MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => DepremDuduguEkrani()),
 );
 
 /// Haritanın sağ sütunundaki "Düdük" düğmesi (SOS'un üstünde)
@@ -24,7 +28,7 @@ class DepremDuduguButonu extends StatelessWidget {
     etiket: tx('Düdük', 'Whistle'),
     anlam: tx('Deprem düdüğü', 'Earthquake whistle'),
     simge: Icons.campaign_rounded,
-    renkler: const [Color(0xFFF0A04B), AfetRenk.bant],
+    renkler: const [Color(0xFFF0A04B), DudukRenk.koyu],
     golge: const Color(0x55D9692B),
     onTap: () => depremDuduguAc(context),
   );
@@ -34,10 +38,23 @@ class DepremDuduguButonu extends StatelessWidget {
 /// telefon titreşir. Kapanınca (Durdur ya da geri) susar. Ses bildirim sistemiyle çalar
 /// ([DepremDudugu]); çalamazsa nedeni ve çözümü yazılır, ışık ve titreşim yine çalışır.
 class DepremDuduguEkrani extends StatefulWidget {
-  const DepremDuduguEkrani({super.key, this.baslat = DepremDudugu.baslat, this.durdur = DepremDudugu.durdur, this.platform});
+  DepremDuduguEkrani({
+    super.key,
+    this.baslat = DepremDudugu.baslat,
+    this.durdur = DepremDudugu.durdur,
+    this.tazele = DepremDudugu.tazele,
+    ValueListenable<bool>? caliyor,
+    this.platform,
+  }) : caliyor = caliyor ?? DepremDudugu.caliyor;
 
   final Future<DudukSonuc> Function() baslat;
   final Future<void> Function() durdur;
+
+  /// Ekran açıkken saniyede bir: sesin sürmesini sağlar ([DepremDudugu.tazele])
+  final Future<void> Function() tazele;
+
+  /// Düdük başka yerden susturulursa (bildirime dokunma) ekran kapanır
+  final ValueListenable<bool> caliyor;
 
   /// Uyarı metni için platform (testte); yoksa [defaultTargetPlatform]
   final TargetPlatform? platform;
@@ -50,25 +67,44 @@ class _DepremDuduguEkraniState extends State<DepremDuduguEkrani> {
   /// Desen zamanı (ms): zamanlayıcı tıkları sayılır
   int _gecen = 0;
   static const _tikSuresi = 50;
+
+  /// [DepremDuduguEkrani.tazele] kaç tıkta bir çağrılır (1 saniye)
+  static const _tazelemeTiki = 20;
   Timer? _zamanlayici;
   DudukSonuc? _sonuc;
-  bool _otomatikOtu = false;
+
+  /// Ekran kapanıyor (Durdur'a basıldı ya da düdük başka yerden susturuldu): bir kez kapanır
+  bool _kapaniyor = false;
 
   /// Işık düdük deseninde yanıp söner; kapalıysa sabit beyaz (el feneri gibi)
   bool _yanipSonsun = true;
   bool _otuyor = false;
+  late bool _sonCaliyor = widget.caliyor.value;
 
   @override
   void initState() {
     super.initState();
+    widget.caliyor.addListener(_caliyorDegisti);
     _zamanlayici = Timer.periodic(const Duration(milliseconds: _tikSuresi), (_) => _tik());
     widget.baslat().then((s) {
       if (mounted) setState(() => _sonuc = s);
     });
   }
 
+  /// Düdük bildirimine dokunularak susturuldu: ekran da kapanır
+  void _caliyorDegisti() {
+    final simdi = widget.caliyor.value;
+    final sustu = _sonCaliyor && !simdi;
+    _sonCaliyor = simdi;
+    if (!sustu || _kapaniyor || !mounted) return;
+    _kapaniyor = true;
+    _zamanlayici?.cancel();
+    Navigator.of(context).maybePop();
+  }
+
   void _tik() {
     _gecen += _tikSuresi;
+    if (_gecen % (_tikSuresi * _tazelemeTiki) == 0) unawaited(widget.tazele());
     final simdi = DepremDudugu.caliyorMu(_gecen / 1000);
     if (simdi == _otuyor) return;
     // Her ötüşün başında titreşim (ses çalmasa da yer belli olsun)
@@ -78,19 +114,28 @@ class _DepremDuduguEkraniState extends State<DepremDuduguEkrani> {
 
   @override
   void dispose() {
+    widget.caliyor.removeListener(_caliyorDegisti);
     _zamanlayici?.cancel();
-    if (!_otomatikOtu) unawaited(widget.durdur());
+    // Geri ile kapandıysa da susar ([_durdur] zaten susturduysa yeniden değil)
+    if (!_kapaniyor) unawaited(widget.durdur());
     super.dispose();
   }
 
   Future<void> _durdur() async {
-    _otomatikOtu = true;
+    if (_kapaniyor) return;
+    _kapaniyor = true;
     _zamanlayici?.cancel();
     await widget.durdur();
     if (mounted) Navigator.of(context).maybePop();
   }
 
   bool get _ios => (widget.platform ?? defaultTargetPlatform) == TargetPlatform.iOS;
+
+  /// Ses çalıyor (ya da hazırlanıyor) mu: başlık ve kilit bilgisi buna göre yazılır
+  bool get _sesVar => _sonuc == null || _sonuc == DudukSonuc.calindi;
+
+  static String get _isikEkranAcikken =>
+      tx('Işık ve titreşim ekran açıkken çalışır.', 'The light and vibration work while the screen is on.');
 
   /// Sesin durumu: (uyarı mı, metin, ayarlara yönlendirilsin mi)
   (bool, String, bool) get _sesDurumu => switch (_sonuc) {
@@ -114,22 +159,30 @@ class _DepremDuduguEkraniState extends State<DepremDuduguEkrani> {
     DudukSonuc.izinYok => (
       true,
       tx(
-        'Bildirim izni kapalı olduğu için ses çalamıyor. Ayarlardan bildirimlere izin ver. Işık ve titreşim çalışıyor.',
-        "Notifications are off, so no sound can play. Allow notifications in Settings. The light and vibration are working.",
+        'Bildirim izni kapalı olduğu için ses çalamıyor. Ayarlardan bildirimlere izin ver. $_isikEkranAcikken',
+        "Notifications are off, so no sound can play. Allow notifications in Settings. $_isikEkranAcikken",
       ),
       true,
     ),
     DudukSonuc.kanalKapali => (
       true,
       tx(
-        'Deprem düdüğü bildirimleri telefonun ayarlarında kapalı. Açınca ses çalar. Işık ve titreşim çalışıyor.',
-        'Earthquake whistle notifications are turned off in your phone settings. Turn them on to hear it. The light and vibration are working.',
+        'Deprem düdüğü bildirimleri telefonun ayarlarında kapalı. Açınca ses çalar. $_isikEkranAcikken',
+        'Earthquake whistle notifications are turned off in your phone settings. Turn them on to hear it. $_isikEkranAcikken',
+      ),
+      true,
+    ),
+    DudukSonuc.sesKapali => (
+      true,
+      tx(
+        "Bu uygulamanın bildirim sesleri kapalı, düdük duyulmaz. Ayarlar'da Bildirimler bölümünden Sesler'i aç. $_isikEkranAcikken",
+        "Notification sounds are off for this app, so the whistle can't be heard. Turn on Sounds under Notifications in Settings. $_isikEkranAcikken",
       ),
       true,
     ),
     DudukSonuc.desteklenmiyor || DudukSonuc.hata => (
       true,
-      tx('Ses çalınamadı. Işık ve titreşim çalışıyor.', "The sound couldn't play. The light and vibration are working."),
+      tx("Ses çalınamadı. $_isikEkranAcikken", "The sound couldn't play. $_isikEkranAcikken"),
       false,
     ),
   };
@@ -168,17 +221,26 @@ class _DepremDuduguEkraniState extends State<DepremDuduguEkrani> {
                     ]),
                     const SizedBox(height: 10),
                     Text(
-                      tx('Düdük çalıyor: üç kısa, üç uzun, üç kısa (SOS).', 'The whistle is sounding: three short, three long, three short (SOS).'),
+                      _sesVar
+                          ? tx('Düdük çalıyor: üç kısa, üç uzun, üç kısa (SOS).', 'The whistle is sounding: three short, three long, three short (SOS).')
+                          : tx('Ekran ve titreşim SOS deseninde yerini belli ediyor.', 'The screen and vibration show where you are in an SOS pattern.'),
                       style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600, height: 1.35),
                     ),
                     const SizedBox(height: 14),
                     _SesKutusu(uyari: uyari, metin: sesMetni, ayarlar: ayarlar),
                     const SizedBox(height: 14),
                     Text(
-                      tx(
-                        'Telefonu kilitlesen de düdük birkaç dakika çalmaya devam eder. Enkaz altındaysan: sakin kal, ağzını ve burnunu koru. Bağırmak yerine düdüğü ve ışığı kullan, gücünü korur.',
-                        'The whistle keeps sounding for a few minutes even if you lock the phone. If you are trapped: stay calm and cover your mouth and nose. Use the whistle and light instead of shouting to save your strength.',
-                      ),
+                      [
+                        if (_sesVar)
+                          tx(
+                            'Telefon kilitlense de düdük birkaç dakika çalmaya devam eder; ışık ise ekran açıkken yanar.',
+                            'The whistle keeps sounding for a few minutes even if the phone locks; the light only works while the screen is on.',
+                          ),
+                        tx(
+                          'Enkaz altındaysan: sakin kal, ağzını ve burnunu koru. Bağırmak yerine düdüğü ve ışığı kullan, gücünü korur.',
+                          'If you are trapped: stay calm and cover your mouth and nose. Use the whistle and light instead of shouting to save your strength.',
+                        ),
+                      ].join(' '),
                       style: const TextStyle(color: Color(0xFFD6E2E0), fontSize: 14.5, height: 1.4),
                     ),
                     const SizedBox(height: 8),

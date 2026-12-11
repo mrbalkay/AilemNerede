@@ -385,7 +385,7 @@ class _AfetEkraniState extends State<AfetEkrani> {
           const SizedBox(height: 10),
           OutlinedButton.icon(
             key: const ValueKey('afet-duduk'),
-            style: OutlinedButton.styleFrom(foregroundColor: AfetRenk.bant, side: const BorderSide(color: AfetRenk.bant, width: 1.5)),
+            style: OutlinedButton.styleFrom(foregroundColor: DudukRenk.koyu, side: const BorderSide(color: DudukRenk.koyu, width: 1.5)),
             onPressed: () => depremDuduguAc(context),
             icon: const Icon(Icons.campaign_rounded),
             label: Text(tx('Deprem düdüğü çal', 'Sound the earthquake whistle')),

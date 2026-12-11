@@ -6,7 +6,6 @@ import '../l10n/dil.dart';
 import '../screens/deprem_dudugu_ekrani.dart';
 import '../services/yasam_dongusu.dart';
 import '../theme.dart';
-import 'afet.dart';
 import 'common.dart';
 
 /// Açılışta sunucuya ulaşılamadı (ağ yok, zaman aşımı, sunucu hatası).
@@ -101,7 +100,7 @@ class _BaglantiYokEkraniState extends State<BaglantiYokEkrani> {
               // İnternet yokken de çalışır (deprem sonrası şebeke çökmüş olabilir)
               OutlinedButton.icon(
                 key: const ValueKey('baglanti-duduk'),
-                style: OutlinedButton.styleFrom(foregroundColor: AfetRenk.bant, side: const BorderSide(color: AfetRenk.bant, width: 1.5)),
+                style: OutlinedButton.styleFrom(foregroundColor: DudukRenk.koyu, side: const BorderSide(color: DudukRenk.koyu, width: 1.5)),
                 onPressed: () => depremDuduguAc(context),
                 icon: const Icon(Icons.campaign_rounded),
                 label: Text(tx('Deprem düdüğü', 'Earthquake whistle')),

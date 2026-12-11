@@ -351,7 +351,7 @@ class _SadeEkranState extends State<SadeEkran> {
               const SizedBox(height: 12),
               _BuyukDugme(
                 key: const ValueKey('sade-duduk'),
-                renk: AfetRenk.bant,
+                renk: DudukRenk.koyu,
                 simge: Icons.campaign_rounded,
                 metin: tx('Deprem düdüğü', 'Earthquake whistle'),
                 anlam: tx('Deprem düdüğü: yüksek sesli düdük çal, internet gerekmez', 'Earthquake whistle: sound a loud whistle, no internet needed'),
