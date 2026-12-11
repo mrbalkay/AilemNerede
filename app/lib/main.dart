@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 
 import 'app.dart';
 import 'l10n/dil.dart';
+import 'services/deprem_dudugu.dart';
 import 'services/kaza_yonlendirme.dart';
 import 'services/notifications.dart';
 import 'services/ota_guncelleme.dart';
@@ -40,6 +41,8 @@ Future<void> main() async {
   final ota = OtaGuncelleme()..izle();
   state.addListener(() => ota.rizaDurumu(state.otaSorulabilir));
   runApp(ChangeNotifierProvider.value(value: state, child: AilemNeredeApp(ota: ota)));
+  // iOS: deprem düdüğü sesi açılıştan sonra boşta üretilir; düğmeye ilk basışta beklenmesin
+  Timer(const Duration(seconds: 20), () => unawaited(DepremDudugu.onceHazirla()));
   await state.bootstrap();
 }
 

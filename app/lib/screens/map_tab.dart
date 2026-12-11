@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../widgets/afet.dart';
 import '../widgets/common.dart';
 import '../widgets/kisi_ekle_butonu.dart';
+import 'deprem_dudugu_ekrani.dart';
 import '../widgets/sos.dart';
 import 'afet_ekrani.dart';
 import 'circle_screen.dart';
@@ -369,6 +370,9 @@ class _MapTabState extends State<MapTab> {
                   onTap: d?.me?.location == null ? null : () => _focus(d!.me!),
                 ),
                 const SizedBox(height: 14),
+                // SOS'un üstünde: internetsiz de çalışan deprem düdüğü
+                const DepremDuduguButonu(),
+                const SizedBox(height: 10),
                 const SosButton(),
                 const SizedBox(height: 8),
                 // SOS'un altında: çembere kişi ekle (davet kodu sayfası, çember yönetimine girmeden)

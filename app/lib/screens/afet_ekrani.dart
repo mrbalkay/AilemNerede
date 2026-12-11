@@ -14,6 +14,7 @@ import '../theme.dart';
 import '../widgets/afet.dart';
 import '../widgets/common.dart';
 import 'afet_hazirligi_ekrani.dart';
+import 'deprem_dudugu_ekrani.dart';
 
 /// Afet ekranı: "İyi misin?" kontrolünün tek ekranı. Kimin ne yanıt verdiği, son konumu, buluşma
 /// noktaları ve yakın toplanma alanları tek haritada; kendi durumunu bildirme (İyiyim / Yardım lazım),
@@ -381,6 +382,14 @@ class _AfetEkraniState extends State<AfetEkrani> {
               icon: const Icon(Icons.sms_outlined),
               label: Text(tx('SMS ile de bildir', 'Also tell by SMS')),
             ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            key: const ValueKey('afet-duduk'),
+            style: OutlinedButton.styleFrom(foregroundColor: AfetRenk.bant, side: const BorderSide(color: AfetRenk.bant, width: 1.5)),
+            onPressed: () => depremDuduguAc(context),
+            icon: const Icon(Icons.campaign_rounded),
+            label: Text(tx('Deprem düdüğü çal', 'Sound the earthquake whistle')),
+          ),
           const SizedBox(height: 10),
           Semantics(
             button: true,
