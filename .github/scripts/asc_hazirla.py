@@ -166,7 +166,9 @@ def yas():
         elif k in YAS_EVET:
             if v is not True:
                 yeni[k] = True
-        elif k in ('kidsAgeBand', 'koreaAgeRatingOverride', 'ageRatingOverride', 'ageRatingOverrideV2', 'koreaAgeRatingOverrideV2', 'developerAgeRatingInfoUrl'):
+        elif k in ('kidsAgeBand', 'koreaAgeRatingOverride', 'ageRatingOverride', 'ageRatingOverrideV2', 'koreaAgeRatingOverrideV2', 'developerAgeRatingInfoUrl',
+                   # Kore GRAC sınıflandırma numarası: yalnızca orada derecelendirilmiş oyunlar için, isteğe bağlı
+                   'gracRatingClassificationNumber'):
             continue
         elif v is None:
             bilinmeyen.append(k)
