@@ -1,0 +1,26 @@
+name: TestFlight dağıtımı
+
+# Build'i TestFlight test gruplarına ekler ve durumunu raporlar. Uygulama iş akışı build'i yalnızca
+# yükler; otomatik dağıtımı kapalı iç gruplar ve dış gruplar yeni build'i bu adım olmadan görmez.
+# App Store sürümüne ve incelemedeki gönderime dokunmaz. Betik: .github/scripts/asc_testflight.py
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Build numarası (ör. 215). Boş: pubspec sürümünün en yeni VALID build'i"
+        required: false
+        default: ''
+
+jobs:
+  dagit:
+    name: TestFlight gruplarına dağıt
+    runs-on: ubuntu-latest
+    env:
+      ASC_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      BUILD: ${{ inputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet 'pyjwt[crypto]' requests
+      - run: python3 .github/scripts/asc_testflight.py
