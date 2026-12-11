@@ -12,6 +12,9 @@ Each type has its own sound (Me > Notification sounds). Only urgent alerts (SOS,
 EMERGENCY MODE
 When AFAD (Türkiye's disaster agency) publishes an earthquake of magnitude 4.5+, members whose last shared location is in the affected radius are asked "Are you OK?"; the circle sees the answers on one screen. Not an early warning system; AFAD data is shown with attribution. Try it: Me > Emergency preparedness > "Ask your family 'Are you OK?' now" > "Send as a test". The SMS backup only opens the system composer; no SMS permission is requested.
 
+EARTHQUAKE WHISTLE (background audio)
+Map > "Whistle" (also Emergency screen, Simple view) plays a loud SOS whistle so people trapped under rubble can be found, offline. The audio background mode keeps it playing while the phone is locked, for at most 10 minutes; it stops on "Stop".
+
 SIMPLE VIEW
 For members who rarely use a smartphone: Me > Simple view (switch). Large buttons: "I'm OK" tells the circle you are fine, "Call for help" sends an SOS after a countdown, plus one-tap calls to saved contacts. To leave: "Back to normal view" at the bottom.
 

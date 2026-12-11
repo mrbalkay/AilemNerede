@@ -16,6 +16,8 @@ import asc_abonelik as aa  # noqa: E402
 
 # Uygulama içi satın alması olmayan (Pro'nun "Çok yakında" göründüğü) sürümler
 ABONELIKSIZ_SURUMLER = ('1.1.0', '1.2.0')
+# Pro aboneliğinin ve sade görünümün ilk geldiği sürüm: notu bunları anlatır (sonraki sürümler yenilikleri)
+PRO_ILK_SURUM = '1.2.5'
 
 # App Store Connect sınırı: inceleme notu ve "What's New" en çok 4000 karakter
 APPLE_SINIRI = 4000
@@ -143,14 +145,16 @@ class SurumNotuTesti(unittest.TestCase):
                     self.assertNotIn(kelime, metin)
 
     def test_sade_gorunum_anlatilir(self):
+        if surum() != PRO_ILK_SURUM:
+            self.skipTest(f'sade görünüm {PRO_ILK_SURUM} ile geldi')
         self.assertIn('Sade görünüm', surum_notu('tr'))
         self.assertIn('İyiyim', surum_notu('tr'))
         self.assertIn('Simple view', surum_notu('en-US'))
         self.assertIn("I'm OK", surum_notu('en-US'))
 
     def test_abonelikli_surumun_notu_pro_anlatir(self):
-        if surum() in ABONELIKSIZ_SURUMLER:
-            self.skipTest(f'{surum()} aboneliksiz sürüm')
+        if surum() != PRO_ILK_SURUM:
+            self.skipTest(f'Pro {PRO_ILK_SURUM} ile geldi')
         tr, en = surum_notu('tr'), surum_notu('en-US')
         self.assertIn('Pro', tr)
         self.assertIn('Ben > Paketler', tr)
@@ -159,6 +163,14 @@ class SurumNotuTesti(unittest.TestCase):
         # Ücretsiz özellikler ücretsiz kalır
         self.assertIn('ücretsiz', tr)
         self.assertIn('free', en)
+
+    def test_deprem_dudugu_anlatilir(self):
+        if surum() != '1.2.6':
+            self.skipTest('deprem düdüğü 1.2.6 ile geldi')
+        self.assertIn('Deprem düdüğü', surum_notu('tr'))
+        self.assertIn('Earthquake whistle', surum_notu('en-US'))
+        # Apple 2.5.4: arka plan sesi kullanımı inceleme notunda açıklanır
+        self.assertIn('background audio', oku('app', 'magaza', 'metadata', 'review_information', 'notes.txt'))
 
 
 class AciklamaTesti(unittest.TestCase):
