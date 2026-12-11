@@ -123,11 +123,18 @@ void main() {
       tazeleme = 0;
     });
 
-    Future<(List<String>, Widget)> kur(WidgetTester t, {DudukSonuc sonuc = DudukSonuc.calindi, TargetPlatform platform = TargetPlatform.iOS}) async {
+    Future<(List<String>, Widget)> kur(
+      WidgetTester t, {
+      DudukSonuc sonuc = DudukSonuc.calindi,
+      TargetPlatform platform = TargetPlatform.iOS,
+      DudukSonuc? tazeleSonuc,
+      ValueListenable<bool>? kulaklikta,
+    }) async {
       final olaylar = <String>[];
       final ekran = DepremDuduguEkrani(
         platform: platform,
         caliyor: caliyor,
+        kulaklikta: kulaklikta ?? ValueNotifier(false),
         baslat: () async {
           olaylar.add('baslat');
           caliyor.value = true;
@@ -137,7 +144,10 @@ void main() {
           olaylar.add('durdur');
           caliyor.value = false;
         },
-        tazele: () async => tazeleme++,
+        tazele: () async {
+          tazeleme++;
+          return tazeleSonuc;
+        },
         ekran: (acik) async => olaylar.add(acik ? 'ekran-ac' : 'ekran-kapa'),
       );
       await t.pumpWidget(MaterialApp(
@@ -192,7 +202,7 @@ void main() {
     testWidgets('ses başlarken "başlatılıyor" yazar, çalıyor demez', (t) async {
       final bekle = Completer<DudukSonuc>();
       await t.pumpWidget(MaterialApp(
-        home: DepremDuduguEkrani(baslat: () => bekle.future, durdur: () async {}, tazele: () async {}, ekran: (_) async {}, caliyor: caliyor),
+        home: DepremDuduguEkrani(baslat: () => bekle.future, durdur: () async {}, tazele: () async => null, ekran: (_) async {}, caliyor: caliyor),
       ));
       await t.pump(const Duration(milliseconds: 100));
       expect(find.text('Düdük başlatılıyor…'), findsOneWidget);
@@ -271,6 +281,26 @@ void main() {
       await t.pumpAndSettle(const Duration(milliseconds: 100));
     });
 
+    testWidgets('yerel düdük susup bildirim yoluna geçilince metin güncellenir', (t) async {
+      await kur(t, sonuc: DudukSonuc.yuksekSes, tazeleSonuc: DudukSonuc.izinYok);
+      await t.pump(const Duration(milliseconds: 1100));
+      expect(find.textContaining('Bildirim izni kapalı'), findsOneWidget);
+      expect(find.textContaining('sessiz modda da duyulur'), findsNothing);
+      await t.tap(find.byKey(const ValueKey('duduk-durdur')));
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+    });
+
+    testWidgets('ses kulaklıktan çıkıyorsa uyarı görünür', (t) async {
+      final kulak = ValueNotifier(false);
+      await kur(t, sonuc: DudukSonuc.yuksekSes, kulaklikta: kulak);
+      expect(find.textContaining('kulaklıktan'), findsNothing);
+      kulak.value = true;
+      await t.pump();
+      expect(find.textContaining('kulaklıktan'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('duduk-durdur')));
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+    });
+
     testWidgets('Android yerel yüksek ses: alarm ses düzeyi en yüksek', (t) async {
       await kur(t, sonuc: DudukSonuc.yuksekSes, platform: TargetPlatform.android);
       expect(find.textContaining('alarm ses düzeyi en yükseğe'), findsOneWidget);
@@ -313,7 +343,7 @@ void main() {
       await t.pumpWidget(MaterialApp(
         home: MediaQuery(
           data: const MediaQueryData(size: Size(320, 568), textScaler: TextScaler.linear(2)),
-          child: DepremDuduguEkrani(baslat: () async => DudukSonuc.izinYok, durdur: () async {}, tazele: () async {}, ekran: (_) async {}, caliyor: ValueNotifier(false)),
+          child: DepremDuduguEkrani(baslat: () async => DudukSonuc.izinYok, durdur: () async {}, tazele: () async => null, ekran: (_) async {}, caliyor: ValueNotifier(false)),
         ),
       ));
       await t.pump(const Duration(milliseconds: 100));
@@ -411,6 +441,73 @@ void main() {
       );
       expect(await DepremDudugu.baslat(), DudukSonuc.izinYok);
       await DepremDudugu.durdur();
+    });
+
+    test('yerel düdük kendiliğinden sustuysa tazele yeniden başlatır', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      var uzat = true;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(kanal, (c) async {
+        cagrilar.add(c);
+        return switch (c.method) {
+          'cal' => true,
+          'uzat' => uzat,
+          _ => null,
+        };
+      });
+      expect(await DepremDudugu.baslat(), DudukSonuc.yuksekSes);
+      DepremDudugu.uzatmaZamaniGeldi();
+      expect(await DepremDudugu.tazele(), isNull);
+      expect(cagrilar.map((c) => c.method), ['cal', 'uzat']);
+      // 10 dakika doldu ya da ses sistemi kesti: uzat false
+      uzat = false;
+      DepremDudugu.uzatmaZamaniGeldi();
+      expect(await DepremDudugu.tazele(), isNull, reason: 'yeniden çaldı, durum değişmedi');
+      expect(cagrilar.map((c) => c.method), ['cal', 'uzat', 'uzat', 'cal']);
+      await DepremDudugu.durdur();
+      expect(cagrilar.last.method, 'durdur');
+    });
+
+    test('yerel düdük susup yeniden çalamazsa bildirim yoluna geçilir ve yeni sonuç döner', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      var cal = true;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(kanal, (c) async {
+        cagrilar.add(c);
+        return switch (c.method) {
+          'cal' => cal,
+          'uzat' => false,
+          _ => null,
+        };
+      });
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('flutter.baseflow.com/permissions/methods'),
+        (c) async => c.method == 'checkPermissionStatus' ? 4 : <int, int>{17: 4},
+      );
+      expect(await DepremDudugu.baslat(), DudukSonuc.yuksekSes);
+      cal = false;
+      DepremDudugu.uzatmaZamaniGeldi();
+      expect(await DepremDudugu.tazele(), DudukSonuc.izinYok);
+      // Artık yerel yol kullanılmıyor: durdur yerel kanala gitmez
+      cagrilar.clear();
+      await DepremDudugu.durdur();
+      expect(cagrilar, isEmpty);
+    });
+
+    test('iOS: ses kulaklıktan çıkıyorsa kulaklikta true olur, durdurunca sıfırlanır', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(kanal, (c) async {
+        cagrilar.add(c);
+        return switch (c.method) {
+          'cal' => true,
+          'hoparlor' => false,
+          _ => null,
+        };
+      });
+      expect(await DepremDudugu.baslat(), DudukSonuc.yuksekSes);
+      expect((cagrilar.first.arguments as Map)['wav'], isA<Uint8List>());
+      expect(DepremDudugu.kulaklikta.value, isTrue);
+      await DepremDudugu.durdur();
+      expect(DepremDudugu.kulaklikta.value, isFalse);
     });
   });
 

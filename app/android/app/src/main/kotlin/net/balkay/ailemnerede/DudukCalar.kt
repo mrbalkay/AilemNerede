@@ -12,6 +12,7 @@ import android.os.PowerManager
 import android.view.WindowManager
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import java.lang.ref.WeakReference
 
 /**
  * Deprem düdüğü (lib/services/deprem_dudugu.dart): Dart'ın ürettiği düdük sesini (16 bit tek kanal
@@ -21,11 +22,27 @@ import io.flutter.plugin.common.MethodChannel
  *
  * "ekran": düdük ekranı açıkken ekran kapanmaz ve parlaklık en yüksek olur (ışıkla yer belli etmek için).
  */
-class DudukCalar(private val baglam: Context, private val etkinlik: () -> Activity?) {
+class DudukCalar private constructor(private val baglam: Context) {
     companion object {
         const val KANAL = "ailemnerede/duduk"
         private const val SURE = 10 * 60 * 1000L
+        private const val AYAR = "deprem_dudugu"
+        private const val ESKI_SES = "eski_alarm_sesi"
+
+        /**
+         * Süreç başına tek çalar: etkinlik sistemce yeniden kurulsa da (arka planda bellek için
+         * kapatılma, yapılandırma değişikliği) yeni Flutter motoru çalan düdüğe ulaşıp durdurabilir.
+         */
+        @Volatile
+        var tek: DudukCalar? = null
+            private set
+
+        fun al(baglam: Context): DudukCalar =
+            tek ?: synchronized(this) { tek ?: DudukCalar(baglam.applicationContext).also { tek = it } }
     }
+
+    /** Ekran ayarları için o anki etkinlik (MainActivity her kuruluşta günceller, kapanınca bırakır). */
+    var etkinlik: WeakReference<Activity>? = null
 
     private val ses = baglam.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val isleyici = Handler(Looper.getMainLooper())
@@ -33,6 +50,19 @@ class DudukCalar(private val baglam: Context, private val etkinlik: () -> Activi
     private var parca: AudioTrack? = null
     private var eskiSes: Int? = null
     private var kilit: PowerManager.WakeLock? = null
+    private val ayar = baglam.getSharedPreferences(AYAR, Context.MODE_PRIVATE)
+
+    init {
+        // Süreç düdük çalarken öldüyse (zorla durdurma, bellek) alarm ses düzeyi en yüksekte kalmasın
+        val kalan = ayar.getInt(ESKI_SES, -1)
+        if (kalan >= 0) {
+            try {
+                ses.setStreamVolume(AudioManager.STREAM_ALARM, kalan, 0)
+            } catch (_: SecurityException) {
+            }
+            ayar.edit().remove(ESKI_SES).apply()
+        }
+    }
 
     fun kanalKur(messenger: BinaryMessenger) {
         MethodChannel(messenger, KANAL).setMethodCallHandler { call, result ->
@@ -63,11 +93,14 @@ class DudukCalar(private val baglam: Context, private val etkinlik: () -> Activi
         durdur()
         if (pcm.size < 4) return false
         try {
-            eskiSes = ses.getStreamVolume(AudioManager.STREAM_ALARM)
+            val eski = ses.getStreamVolume(AudioManager.STREAM_ALARM)
+            eskiSes = eski
+            ayar.edit().putInt(ESKI_SES, eski).commit()
             ses.setStreamVolume(AudioManager.STREAM_ALARM, ses.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
         } catch (e: SecurityException) {
             // Rahatsız Etmeyin açıkken ses düzeyi değiştirilemeyebilir: olduğu gibi çalar
             eskiSes = null
+            ayar.edit().remove(ESKI_SES).apply()
         }
         return try {
             val p = AudioTrack.Builder()
@@ -134,10 +167,11 @@ class DudukCalar(private val baglam: Context, private val etkinlik: () -> Activi
             ses.setStreamVolume(AudioManager.STREAM_ALARM, eski, 0)
         } catch (_: SecurityException) {
         }
+        ayar.edit().remove(ESKI_SES).apply()
     }
 
     private fun ekran(acik: Boolean) {
-        val pencere = etkinlik()?.window ?: return
+        val pencere = etkinlik?.get()?.window ?: return
         val ozellik = pencere.attributes
         if (acik) {
             pencere.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

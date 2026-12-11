@@ -736,7 +736,7 @@ php setup.php anahtar</pre>
         }
         echo '<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<meta name="robots" content="noindex, nofollow"><title>' . self::e($title) . ' · Kurulum · Ailem Nerede?</title>'
-            . '<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=2"><link rel="stylesheet" href="/assets/yonetim.css?v=1"></head>'
+            . '<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=5"><link rel="stylesheet" href="/assets/yonetim.css?v=1"></head>'
             . '<body class="kurulum"><header class="kurulum-ust"><span class="marka"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#073B37" d="M24 3C13.5 3 6 10.8 6 20.6 6 33.4 24 46 24 46s18-12.6 18-25.4C42 10.8 34.5 3 24 3z"/><path fill="#fff" d="M24 11.2c.55 0 1.1.18 1.55.56l7.07 5.95c.56.5.88 1.18.88 1.92V27.8a2.17 2.17 0 0 1-2.17 2.17H16.67a2.17 2.17 0 0 1-2.17-2.17v-8.17c0-.74.32-1.43.88-1.92l7.07-5.95c.45-.38 1-.56 1.55-.56z"/><circle cx="24" cy="22.1" r="3.45" fill="#F6B93B"/></svg><span>Ailem Nerede?</span></span><span class="etiket">Kurulum</span></header>'
             . $bar . '<main class="kart">' . $body . '</main></body></html>';
     }

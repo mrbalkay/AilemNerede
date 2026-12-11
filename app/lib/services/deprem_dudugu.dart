@@ -122,6 +122,14 @@ abstract final class DepremDudugu {
   static bool _yerelCaliyor = false;
   static DateTime? _sonUzatma;
 
+  /// Testte: sıradaki [tazele] beklemeden yerel düdüğü yoklasın
+  @visibleForTesting
+  static void uzatmaZamaniGeldi() => _sonUzatma = null;
+
+  /// iOS: ses dâhili hoparlörden değil kulaklık, Bluetooth hoparlör ya da araçtan çıkıyor
+  /// (düdük ekranı uyarı gösterir). Android'de alarm sesi hoparlörden de çıktığı için hep false.
+  static final ValueNotifier<bool> kulaklikta = ValueNotifier(false);
+
   /// Yerel kanalın beklediği ses: Android'e başlıksız PCM, iOS'a WAV (bir desen; döngüyle çalar)
   static Uint8List? _tekDesen;
 
@@ -140,6 +148,7 @@ abstract final class DepremDudugu {
       }
       _yerelCaliyor = caldi;
       _sonUzatma = DateTime.now();
+      if (caldi) await _cikisiDenetle();
       return caldi;
     } on MissingPluginException {
       return false;
@@ -150,6 +159,16 @@ abstract final class DepremDudugu {
   }
 
   static Uint8List _tekDesenUret(void _) => wavUret(tekrar: 1);
+
+  /// iOS: ses çıkışı hoparlör mü ([kulaklikta]); Android'de kanal bu yöntemi bilmez.
+  static Future<void> _cikisiDenetle() async {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return;
+    try {
+      kulaklikta.value = !(await _yerel.invokeMethod<bool>('hoparlor') ?? true);
+    } catch (_) {
+      kulaklikta.value = false;
+    }
+  }
 
   /// Düdük ekranı açıkken ekran kararmaz ve parlaklık en yüksek olur ([acik] false: eski hâli).
   /// Yerel kanal yoksa bir şey yapmaz.
@@ -172,10 +191,16 @@ abstract final class DepremDudugu {
     _kurulan = 0;
     _sonGonderim = null;
     _yerelCaliyor = false;
+    kulaklikta.value = false;
     if (kIsWeb) return DudukSonuc.desteklenmiyor;
     bool gecerli() => oturum == _oturum && caliyor.value;
     if (await _yerelBaslat(gecerli)) return DudukSonuc.yuksekSes;
     if (!gecerli()) return DudukSonuc.calindi;
+    return _bildirimleBaslat(gecerli);
+  }
+
+  /// Bildirim sesiyle düdük (yerel kanal yoksa ya da çalamıyorsa)
+  static Future<DudukSonuc> _bildirimleBaslat(bool Function() gecerli) async {
     try {
       var izin = await Permission.notification.status;
       if (izin.isDenied) izin = await Permission.notification.request();
@@ -195,8 +220,11 @@ abstract final class DepremDudugu {
 
   /// Ekran açıkken sık çağrılır: iOS'ta zamanlanmış bildirim penceresini ileri kaydırır, Android'de
   /// ısrarcı bildirimi aralıkla yeniden gönderir. Gerekmiyorsa hiçbir şey yapmaz.
-  static Future<void> tazele() async {
-    if (kIsWeb || !caliyor.value || _tazeleniyor || _baslangic == null) return;
+  ///
+  /// Yerel düdük kendiliğinden sustuysa (10 dakika doldu, ses sistemi kapattı) yeniden başlatılır;
+  /// olmazsa bildirim yoluna geçilir. Sesin durumu değiştiyse yeni sonucu döndürür, yoksa null.
+  static Future<DudukSonuc?> tazele() async {
+    if (kIsWeb || !caliyor.value || _tazeleniyor || _baslangic == null) return null;
     final oturum = _oturum;
     bool gecerli() => oturum == _oturum && caliyor.value;
     _tazeleniyor = true;
@@ -206,7 +234,23 @@ abstract final class DepremDudugu {
         final son = _sonUzatma;
         if (YasamDongusu.onPlanda && (son == null || DateTime.now().difference(son) >= androidYenileme)) {
           _sonUzatma = DateTime.now();
-          if (gecerli()) await _yerel.invokeMethod<bool>('uzat');
+          if (!gecerli()) return null;
+          bool suruyor;
+          try {
+            suruyor = await _yerel.invokeMethod<bool>('uzat') ?? false;
+          } catch (e) {
+            debugPrint('Yerel deprem düdüğü uzatılamadı: $e');
+            suruyor = false;
+          }
+          if (!gecerli()) return null;
+          if (suruyor) {
+            await _cikisiDenetle();
+            return null;
+          }
+          _yerelCaliyor = false;
+          if (await _yerelBaslat(gecerli)) return null;
+          if (!gecerli()) return null;
+          return await _bildirimleBaslat(gecerli);
         }
       } else if (defaultTargetPlatform == TargetPlatform.android) {
         final son = _sonGonderim;
@@ -220,6 +264,7 @@ abstract final class DepremDudugu {
     } finally {
       _tazeleniyor = false;
     }
+    return null;
   }
 
   /// Düdüğü susturur (bekleyen ve ekrandaki düdük bildirimleri kalkar)
@@ -227,6 +272,7 @@ abstract final class DepremDudugu {
     _oturum++;
     caliyor.value = false;
     _baslangic = null;
+    kulaklikta.value = false;
     if (kIsWeb) return;
     if (_yerelCaliyor) {
       _yerelCaliyor = false;

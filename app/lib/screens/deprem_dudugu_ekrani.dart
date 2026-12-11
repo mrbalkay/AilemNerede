@@ -45,20 +45,26 @@ class DepremDuduguEkrani extends StatefulWidget {
     this.tazele = DepremDudugu.tazele,
     this.ekran = DepremDudugu.ekran,
     ValueListenable<bool>? caliyor,
+    ValueListenable<bool>? kulaklikta,
     this.platform,
-  }) : caliyor = caliyor ?? DepremDudugu.caliyor;
+  }) : caliyor = caliyor ?? DepremDudugu.caliyor,
+       kulaklikta = kulaklikta ?? DepremDudugu.kulaklikta;
 
   final Future<DudukSonuc> Function() baslat;
   final Future<void> Function() durdur;
 
-  /// Ekran açıkken saniyede bir: sesin sürmesini sağlar ([DepremDudugu.tazele])
-  final Future<void> Function() tazele;
+  /// Ekran açıkken saniyede bir: sesin sürmesini sağlar ([DepremDudugu.tazele]). Sesin durumu
+  /// değiştiyse (yerel düdük sustu, bildirim yoluna geçildi) yeni sonucu döndürür.
+  final Future<DudukSonuc?> Function() tazele;
 
   /// Ekran açıkken kararmasın ve en parlak olsun (true), kapanınca eski hâli (false)
   final Future<void> Function(bool acik) ekran;
 
   /// Düdük başka yerden susturulursa (bildirime dokunma) ekran kapanır
   final ValueListenable<bool> caliyor;
+
+  /// Ses kulaklık ya da bağlı hoparlörden çıkıyor: uyarı gösterilir
+  final ValueListenable<bool> kulaklikta;
 
   /// Uyarı metni için platform (testte); yoksa [defaultTargetPlatform]
   final TargetPlatform? platform;
@@ -122,7 +128,13 @@ class _DepremDuduguEkraniState extends State<DepremDuduguEkrani> {
 
   void _tik() {
     _gecen += _tikSuresi;
-    if (_gecen % (_tikSuresi * _tazelemeTiki) == 0) unawaited(widget.tazele());
+    if (_gecen % (_tikSuresi * _tazelemeTiki) == 0) {
+      unawaited(
+        widget.tazele().then((s) {
+          if (s != null && mounted && !_kapaniyor) setState(() => _sonuc = s);
+        }),
+      );
+    }
     final simdi = DepremDudugu.caliyorMu(_gecen / 1000);
     if (simdi == _otuyor) return;
     // Her ötüşün başında titreşim (ses çalmasa da yer belli olsun)
@@ -267,6 +279,22 @@ class _DepremDuduguEkraniState extends State<DepremDuduguEkrani> {
                     ),
                     const SizedBox(height: 14),
                     _SesKutusu(uyari: uyari, metin: sesMetni, ayarlar: ayarlar),
+                    ValueListenableBuilder<bool>(
+                      valueListenable: widget.kulaklikta,
+                      builder: (context, kulaklikta, _) => !kulaklikta || !_sesVar
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.only(top: 10),
+                              child: _SesKutusu(
+                                uyari: true,
+                                metin: tx(
+                                  "Ses kulaklıktan ya da bağlı bir hoparlörden çıkıyor, çevredekiler duymaz. Kulaklığı çıkar ya da Bluetooth'u kapat.",
+                                  "The sound is going to headphones or a connected speaker, so people nearby can't hear it. Unplug the headphones or turn off Bluetooth.",
+                                ),
+                                ayarlar: false,
+                              ),
+                            ),
+                    ),
                     const SizedBox(height: 14),
                     Text(
                       [

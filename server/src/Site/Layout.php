@@ -113,9 +113,9 @@ final class Layout
 <?php if (self::$appStoreId !== ''): ?>
 <meta name="apple-itunes-app" content="app-id=<?= self::e(self::$appStoreId) ?>">
 <?php endif; ?>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/bricolage-grotesque-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/site.css?v=4">
+<link rel="stylesheet" href="/assets/site.css?v=5">
 </head>
 <body class="<?= self::e($bodyClass) ?>">
 <header class="kap ust">
