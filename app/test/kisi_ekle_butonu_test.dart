@@ -85,10 +85,10 @@ void main() {
       size: Size(375, h),
       padding: EdgeInsets.only(top: ust, bottom: alt),
     );
-    // iPhone SE/8: 667 - 80 (gezinme) - 250 (alttan) - 20 - 72 (üst çubuk)
-    expect(sagSutunYuksekligi(mq(667, ust: 20)), 245);
-    // Çentikli büyük telefon: 932 - 34 - 80 - 250 - 59 - 72
-    expect(sagSutunYuksekligi(mq(932, ust: 59, alt: 34)), 437);
-    expect(sagSutunYuksekligi(mq(500, ust: 20)), 160);
+    // iPhone SE/8: 667 - 80 (gezinme) - 108 (kapalı üye paneli ve boşluk) - 20 - 72 (üst çubuk)
+    expect(sagSutunYuksekligi(mq(667, ust: 20)), 387);
+    // Çentikli büyük telefon: 932 - 34 - 80 - 108 - 59 - 72
+    expect(sagSutunYuksekligi(mq(932, ust: 59, alt: 34)), 579);
+    expect(sagSutunYuksekligi(mq(400, ust: 20)), 160);
   });
 }

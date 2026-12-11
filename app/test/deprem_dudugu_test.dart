@@ -6,7 +6,7 @@ import 'dart:io';
 
 import 'package:ailemnerede/l10n/dil.dart';
 import 'package:ailemnerede/screens/deprem_dudugu_ekrani.dart';
-import 'package:ailemnerede/screens/map_tab.dart' show dudukSigar;
+import 'package:ailemnerede/screens/map_tab.dart' show uyePaneliKapali;
 import 'package:ailemnerede/services/deprem_dudugu.dart';
 import 'package:ailemnerede/widgets/kisi_ekle_butonu.dart';
 import 'package:flutter/foundation.dart';
@@ -395,11 +395,18 @@ void main() {
     expect(DepremDudugu.iosBosluk(kurulan, const Duration(minutes: 10)), isTrue);
   });
 
-  test('harita: düdük düğmesi dikey ekranda görünür, yatayda (sığmazsa) gizlenir', () {
-    expect(dudukSigar(const MediaQueryData(size: Size(375, 667), padding: EdgeInsets.only(top: 20))), isTrue);
-    expect(dudukSigar(const MediaQueryData(size: Size(320, 568), padding: EdgeInsets.only(top: 20))), isTrue);
-    expect(dudukSigar(const MediaQueryData(size: Size(430, 932), padding: EdgeInsets.only(top: 59, bottom: 34))), isTrue);
-    expect(dudukSigar(const MediaQueryData(size: Size(800, 411), padding: EdgeInsets.only(top: 24))), isFalse);
+  test('harita: düdük Kişi ekle düğmesinin altında, sağ sütunda', () {
+    final kod = File('lib/screens/map_tab.dart').readAsStringSync();
+    final kisi = kod.indexOf('KisiEkleButonu(');
+    final duduk = kod.indexOf('DepremDuduguButonu()');
+    expect(kisi, greaterThan(0));
+    expect(duduk, greaterThan(kisi), reason: 'düdük Kişi ekle düğmesinden sonra (altında)');
+    expect(kod.indexOf('DepremDuduguButonu()', duduk + 1), -1, reason: 'haritada tek düdük düğmesi');
+  });
+
+  test('üye paneli kapalıyken bir kişi satırı kadar (büyük yazıda büyür)', () {
+    expect(uyePaneliKapali(TextScaler.noScaling), 96);
+    expect(uyePaneliKapali(const TextScaler.linear(2)), greaterThan(96));
   });
 
   group('yerel düdük', () {
