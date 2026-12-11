@@ -31,12 +31,10 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        // Etkinlik kapanınca düdük susar ve alarm ses düzeyi eski hâline döner
-        // (sistem etkinliği yalnızca yeniden kurmak için kapatıyorsa düdük çalmaya devam eder).
-        DudukCalar.tek?.let {
-            if (isFinishing) it.durdur()
-            if (it.etkinlik?.get() === this) it.etkinlik = null
-        }
+        // Etkinlik kapanınca düdük susar ve alarm ses düzeyi eski hâline döner. Sistem etkinliği
+        // yeniden kursa da susar: yeni Flutter motoru düdüğün çaldığını bilmez, düdük ekranı da
+        // olmaz; sesi durdurmanın bir yolu kalmazdı. (Ekran kilitlenince etkinlik kapanmaz.)
+        DudukCalar.tek?.etkinlikKapandi(this)
         super.onDestroy()
     }
 

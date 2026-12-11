@@ -250,6 +250,8 @@ abstract final class DepremDudugu {
           _yerelCaliyor = false;
           if (await _yerelBaslat(gecerli)) return null;
           if (!gecerli()) return null;
+          // Bildirim yolunda çıkış denetlenmez: kulaklık uyarısı kalmasın
+          kulaklikta.value = false;
           return await _bildirimleBaslat(gecerli);
         }
       } else if (defaultTargetPlatform == TargetPlatform.android) {

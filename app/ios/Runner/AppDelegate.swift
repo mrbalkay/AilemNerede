@@ -206,6 +206,8 @@ final class DudukCalar: NSObject {
   private var zamanlayici: Timer?
   private var eskiParlaklik: CGFloat?
   private var ekranAcik = false
+  /// Arama, alarm gibi bir kesinti sürüyor: ses oturumu şimdi açılamaz, bitince yeniden çalınır
+  private var kesintide = false
 
   override init() {
     super.init()
@@ -288,6 +290,8 @@ final class DudukCalar: NSObject {
   private func calmayaDevam() -> Bool {
     guard wav != nil else { return false }
     if let p = calar, p.isPlaying { return true }
+    // Kesinti sürerken çalınamaz; düdük bırakılmaz, kesinti bitince [kesinti] yeniden başlatır
+    if kesintide { return true }
     if let p = calar, (try? AVAudioSession.sharedInstance().setActive(true)) != nil, p.play() { return true }
     return oynat()
   }
@@ -299,11 +303,18 @@ final class DudukCalar: NSObject {
   }
 
   @objc private func kesinti(_ n: Notification) {
-    guard wav != nil,
-          let deger = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-          AVAudioSession.InterruptionType(rawValue: deger) == .ended else { return }
-    // Acil durum sesi: "sürdürülebilir" bilgisi gelmese de yeniden başlatılır
-    _ = calmayaDevam()
+    guard let deger = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+          let tur = AVAudioSession.InterruptionType(rawValue: deger) else { return }
+    switch tur {
+    case .began:
+      kesintide = wav != nil
+    case .ended:
+      kesintide = false
+      // Acil durum sesi: "sürdürülebilir" bilgisi gelmese de yeniden başlatılır
+      if wav != nil { _ = calmayaDevam() }
+    @unknown default:
+      break
+    }
   }
 
   @objc private func sifirlandi() {
@@ -330,6 +341,7 @@ final class DudukCalar: NSObject {
     calar?.stop()
     calar = nil
     wav = nil
+    kesintide = false
     if vardi {
       try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }

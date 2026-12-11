@@ -44,6 +44,20 @@ class DudukCalar private constructor(private val baglam: Context) {
     /** Ekran ayarları için o anki etkinlik (MainActivity her kuruluşta günceller, kapanınca bırakır). */
     var etkinlik: WeakReference<Activity>? = null
 
+    /** Düdüğü başlatan etkinlik (onun Flutter motoru düdüğün çaldığını bilir) */
+    private var sahip: WeakReference<Activity>? = null
+
+    /**
+     * Etkinlik kapandı: düdüğü o başlattıysa susar (alarm ses düzeyi eski hâline döner). Sistem
+     * etkinliği yeniden kursa da susar: yeni Flutter motoru düdüğün çaldığını bilmez, düdük ekranı
+     * da olmaz; sesi durdurmanın yolu kalmazdı. Ekran kilitlenince etkinlik kapanmaz.
+     */
+    fun etkinlikKapandi(kapanan: Activity) {
+        val s = sahip?.get()
+        if (parca != null && (s == null || s === kapanan)) durdur()
+        if (etkinlik?.get() === kapanan) etkinlik = null
+    }
+
     private val ses = baglam.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val isleyici = Handler(Looper.getMainLooper())
     private val bitir = Runnable { durdur() }
@@ -129,6 +143,7 @@ class DudukCalar private constructor(private val baglam: Context) {
             p.setVolume(AudioTrack.getMaxVolume())
             p.play()
             parca = p
+            sahip = etkinlik?.get()?.let { WeakReference(it) }
             kilit = (baglam.getSystemService(Context.POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ailemnerede:duduk")
                 .apply { acquire(SURE + 60_000L) }
@@ -155,6 +170,7 @@ class DudukCalar private constructor(private val baglam: Context) {
             it.release()
         }
         parca = null
+        sahip = null
         kilit?.let { if (it.isHeld) it.release() }
         kilit = null
         sesiGeriAl()
