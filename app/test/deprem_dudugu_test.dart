@@ -1,10 +1,12 @@
 // Deprem düdüğü: üretilen WAV (iOS bildirim sesi kuralları), SOS deseni, titreşim deseni,
 // iOS ses klasörü, ekranın başlatıp durdurması, uyarı metinleri, giriş düğmeleri ve OTA'ya
 // uygun simgeler.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ailemnerede/l10n/dil.dart';
 import 'package:ailemnerede/screens/deprem_dudugu_ekrani.dart';
+import 'package:ailemnerede/screens/map_tab.dart' show dudukSigar;
 import 'package:ailemnerede/services/deprem_dudugu.dart';
 import 'package:ailemnerede/widgets/kisi_ekle_butonu.dart';
 import 'package:flutter/foundation.dart';
@@ -172,6 +174,34 @@ void main() {
       expect(olaylar, ['baslat'], reason: 'zaten sustu: yeniden durdurulmaz');
     });
 
+    testWidgets('üstünde başka ekran açıkken düdük susturulursa yalnızca düdük ekranı kapanır', (t) async {
+      await kur(t);
+      final nav = t.state<NavigatorState>(find.byType(Navigator));
+      unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('afet ekranı')))));
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+      caliyor.value = false;
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.text('afet ekranı'), findsOneWidget, reason: 'üstteki ekran kapanmamalı');
+      expect(find.byType(DepremDuduguEkrani, skipOffstage: false), findsNothing, reason: 'düdük ekranı kaldırılmalı');
+      nav.pop();
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.text('aç'), findsOneWidget);
+    });
+
+    testWidgets('ses başlarken "başlatılıyor" yazar, çalıyor demez', (t) async {
+      final bekle = Completer<DudukSonuc>();
+      await t.pumpWidget(MaterialApp(
+        home: DepremDuduguEkrani(baslat: () => bekle.future, durdur: () async {}, tazele: () async {}, caliyor: caliyor),
+      ));
+      await t.pump(const Duration(milliseconds: 100));
+      expect(find.text('Düdük başlatılıyor…'), findsOneWidget);
+      expect(find.textContaining('Düdük çalıyor'), findsNothing);
+      bekle.complete(DudukSonuc.calindi);
+      await t.pump(const Duration(milliseconds: 100));
+      expect(find.textContaining('Düdük çalıyor'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
     testWidgets('ekran açıkken ses saniyede bir tazelenir', (t) async {
       await kur(t);
       final once = tazeleme;
@@ -251,7 +281,7 @@ void main() {
       await kur(t, sonuc: DudukSonuc.izinYok);
       expect(find.textContaining('Bildirim izni kapalı'), findsOneWidget);
       expect(find.text('Ayarları aç'), findsOneWidget);
-      expect(find.textContaining('ekran açıkken çalışır'), findsOneWidget);
+      expect(find.textContaining('yalnızca ekran açıkken yanar'), findsOneWidget);
       expect(find.textContaining('Düdük çalıyor'), findsNothing, reason: 'ses yokken çalıyor denmez');
       await t.tap(find.byKey(const ValueKey('duduk-durdur')));
       await t.pumpAndSettle(const Duration(milliseconds: 100));
@@ -307,6 +337,21 @@ void main() {
     expect(DepremDudugu.iosHedef(saat) - calmis, DepremDudugu.iosIleri);
     expect(DepremDudugu.iosIleri, lessThan(16));
     expect(a, greaterThan(DepremDudugu.sesSuresi), reason: 'sesler üst üste binmez');
+  });
+
+  test('iOS: kilitliyken pencere tükendiyse boşluk anlaşılır (düdük baştan başlar)', () {
+    final a = DepremDudugu.iosAraligi;
+    final kurulan = DepremDudugu.iosHedef(const Duration(seconds: 30));
+    expect(DepremDudugu.iosBosluk(kurulan, const Duration(seconds: 31)), isFalse, reason: 'pencere sürüyor');
+    expect(DepremDudugu.iosBosluk(kurulan, a * kurulan), isTrue, reason: 'sıradaki an geldi: kurulmamış');
+    expect(DepremDudugu.iosBosluk(kurulan, const Duration(minutes: 10)), isTrue);
+  });
+
+  test('harita: düdük düğmesi dikey ekranda görünür, yatayda (sığmazsa) gizlenir', () {
+    expect(dudukSigar(const MediaQueryData(size: Size(375, 667), padding: EdgeInsets.only(top: 20))), isTrue);
+    expect(dudukSigar(const MediaQueryData(size: Size(320, 568), padding: EdgeInsets.only(top: 20))), isTrue);
+    expect(dudukSigar(const MediaQueryData(size: Size(430, 932), padding: EdgeInsets.only(top: 59, bottom: 34))), isTrue);
+    expect(dudukSigar(const MediaQueryData(size: Size(800, 411), padding: EdgeInsets.only(top: 24))), isFalse);
   });
 
   test('OTA: düdük dosyaları yalnızca mağaza sürümünde olan simgeleri kullanır', () {

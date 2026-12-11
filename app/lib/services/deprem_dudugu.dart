@@ -10,6 +10,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../l10n/dil.dart';
 import 'notifications.dart';
+import 'yasam_dongusu.dart';
 
 /// Deprem düdüğü: enkaz altında ya da mahsur kalınca yerini duyurmak için yüksek sesli düdük.
 /// İnternet gerekmez. Bu sürüm sesi bildirim sistemiyle çalar (yeni yerel kod gerektirmez):
@@ -101,6 +102,10 @@ abstract final class DepremDudugu {
   static int iosHedef(Duration gecen) => gecen.inMilliseconds ~/ iosAraligi.inMilliseconds + 1 + iosIleri;
   static const iosIleri = 10;
 
+  /// iOS: [kurulan] bildirim kurulmuşken [gecen] anında sıradaki bildirimin anı geçti mi (ya da
+  /// 1 saniyeden yakın mı): öyleyse pencere tükenmiş, ses susmuştur.
+  static bool iosBosluk(int kurulan, Duration gecen) => iosAraligi * kurulan < gecen + const Duration(seconds: 1);
+
   /// Kimlik halkası: [_ilkNo] .. [_ilkNo] + [_halka] - 1 (durdurulunca hepsi kaldırılır)
   static const _halka = 32;
 
@@ -144,7 +149,8 @@ abstract final class DepremDudugu {
     try {
       if (defaultTargetPlatform == TargetPlatform.android) {
         final son = _sonGonderim;
-        if (son != null && DateTime.now().difference(son) >= androidYenileme) await _androidGonder(gecerli);
+        // Yalnızca uygulama öndeyken: arka planda ya da ekran kapalıyken [androidSuresi] sonra susar
+        if (son != null && YasamDongusu.onPlanda && DateTime.now().difference(son) >= androidYenileme) await _androidGonder(gecerli);
       } else if (defaultTargetPlatform == TargetPlatform.iOS && _kurulan > 0) {
         await _iosKur(gecerli);
       }
@@ -182,7 +188,8 @@ abstract final class DepremDudugu {
     if (android == null) return DudukSonuc.desteklenmiyor;
     await android.createNotificationChannel(kanal);
     final kanallar = await android.getNotificationChannels();
-    if (kanallar?.any((c) => c.id == kanalId && c.importance == Importance.none) ?? false) return DudukSonuc.kanalKapali;
+    // Kapalı ya da sessize alınmış (düşük önem: ses çıkmaz) tür
+    if (kanallar?.any((c) => c.id == kanalId && c.importance.value < Importance.defaultImportance.value) ?? false) return DudukSonuc.kanalKapali;
     await _androidGonder(gecerli);
     return DudukSonuc.calindi;
   }
@@ -252,8 +259,14 @@ abstract final class DepremDudugu {
 
   /// iOS: [iosHedef]'e kadar bildirim kurar (ilki hemen gösterilir, gerisi zamanlanır)
   static Future<void> _iosKur(bool Function() gecerli) async {
-    final bas = _baslangic;
+    var bas = _baslangic;
     if (bas == null) return;
+    // Uygulama pencereden uzun süre askıda kaldıysa (telefon kilitliydi) kurulu düdükler bitmiş ve
+    // sıradaki anlar geçmiştir: düdük baştan, hemen yeniden başlar (geçmiş an zamanlanamaz).
+    if (_kurulan > 0 && iosBosluk(_kurulan, DateTime.now().difference(bas))) {
+      bas = _baslangic = DateTime.now();
+      _kurulan = 0;
+    }
     final hedef = iosHedef(DateTime.now().difference(bas));
     while (_kurulan < hedef && gecerli()) {
       final n = _kurulan;

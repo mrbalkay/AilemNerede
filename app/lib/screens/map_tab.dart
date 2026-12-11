@@ -382,7 +382,8 @@ class _MapTabState extends State<MapTab> {
 
       // Sol altta, harita atfının üstünde: internetsiz de çalışan deprem düdüğü. Sağ sütuna
       // konmaz: orası küçük ekranda zaten sığmıyor, SOS daha da küçülürdü.
-      Positioned(left: 12, bottom: duduguAltBosluk, child: const HaritaUstu(child: DepremDuduguButonu())),
+      if (dudukSigar(MediaQuery.of(context)))
+        Positioned(left: 12, bottom: duduguAltBosluk, child: const HaritaUstu(child: DepremDuduguButonu())),
 
       // Üye listesi
       DraggableScrollableSheet(
@@ -706,6 +707,11 @@ class _RoundButton extends StatelessWidget {
 /// 160 bırakılır (düğmeler okunmaz olacak kadar küçülmesin).
 /// Haritadaki düdük düğmesinin alttan uzaklığı: sol kenardaki harita atfının (250) üstünde
 const duduguAltBosluk = 296.0;
+
+/// Düdük düğmesi üst çubuğun altına sığıyor mu (yatay ekranda sığmaz; düdük o zaman sade
+/// görünüm, afet ekranı ve afet hazırlığından açılır). Düğme yaklaşık 80 yüksekliğindedir.
+@visibleForTesting
+bool dudukSigar(MediaQueryData mq) => mq.size.height - mq.padding.bottom - 80 - duduguAltBosluk - 80 >= mq.padding.top + 72;
 
 @visibleForTesting
 double sagSutunYuksekligi(MediaQueryData mq) =>

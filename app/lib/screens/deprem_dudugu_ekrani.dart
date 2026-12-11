@@ -99,7 +99,20 @@ class _DepremDuduguEkraniState extends State<DepremDuduguEkrani> {
     if (!sustu || _kapaniyor || !mounted) return;
     _kapaniyor = true;
     _zamanlayici?.cancel();
-    Navigator.of(context).maybePop();
+    _kendiniKapat();
+  }
+
+  /// Yalnızca bu ekranın rotası kapanır: üstünde başka bir ekran açık olsa da (ör. afet ekranı)
+  /// o kapanmaz. Rota zaten kapanıyorsa bir şey yapmaz.
+  void _kendiniKapat() {
+    final rota = ModalRoute.of(context);
+    if (rota == null || !rota.isActive) return;
+    final nav = Navigator.of(context);
+    if (rota.isCurrent) {
+      nav.pop();
+    } else {
+      nav.removeRoute(rota);
+    }
   }
 
   void _tik() {
@@ -126,16 +139,21 @@ class _DepremDuduguEkraniState extends State<DepremDuduguEkrani> {
     _kapaniyor = true;
     _zamanlayici?.cancel();
     await widget.durdur();
-    if (mounted) Navigator.of(context).maybePop();
+    if (mounted) _kendiniKapat();
   }
 
   bool get _ios => (widget.platform ?? defaultTargetPlatform) == TargetPlatform.iOS;
 
-  /// Ses çalıyor (ya da hazırlanıyor) mu: başlık ve kilit bilgisi buna göre yazılır
-  bool get _sesVar => _sonuc == null || _sonuc == DudukSonuc.calindi;
+  /// Ses çalıyor mu: başlık ve kilit bilgisi buna göre yazılır (sonuç gelene kadar başlatılıyor)
+  bool get _sesVar => _sonuc == DudukSonuc.calindi;
 
-  static String get _isikEkranAcikken =>
-      tx('Işık ve titreşim ekran açıkken çalışır.', 'The light and vibration work while the screen is on.');
+  String get _baslikMetni => switch (_sonuc) {
+    null => tx('Düdük başlatılıyor…', 'Starting the whistle…'),
+    DudukSonuc.calindi => tx('Düdük çalıyor: üç kısa, üç uzun, üç kısa (SOS).', 'The whistle is sounding: three short, three long, three short (SOS).'),
+    _ => tx('Ekran SOS deseninde yanıp sönerek yerini belli ediyor.', 'The screen flashes in an SOS pattern to show where you are.'),
+  };
+
+  static String get _isikEkranAcikken => tx('Işık yalnızca ekran açıkken yanar.', 'The light only works while the screen is on.');
 
   /// Sesin durumu: (uyarı mı, metin, ayarlara yönlendirilsin mi)
   (bool, String, bool) get _sesDurumu => switch (_sonuc) {
@@ -167,8 +185,8 @@ class _DepremDuduguEkraniState extends State<DepremDuduguEkrani> {
     DudukSonuc.kanalKapali => (
       true,
       tx(
-        'Deprem düdüğü bildirimleri telefonun ayarlarında kapalı. Açınca ses çalar. $_isikEkranAcikken',
-        'Earthquake whistle notifications are turned off in your phone settings. Turn them on to hear it. $_isikEkranAcikken',
+        'Deprem düdüğü bildirimleri telefonun ayarlarında kapalı ya da sessizde. Sesli olarak açınca düdük duyulur. $_isikEkranAcikken',
+        'Earthquake whistle notifications are off or silenced in your phone settings. Turn them on with sound to hear it. $_isikEkranAcikken',
       ),
       true,
     ),
@@ -221,9 +239,7 @@ class _DepremDuduguEkraniState extends State<DepremDuduguEkrani> {
                     ]),
                     const SizedBox(height: 10),
                     Text(
-                      _sesVar
-                          ? tx('Düdük çalıyor: üç kısa, üç uzun, üç kısa (SOS).', 'The whistle is sounding: three short, three long, three short (SOS).')
-                          : tx('Ekran ve titreşim SOS deseninde yerini belli ediyor.', 'The screen and vibration show where you are in an SOS pattern.'),
+                      _baslikMetni,
                       style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600, height: 1.35),
                     ),
                     const SizedBox(height: 14),
