@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreLocation
 import Flutter
 import UIKit
@@ -7,6 +8,9 @@ import UserNotifications
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   /// Konum paylaşımı açıkken uygulama sonlansa da iOS'un onu yeniden başlatması için
   private let arkaPlanKonum = ArkaPlanKonum()
+
+  /// Deprem düdüğü: sessiz modda da çalan yüksek sesli düdük
+  private let duduk = DudukCalar()
 
   /// Sahne bağlanmadan arka planda başlatılırsa (konum olayı) Dart'ı çalıştıran motor
   private var arkaPlanMotoru: FlutterEngine?
@@ -37,6 +41,7 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     arkaPlanKonum.kanalKur(engineBridge.applicationRegistrar.messenger())
+    duduk.kanalKur(engineBridge.applicationRegistrar.messenger())
     ortukMotorHazir = true
     // Arayüz geldi: başsız motoru kapat (iki Dart örneği aynı anda konum göndermesin)
     arkaPlanMotorunuKapat()
@@ -185,5 +190,94 @@ final class ArkaPlanKonum: NSObject, CLLocationManagerDelegate {
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
     // Geçici hatalar (kCLErrorLocationUnknown) yok sayılır; izin reddi yetki değişikliğiyle gelir
+  }
+}
+
+/// Deprem düdüğü (lib/services/deprem_dudugu.dart): Dart'ın ürettiği düdük sesini (WAV) "playback"
+/// ses oturumunda döngüyle çalar: sessiz modda da duyulur, telefon kilitlenince de sürer
+/// (UIBackgroundModes: audio). Ses düzeyi kullanıcının medya ses düzeyidir (uygulama değiştiremez).
+/// [sure] sonra kendiliğinden susar; ekran açıkken Dart "uzat" ile yeniler.
+/// "ekran": düdük ekranı açıkken ekran kararmaz ve parlaklık en yüksek olur; kapanınca eski hâline döner.
+final class DudukCalar: NSObject {
+  private static let sure: TimeInterval = 10 * 60
+
+  private var calar: AVAudioPlayer?
+  private var zamanlayici: Timer?
+  private var eskiParlaklik: CGFloat?
+
+  func kanalKur(_ messenger: FlutterBinaryMessenger) {
+    let k = FlutterMethodChannel(name: "ailemnerede/duduk", binaryMessenger: messenger)
+    k.setMethodCallHandler { [weak self] call, result in
+      guard let self else {
+        result(nil)
+        return
+      }
+      let arg = call.arguments as? [String: Any]
+      switch call.method {
+      case "cal":
+        guard let veri = arg?["wav"] as? FlutterStandardTypedData else {
+          result(false)
+          return
+        }
+        result(self.cal(veri.data))
+      case "uzat":
+        if self.calar != nil { self.sureyiKur() }
+        result(self.calar != nil)
+      case "durdur":
+        self.durdur()
+        result(nil)
+      case "ekran":
+        self.ekran(acik: (arg?["acik"] as? Bool) ?? false)
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private func cal(_ wav: Data) -> Bool {
+    durdur()
+    do {
+      let oturum = AVAudioSession.sharedInstance()
+      try oturum.setCategory(.playback, mode: .default, options: [])
+      try oturum.setActive(true)
+      let p = try AVAudioPlayer(data: wav)
+      p.numberOfLoops = -1
+      p.volume = 1
+      p.prepareToPlay()
+      guard p.play() else { return false }
+      calar = p
+      sureyiKur()
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private func sureyiKur() {
+    zamanlayici?.invalidate()
+    zamanlayici = Timer.scheduledTimer(withTimeInterval: Self.sure, repeats: false) { [weak self] _ in
+      self?.durdur()
+    }
+  }
+
+  func durdur() {
+    zamanlayici?.invalidate()
+    zamanlayici = nil
+    guard let p = calar else { return }
+    p.stop()
+    calar = nil
+    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+  }
+
+  private func ekran(acik: Bool) {
+    UIApplication.shared.isIdleTimerDisabled = acik
+    if acik {
+      if eskiParlaklik == nil { eskiParlaklik = UIScreen.main.brightness }
+      UIScreen.main.brightness = 1
+    } else if let eski = eskiParlaklik {
+      UIScreen.main.brightness = eski
+      eskiParlaklik = nil
+    }
   }
 }

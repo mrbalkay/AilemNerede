@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:flutter/services.dart' show HapticFeedback, MethodChannel, MissingPluginException;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -13,7 +13,9 @@ import 'notifications.dart';
 import 'yasam_dongusu.dart';
 
 /// Deprem düdüğü: enkaz altında ya da mahsur kalınca yerini duyurmak için yüksek sesli düdük.
-/// İnternet gerekmez. Bu sürüm sesi bildirim sistemiyle çalar (yeni yerel kod gerektirmez):
+/// İnternet gerekmez. 1.2.6 ve sonrası sesi yerel olarak çalar ([_yerel]: iOS'ta sessiz modu aşan
+/// "playback" oturumu, Android'de alarm akışı en yüksek seste); yerel kanal yoksa (eski sürüme
+/// uygulama içi güncelleme) ya da çalamazsa sesi bildirim sistemiyle çalar:
 /// - Android: alarm ses düzeyinde çalan, durdurulana kadar yinelenen ("ısrarcı") bildirim.
 /// - iOS: uygulamanın ürettiği 3 kHz düdük sesi bildirim sesi olarak art arda zamanlanır
 ///   ([iosHedef]): telefon kilitlense de birkaç dakika çalar. Sessiz modda ve zil sesi kısıkken duyulmaz.
@@ -113,6 +115,55 @@ abstract final class DepremDudugu {
   /// açmak ya da [androidSuresi] dolması sesi kalıcı olarak susturmasın.
   static const androidYenileme = Duration(seconds: 30);
 
+  /// Yerel düdük ve ekran kanalı (MainActivity / DudukCalar.kt, AppDelegate.swift DudukCalar)
+  static const _yerel = MethodChannel('ailemnerede/duduk');
+
+  /// Ses yerel olarak çalıyor (bildirim yolu kullanılmıyor)
+  static bool _yerelCaliyor = false;
+  static DateTime? _sonUzatma;
+
+  /// Yerel kanalın beklediği ses: Android'e başlıksız PCM, iOS'a WAV (bir desen; döngüyle çalar)
+  static Uint8List? _tekDesen;
+
+  /// Yerel düdüğü dener. Kanal yoksa ya da çalamazsa false (bildirim yoluna geçilir).
+  static Future<bool> _yerelBaslat(bool Function() gecerli) async {
+    final android = defaultTargetPlatform == TargetPlatform.android;
+    if (!android && defaultTargetPlatform != TargetPlatform.iOS) return false;
+    try {
+      final Uint8List wav = _tekDesen ?? await compute(_tekDesenUret, null);
+      _tekDesen = wav;
+      if (!gecerli()) return false;
+      final caldi = await _yerel.invokeMethod<bool>('cal', android ? {'pcm': Uint8List.sublistView(wav, 44), 'hiz': ornekleme} : {'wav': wav}) ?? false;
+      if (caldi && !gecerli()) {
+        await _yerel.invokeMethod<void>('durdur');
+        return false;
+      }
+      _yerelCaliyor = caldi;
+      _sonUzatma = DateTime.now();
+      return caldi;
+    } on MissingPluginException {
+      return false;
+    } catch (e) {
+      debugPrint('Yerel deprem düdüğü çalınamadı: $e');
+      return false;
+    }
+  }
+
+  static Uint8List _tekDesenUret(void _) => wavUret(tekrar: 1);
+
+  /// Düdük ekranı açıkken ekran kararmaz ve parlaklık en yüksek olur ([acik] false: eski hâli).
+  /// Yerel kanal yoksa bir şey yapmaz.
+  static Future<void> ekran(bool acik) async {
+    if (kIsWeb) return;
+    try {
+      await _yerel.invokeMethod<void>('ekran', {'acik': acik});
+    } on MissingPluginException {
+      // Eski sürüm: ekran ayarı yok
+    } catch (e) {
+      debugPrint('Düdük ekran ayarı yapılamadı: $e');
+    }
+  }
+
   /// Düdüğü başlatır. Ses çalınamıyorsa nedenini döndürür (ekran yine ışık ve titreşimle çalışır).
   static Future<DudukSonuc> baslat() async {
     final oturum = ++_oturum;
@@ -120,8 +171,11 @@ abstract final class DepremDudugu {
     _baslangic = DateTime.now();
     _kurulan = 0;
     _sonGonderim = null;
+    _yerelCaliyor = false;
     if (kIsWeb) return DudukSonuc.desteklenmiyor;
     bool gecerli() => oturum == _oturum && caliyor.value;
+    if (await _yerelBaslat(gecerli)) return DudukSonuc.yuksekSes;
+    if (!gecerli()) return DudukSonuc.calindi;
     try {
       var izin = await Permission.notification.status;
       if (izin.isDenied) izin = await Permission.notification.request();
@@ -147,7 +201,14 @@ abstract final class DepremDudugu {
     bool gecerli() => oturum == _oturum && caliyor.value;
     _tazeleniyor = true;
     try {
-      if (defaultTargetPlatform == TargetPlatform.android) {
+      if (_yerelCaliyor) {
+        // Yerel düdük 10 dakika sonra kendiliğinden susar: uygulama öndeyken süre yenilenir
+        final son = _sonUzatma;
+        if (YasamDongusu.onPlanda && (son == null || DateTime.now().difference(son) >= androidYenileme)) {
+          _sonUzatma = DateTime.now();
+          if (gecerli()) await _yerel.invokeMethod<bool>('uzat');
+        }
+      } else if (defaultTargetPlatform == TargetPlatform.android) {
         final son = _sonGonderim;
         // Yalnızca uygulama öndeyken: arka planda ya da ekran kapalıyken [androidSuresi] sonra susar
         if (son != null && YasamDongusu.onPlanda && DateTime.now().difference(son) >= androidYenileme) await _androidGonder(gecerli);
@@ -167,6 +228,14 @@ abstract final class DepremDudugu {
     caliyor.value = false;
     _baslangic = null;
     if (kIsWeb) return;
+    if (_yerelCaliyor) {
+      _yerelCaliyor = false;
+      try {
+        await _yerel.invokeMethod<void>('durdur');
+      } catch (e) {
+        debugPrint('Yerel deprem düdüğü durdurulamadı: $e');
+      }
+    }
     try {
       await _iptalEt();
     } catch (e) {
@@ -397,6 +466,10 @@ abstract final class DepremDudugu {
 
 /// [DepremDudugu.baslat] sonucu
 enum DudukSonuc {
+  /// Yerel olarak en yüksek seste çalıyor (sessiz modda da duyulur)
+  yuksekSes,
+
+  /// Bildirim sesiyle çalıyor (sessiz modda duyulmayabilir)
   calindi,
 
   /// Bildirim izni yok: ses çalınamaz

@@ -138,6 +138,7 @@ void main() {
           caliyor.value = false;
         },
         tazele: () async => tazeleme++,
+        ekran: (acik) async => olaylar.add(acik ? 'ekran-ac' : 'ekran-kapa'),
       );
       await t.pumpWidget(MaterialApp(
         home: Builder(
@@ -171,7 +172,7 @@ void main() {
       await t.pumpAndSettle(const Duration(milliseconds: 100));
       expect(find.byType(DepremDuduguEkrani), findsNothing);
       expect(find.text('aç'), findsOneWidget);
-      expect(olaylar, ['baslat'], reason: 'zaten sustu: yeniden durdurulmaz');
+      expect(olaylar, ['ekran-ac', 'baslat', 'ekran-kapa'], reason: 'zaten sustu: yeniden durdurulmaz; ekran eski hâline döner');
     });
 
     testWidgets('üstünde başka ekran açıkken düdük susturulursa yalnızca düdük ekranı kapanır', (t) async {
@@ -191,7 +192,7 @@ void main() {
     testWidgets('ses başlarken "başlatılıyor" yazar, çalıyor demez', (t) async {
       final bekle = Completer<DudukSonuc>();
       await t.pumpWidget(MaterialApp(
-        home: DepremDuduguEkrani(baslat: () => bekle.future, durdur: () async {}, tazele: () async {}, caliyor: caliyor),
+        home: DepremDuduguEkrani(baslat: () => bekle.future, durdur: () async {}, tazele: () async {}, ekran: (_) async {}, caliyor: caliyor),
       ));
       await t.pump(const Duration(milliseconds: 100));
       expect(find.text('Düdük başlatılıyor…'), findsOneWidget);
@@ -225,11 +226,11 @@ void main() {
 
     testWidgets('açılınca çalar, Durdur susturur ve kapatır', (t) async {
       final (olaylar, _) = await kur(t);
-      expect(olaylar, ['baslat']);
+      expect(olaylar, ['ekran-ac', 'baslat'], reason: 'ekran açık ve parlak tutulur');
       expect(find.text('Deprem düdüğü'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('duduk-durdur')));
       await t.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(olaylar, ['baslat', 'durdur'], reason: 'bir kez durdurulmalı');
+      expect(olaylar, ['ekran-ac', 'baslat', 'durdur', 'ekran-kapa'], reason: 'bir kez durdurulmalı, ekran eski hâline dönmeli');
       expect(find.byType(DepremDuduguEkrani), findsNothing);
     });
 
@@ -238,7 +239,7 @@ void main() {
       final nav = t.state<NavigatorState>(find.byType(Navigator));
       nav.pop();
       await t.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(olaylar, ['baslat', 'durdur']);
+      expect(olaylar, ['ekran-ac', 'baslat', 'ekran-kapa', 'durdur']);
     });
 
     testWidgets('ekran düdük deseninde yanıp söner; kapatılınca sabit beyaz', (t) async {
@@ -256,6 +257,23 @@ void main() {
         await t.pump(const Duration(milliseconds: 50));
         expect(zemin(), Colors.white);
       }
+      await t.tap(find.byKey(const ValueKey('duduk-durdur')));
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+    });
+
+    testWidgets('yerel yüksek ses: sessiz modda da duyulur, 10 dakika, uyarı yok', (t) async {
+      await kur(t, sonuc: DudukSonuc.yuksekSes);
+      expect(find.textContaining('sessiz modda da duyulur'), findsOneWidget);
+      expect(find.textContaining('10 dakika'), findsOneWidget);
+      expect(find.textContaining('Düdük çalıyor'), findsOneWidget);
+      expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
+      await t.tap(find.byKey(const ValueKey('duduk-durdur')));
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+    });
+
+    testWidgets('Android yerel yüksek ses: alarm ses düzeyi en yüksek', (t) async {
+      await kur(t, sonuc: DudukSonuc.yuksekSes, platform: TargetPlatform.android);
+      expect(find.textContaining('alarm ses düzeyi en yükseğe'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('duduk-durdur')));
       await t.pumpAndSettle(const Duration(milliseconds: 100));
     });
@@ -295,7 +313,7 @@ void main() {
       await t.pumpWidget(MaterialApp(
         home: MediaQuery(
           data: const MediaQueryData(size: Size(320, 568), textScaler: TextScaler.linear(2)),
-          child: DepremDuduguEkrani(baslat: () async => DudukSonuc.izinYok, durdur: () async {}, tazele: () async {}, caliyor: ValueNotifier(false)),
+          child: DepremDuduguEkrani(baslat: () async => DudukSonuc.izinYok, durdur: () async {}, tazele: () async {}, ekran: (_) async {}, caliyor: ValueNotifier(false)),
         ),
       ));
       await t.pump(const Duration(milliseconds: 100));
@@ -352,6 +370,48 @@ void main() {
     expect(dudukSigar(const MediaQueryData(size: Size(320, 568), padding: EdgeInsets.only(top: 20))), isTrue);
     expect(dudukSigar(const MediaQueryData(size: Size(430, 932), padding: EdgeInsets.only(top: 59, bottom: 34))), isTrue);
     expect(dudukSigar(const MediaQueryData(size: Size(800, 411), padding: EdgeInsets.only(top: 24))), isFalse);
+  });
+
+  group('yerel düdük', () {
+    const kanal = MethodChannel('ailemnerede/duduk');
+    final cagrilar = <MethodCall>[];
+    setUp(() {
+      cagrilar.clear();
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    });
+    tearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(kanal, null);
+    });
+
+    test('Android: başlıksız PCM ve örnekleme hızı gönderilir, yüksek ses; durdur yerel düdüğü susturur', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(kanal, (c) async {
+        cagrilar.add(c);
+        return c.method == 'cal' ? true : null;
+      });
+      expect(await DepremDudugu.baslat(), DudukSonuc.yuksekSes);
+      final cal = cagrilar.single;
+      expect(cal.method, 'cal');
+      final pcm = (cal.arguments as Map)['pcm'] as Uint8List;
+      expect(pcm.length, DepremDudugu.wavBoyutu(tekrar: 1) - 44, reason: 'WAV başlığı olmadan bir desen');
+      expect((cal.arguments as Map)['hiz'], DepremDudugu.ornekleme);
+      await DepremDudugu.durdur();
+      expect(cagrilar.last.method, 'durdur');
+      expect(DepremDudugu.caliyor.value, isFalse);
+    });
+
+    test('yerel kanal çalamazsa bildirim yoluna geçilir', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(kanal, (c) async => false);
+      // Bildirim izni reddedilmiş: bildirim yolu izinYok döner (yerel yol denenip bırakıldı)
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('flutter.baseflow.com/permissions/methods'),
+        (c) async => c.method == 'checkPermissionStatus' ? 4 : <int, int>{17: 4},
+      );
+      expect(await DepremDudugu.baslat(), DudukSonuc.izinYok);
+      await DepremDudugu.durdur();
+    });
   });
 
   test('OTA: düdük dosyaları yalnızca mağaza sürümünde olan simgeleri kullanır', () {
