@@ -6,8 +6,10 @@ import 'dart:io';
 
 import 'package:ailemnerede/l10n/dil.dart';
 import 'package:ailemnerede/screens/deprem_dudugu_ekrani.dart';
-import 'package:ailemnerede/screens/map_tab.dart' show dudukSigar;
+import 'package:ailemnerede/screens/map_tab.dart' show uyePaneliKapali;
 import 'package:ailemnerede/services/deprem_dudugu.dart';
+import 'package:ailemnerede/theme.dart';
+import 'package:ailemnerede/widgets/common.dart';
 import 'package:ailemnerede/widgets/kisi_ekle_butonu.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -395,12 +397,43 @@ void main() {
     expect(DepremDudugu.iosBosluk(kurulan, const Duration(minutes: 10)), isTrue);
   });
 
-  test('harita: düdük düğmesi dikey ekranda görünür, yatayda (sığmazsa) gizlenir', () {
-    expect(dudukSigar(const MediaQueryData(size: Size(375, 667), padding: EdgeInsets.only(top: 20))), isTrue);
-    expect(dudukSigar(const MediaQueryData(size: Size(320, 568), padding: EdgeInsets.only(top: 20))), isTrue);
-    expect(dudukSigar(const MediaQueryData(size: Size(430, 932), padding: EdgeInsets.only(top: 59, bottom: 34))), isTrue);
-    expect(dudukSigar(const MediaQueryData(size: Size(800, 411), padding: EdgeInsets.only(top: 24))), isFalse);
+  test('harita: düdük Kişi ekle düğmesinin altında, sağ sütunda', () {
+    final kod = File('lib/screens/map_tab.dart').readAsStringSync();
+    final kisi = kod.indexOf('KisiEkleButonu(');
+    final duduk = kod.indexOf('DepremDuduguButonu()');
+    expect(kisi, greaterThan(0));
+    expect(duduk, greaterThan(kisi), reason: 'düdük Kişi ekle düğmesinden sonra (altında)');
+    expect(kod.indexOf('DepremDuduguButonu()', duduk + 1), -1, reason: 'haritada tek düdük düğmesi');
   });
+
+  test('üye paneli kapalıyken bir kişi satırı kadar (büyük yazıda büyür)', () {
+    expect(uyePaneliKapali(TextScaler.noScaling), 96);
+    expect(uyePaneliKapali(const TextScaler.linear(2)), greaterThan(96));
+  });
+
+  for (final olcek in [1.0, 1.3, 2.0, 3.0]) {
+    testWidgets('kapalı üye paneli kişi satırını kesmez (yazı x$olcek, uzun durum)', (t) async {
+      final anahtar = GlobalKey();
+      await t.pumpWidget(MaterialApp(
+        theme: buildTheme(),
+        home: MediaQuery(
+          data: MediaQueryData(size: const Size(390, 844), textScaler: TextScaler.linear(olcek)),
+          child: Scaffold(
+            body: Column(children: [
+              ListTile(
+                key: anahtar,
+                leading: const MemberAvatar(name: 'Ayşe', color: '#0A7A70', userId: 2),
+                title: const Text('Ayşe Yılmaz Kara Deniz Uzun Ad (sen)', style: TextStyle(fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: const Text('Okul · 2 saattir orada · güncellendi 3 dakika önce · uzun yer adı', maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ]),
+          ),
+        ),
+      ));
+      final satir = t.getSize(find.byKey(anahtar)).height;
+      expect(uyePaneliKapali(TextScaler.linear(olcek)), greaterThanOrEqualTo(24 + satir));
+    });
+  }
 
   group('yerel düdük', () {
     const kanal = MethodChannel('ailemnerede/duduk');

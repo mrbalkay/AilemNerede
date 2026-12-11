@@ -283,6 +283,9 @@ class _MapTabState extends State<MapTab> {
     }
 
     final sosMembers = d?.members.where((m) => m.sosId != null && !m.isMe).toList() ?? [];
+    // Üye paneli kapalıyken yalnızca bir kişi görünür; düğmeler onun hemen üstünde durur
+    final kapali = uyePaneliKapali(MediaQuery.textScalerOf(context));
+    final dugmeAlti = kapali + 12;
     final mySos = d?.me?.sosId;
     final afet = app.afet;
 
@@ -292,8 +295,8 @@ class _MapTabState extends State<MapTab> {
         onMapCreated: _haritaHazir,
         onStyleLoaded: _stilHazir,
         onCameraIdle: _kameraDurdu,
-        // Sağdaki düğmelerle aynı yükseklikte, sol kenarda: alt panelin üstünde kalır
-        atifAltBosluk: 250,
+        // Sol kenarda, kapalı üye panelinin hemen üstünde
+        atifAltBosluk: kapali + 4,
       ),
 
       // Üst çubuk: çember seçici + paylaşım durumu
@@ -332,9 +335,9 @@ class _MapTabState extends State<MapTab> {
       // (üstteki düğme durum çubuğunun altına ya da ekran dışına taşmasın).
       Positioned(
         right: 12,
-        bottom: 250,
+        bottom: dugmeAlti,
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: sagSutunYuksekligi(MediaQuery.of(context))),
+          constraints: BoxConstraints(maxHeight: sagSutunYuksekligi(MediaQuery.of(context), alt: dugmeAlti)),
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.bottomRight,
@@ -374,69 +377,88 @@ class _MapTabState extends State<MapTab> {
                 const SizedBox(height: 8),
                 // SOS'un altında: çembere kişi ekle (davet kodu sayfası, çember yönetimine girmeden)
                 KisiEkleButonu(onTap: d == null ? null : () => showInviteSheet(context, d)),
+                const SizedBox(height: 8),
+                // Kişi ekle'nin altında: internetsiz de çalışan deprem düdüğü
+                const DepremDuduguButonu(),
               ]),
             ),
           ),
         ),
       ),
 
-      // Sol altta, harita atfının üstünde: internetsiz de çalışan deprem düdüğü. Sağ sütuna
-      // konmaz: orası küçük ekranda zaten sığmıyor, SOS daha da küçülürdü.
-      if (dudukSigar(MediaQuery.of(context)))
-        Positioned(left: 12, bottom: duduguAltBosluk, child: const HaritaUstu(child: DepremDuduguButonu())),
-
-      // Üye listesi
-      DraggableScrollableSheet(
-        initialChildSize: 0.28,
-        minChildSize: 0.14,
-        maxChildSize: 0.75,
-        builder: (context, scroll) => HaritaUstu(
-          child: Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              boxShadow: [BoxShadow(color: Color(0x22000000), blurRadius: 16)],
-            ),
-            child: ListView(
-              controller: scroll,
-              padding: const EdgeInsets.only(bottom: 24),
-              children: [
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 10),
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(color: Renk.cizgi, borderRadius: BorderRadius.circular(2)),
+      // Üye listesi: kapalı akordiyon gibi altta durur (yalnızca bir kişi görünür), yukarı
+      // çekilince açılır; bırakınca açık ya da kapalı konuma oturur.
+      LayoutBuilder(
+        builder: (context, alan) {
+          final kapaliOran = (kapali / alan.maxHeight).clamp(0.05, 0.5);
+          return DraggableScrollableSheet(
+            // Yükseklik değişince (döndürme, klavye) panel yeniden kapalı başlar: kesir yüksekliğe
+            // göre olduğundan eski konumu korunsa kapalı panel düğmelerin üstüne taşardı.
+            key: ValueKey('uye-paneli-${alan.maxHeight.round()}'),
+            initialChildSize: kapaliOran,
+            minChildSize: kapaliOran,
+            maxChildSize: max(0.75, kapaliOran),
+            snap: true,
+            builder: (context, scroll) => HaritaUstu(
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                  boxShadow: [BoxShadow(color: Color(0x22000000), blurRadius: 16)],
+                ),
+                // Material: kişi satırlarına dokununca dalga görünsün
+                child: Material(
+                  color: Colors.white,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                  clipBehavior: Clip.antiAlias,
+                  child: ListView(
+                    controller: scroll,
+                    padding: const EdgeInsets.only(bottom: 24),
+                    children: [
+                      Center(
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(vertical: 10),
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(color: Renk.cizgi, borderRadius: BorderRadius.circular(2)),
+                        ),
+                      ),
+                      if (d == null)
+                        const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+                      else ...[
+                        for (final m in d.members)
+                          ListTile(
+                            leading: MemberAvatar(name: m.name, color: m.avatarColor, userId: m.id, photoVersion: m.photoVersion, stale: m.location == null || isStale(m.location!.recordedAt), sos: m.sosId != null),
+                            // Tek satır: kapalı panel tam bir kişi satırı gösterir ([uyePaneliKapali])
+                            title: Text(
+                              m.isMe ? tx('${m.name} (sen)', '${m.name} (you)') : m.name,
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(memberStatus(m), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            trailing: m.batteryLevel != null ? BatteryBadge(level: m.batteryLevel!, charging: m.batteryCharging) : null,
+                            onTap: () {
+                              _focus(m);
+                              _openMember(context, m);
+                            },
+                          ),
+                        if (d.members.length == 1)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                            child: OutlinedButton.icon(
+                              onPressed: () => showInviteSheet(context, d),
+                              icon: const Icon(Icons.person_add_alt_1_rounded),
+                              label: Text(tx('Aileni davet et', 'Invite your family')),
+                            ),
+                          ),
+                      ],
+                    ],
                   ),
                 ),
-                if (d == null)
-                  const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
-                else ...[
-                  for (final m in d.members)
-                    ListTile(
-                      leading: MemberAvatar(name: m.name, color: m.avatarColor, userId: m.id, photoVersion: m.photoVersion, stale: m.location == null || isStale(m.location!.recordedAt), sos: m.sosId != null),
-                      title: Text(m.isMe ? tx('${m.name} (sen)', '${m.name} (you)') : m.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(memberStatus(m)),
-                      trailing: m.batteryLevel != null ? BatteryBadge(level: m.batteryLevel!, charging: m.batteryCharging) : null,
-                      onTap: () {
-                        _focus(m);
-                        _openMember(context, m);
-                      },
-                    ),
-                  if (d.members.length == 1)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: OutlinedButton.icon(
-                        onPressed: () => showInviteSheet(context, d),
-                        icon: const Icon(Icons.person_add_alt_1_rounded),
-                        label: Text(tx('Aileni davet et', 'Invite your family')),
-                      ),
-                    ),
-                ],
-              ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     ]);
   }
@@ -701,21 +723,19 @@ class _RoundButton extends StatelessWidget {
   }
 }
 
-/// Haritanın sağındaki düğme sütununa ayrılan en büyük yükseklik: sütun alttan 250'de başlar
-/// (alt panelin üstü), üstte durum çubuğu ve üst çubuk (çember seçici, yaklaşık 72) kalır. Alt
-/// gezinme çubuğu (80) ve alt güvenli alan gövdeye dahil değildir. Çok küçük ekranda bile en az
-/// 160 bırakılır (düğmeler okunmaz olacak kadar küçülmesin).
-/// Haritadaki düdük düğmesinin alttan uzaklığı: sol kenardaki harita atfının (250) üstünde
-const duduguAltBosluk = 296.0;
-
-/// Düdük düğmesi üst çubuğun altına sığıyor mu (yatay ekranda sığmaz; düdük o zaman sade
-/// görünüm, afet ekranı ve afet hazırlığından açılır). Düğme yaklaşık 80 yüksekliğindedir.
+/// Üye paneli kapalıyken yüksekliği: tutamaç (24) ve bir kişi satırı (iki satırlı liste öğesi,
+/// en az 72). Başlık ve alt başlık tek satırdır; satır yükseklikleri Material 3 metin
+/// stillerinden (bodyLarge 16 x 1.5, bodyMedium 14 x 1.43), büyük yazıda büyür.
 @visibleForTesting
-bool dudukSigar(MediaQueryData mq) => mq.size.height - mq.padding.bottom - 80 - duduguAltBosluk - 80 >= mq.padding.top + 72;
+double uyePaneliKapali(TextScaler yazi) => 24 + max(72.0, 16 + 1.5 * yazi.scale(16) + 1.43 * yazi.scale(14)).ceilToDouble();
 
+/// Haritanın sağındaki düğme sütununa ayrılan en büyük yükseklik: sütun alttan [alt]'ta başlar
+/// (kapalı üye panelinin üstü), üstte durum çubuğu ve üst çubuk (çember seçici, yaklaşık 72)
+/// kalır. Alt gezinme çubuğu (80) ve alt güvenli alan gövdeye dahil değildir. Sütun sığmazsa
+/// orantılı küçülür; çok küçük ekranda bile en az 160 bırakılır.
 @visibleForTesting
-double sagSutunYuksekligi(MediaQueryData mq) =>
-    max(160, mq.size.height - mq.padding.bottom - 80 - 250 - (mq.padding.top + 72));
+double sagSutunYuksekligi(MediaQueryData mq, {double alt = 108}) =>
+    max(160, mq.size.height - mq.padding.bottom - 80 - alt - (mq.padding.top + 72));
 
 /// Konum paylaşımı aç/kapat sayfası (çember bazında)
 Future<void> showSharingSheet(BuildContext context) {
