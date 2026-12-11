@@ -62,7 +62,7 @@ def main() -> int:
     hata = False
     app = istek('GET', '/v1/apps', params={'filter[bundleId]': BUNDLE})['data'][0]
     istenen = (os.environ.get('BUILD') or '').strip()
-    params = {'filter[app]': app['id'], 'sort': '-uploadedDate', 'limit': 20, 'include': 'buildBetaDetail'}
+    params = {'filter[app]': app['id'], 'sort': '-uploadedDate', 'limit': 20}
     if istenen:
         params['filter[version]'] = istenen
     else:
@@ -76,8 +76,7 @@ def main() -> int:
         return 1
     b = adaylar[0]
     no = b['attributes']['version']
-    detay = {d['id']: d['attributes'] for d in r.get('included', []) if d['type'] == 'buildBetaDetails'}
-    bd = detay.get(((b.get('relationships') or {}).get('buildBetaDetail') or {}).get('data', {}).get('id'), {})
+    bd = (istek('GET', f"/v1/builds/{b['id']}/buildBetaDetail").get('data') or {}).get('attributes') or {}
     print(f"Build {no} ({b['attributes'].get('uploadedDate')})")
     print(f"  iç test durumu : {bd.get('internalBuildState')}")
     print(f"  dış test durumu: {bd.get('externalBuildState')}")
