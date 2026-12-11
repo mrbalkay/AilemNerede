@@ -392,7 +392,9 @@ class _MapTabState extends State<MapTab> {
         builder: (context, alan) {
           final kapaliOran = (kapali / alan.maxHeight).clamp(0.05, 0.5);
           return DraggableScrollableSheet(
-            key: const ValueKey('uye-paneli'),
+            // Yükseklik değişince (döndürme, klavye) panel yeniden kapalı başlar: kesir yüksekliğe
+            // göre olduğundan eski konumu korunsa kapalı panel düğmelerin üstüne taşardı.
+            key: ValueKey('uye-paneli-${alan.maxHeight.round()}'),
             initialChildSize: kapaliOran,
             minChildSize: kapaliOran,
             maxChildSize: max(0.75, kapaliOran),
@@ -426,8 +428,14 @@ class _MapTabState extends State<MapTab> {
                         for (final m in d.members)
                           ListTile(
                             leading: MemberAvatar(name: m.name, color: m.avatarColor, userId: m.id, photoVersion: m.photoVersion, stale: m.location == null || isStale(m.location!.recordedAt), sos: m.sosId != null),
-                            title: Text(m.isMe ? tx('${m.name} (sen)', '${m.name} (you)') : m.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                            subtitle: Text(memberStatus(m)),
+                            // Tek satır: kapalı panel tam bir kişi satırı gösterir ([uyePaneliKapali])
+                            title: Text(
+                              m.isMe ? tx('${m.name} (sen)', '${m.name} (you)') : m.name,
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(memberStatus(m), maxLines: 1, overflow: TextOverflow.ellipsis),
                             trailing: m.batteryLevel != null ? BatteryBadge(level: m.batteryLevel!, charging: m.batteryCharging) : null,
                             onTap: () {
                               _focus(m);
@@ -716,9 +724,10 @@ class _RoundButton extends StatelessWidget {
 }
 
 /// Üye paneli kapalıyken yüksekliği: tutamaç (24) ve bir kişi satırı (iki satırlı liste öğesi,
-/// 72; büyük yazıda büyür).
+/// en az 72). Başlık ve alt başlık tek satırdır; satır yükseklikleri Material 3 metin
+/// stillerinden (bodyLarge 16 x 1.5, bodyMedium 14 x 1.43), büyük yazıda büyür.
 @visibleForTesting
-double uyePaneliKapali(TextScaler yazi) => 24 + max(72.0, 32 + yazi.scale(16) + yazi.scale(14) + 8);
+double uyePaneliKapali(TextScaler yazi) => 24 + max(72.0, 16 + 1.5 * yazi.scale(16) + 1.43 * yazi.scale(14)).ceilToDouble();
 
 /// Haritanın sağındaki düğme sütununa ayrılan en büyük yükseklik: sütun alttan [alt]'ta başlar
 /// (kapalı üye panelinin üstü), üstte durum çubuğu ve üst çubuk (çember seçici, yaklaşık 72)

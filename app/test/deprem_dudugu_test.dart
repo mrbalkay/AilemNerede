@@ -8,6 +8,8 @@ import 'package:ailemnerede/l10n/dil.dart';
 import 'package:ailemnerede/screens/deprem_dudugu_ekrani.dart';
 import 'package:ailemnerede/screens/map_tab.dart' show uyePaneliKapali;
 import 'package:ailemnerede/services/deprem_dudugu.dart';
+import 'package:ailemnerede/theme.dart';
+import 'package:ailemnerede/widgets/common.dart';
 import 'package:ailemnerede/widgets/kisi_ekle_butonu.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -408,6 +410,30 @@ void main() {
     expect(uyePaneliKapali(TextScaler.noScaling), 96);
     expect(uyePaneliKapali(const TextScaler.linear(2)), greaterThan(96));
   });
+
+  for (final olcek in [1.0, 1.3, 2.0, 3.0]) {
+    testWidgets('kapalı üye paneli kişi satırını kesmez (yazı x$olcek, uzun durum)', (t) async {
+      final anahtar = GlobalKey();
+      await t.pumpWidget(MaterialApp(
+        theme: buildTheme(),
+        home: MediaQuery(
+          data: MediaQueryData(size: const Size(390, 844), textScaler: TextScaler.linear(olcek)),
+          child: Scaffold(
+            body: Column(children: [
+              ListTile(
+                key: anahtar,
+                leading: const MemberAvatar(name: 'Ayşe', color: '#0A7A70', userId: 2),
+                title: const Text('Ayşe Yılmaz Kara Deniz Uzun Ad (sen)', style: TextStyle(fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: const Text('Okul · 2 saattir orada · güncellendi 3 dakika önce · uzun yer adı', maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ]),
+          ),
+        ),
+      ));
+      final satir = t.getSize(find.byKey(anahtar)).height;
+      expect(uyePaneliKapali(TextScaler.linear(olcek)), greaterThanOrEqualTo(24 + satir));
+    });
+  }
 
   group('yerel düdük', () {
     const kanal = MethodChannel('ailemnerede/duduk');
