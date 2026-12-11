@@ -8,28 +8,38 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const RENK = { deniz: '#0B4F4A', turkuaz: '#17A398', simit: '#F6C445', beyaz: '#FFFFFF' };
+// "Sıcak yuva" (1.2.6): derin geçişli konum işareti, yumuşak köşeli ev, pencerede sıcak ışık.
+// Renkler uygulamadaki Renk (lib/theme.dart) ve sitenin site.css'i ile aynı.
+const RENK = { gece: '#073B37', deniz2: '#0E5C55', turkuaz: '#0A7A70', parlak: '#1FBFA8', isik: '#F6B93B', isikAcik: '#FFE08A', beyaz: '#FFFFFF' };
 const PIN = 'M24 3C13.5 3 6 10.8 6 20.6 6 33.4 24 46 24 46s18-12.6 18-25.4C42 10.8 34.5 3 24 3z';
-const EV = 'M24 12.5 14.5 21h2.7v9.5h13.6V21h2.7z';
+const EV = 'M24 11.2c.55 0 1.1.18 1.55.56l7.07 5.95c.56.5.88 1.18.88 1.92V27.8a2.17 2.17 0 0 1-2.17 2.17H16.67a2.17 2.17 0 0 1-2.17-2.17v-8.17c0-.74.32-1.43.88-1.92l7.07-5.95c.45-.38 1-.56 1.55-.56z';
+const PENCERE = { cx: 24, cy: 22.1, r: 3.45 };
+
+// Geçiş tanımları (her SVG'ye eklenir; kimlikler sabit)
+const tanimlar = `<defs>
+<linearGradient id="zemin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${RENK.parlak}"/><stop offset="1" stop-color="${RENK.turkuaz}"/></linearGradient>
+<linearGradient id="pin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${RENK.deniz2}"/><stop offset="1" stop-color="${RENK.gece}"/></linearGradient>
+<radialGradient id="isik"><stop offset="0" stop-color="${RENK.isikAcik}"/><stop offset="1" stop-color="${RENK.isik}"/></radialGradient>
+</defs>`;
 
 // Logonun kendisi (48x48 birim)
-const logo = `<path fill="${RENK.deniz}" d="${PIN}"/><path fill="${RENK.beyaz}" d="${EV}"/><circle cx="24" cy="24.6" r="2.6" fill="${RENK.simit}"/>`;
-// Tek renk siluet: ev oyuk, nokta dolu (Android bildirim ve temalı simge)
-const siluet = `<path fill="#fff" fill-rule="evenodd" d="${PIN} ${EV}"/><circle cx="24" cy="24.6" r="2.6" fill="#fff"/>`;
+const logo = `<path fill="url(#pin)" d="${PIN}"/><path fill="${RENK.beyaz}" d="${EV}"/><circle cx="${PENCERE.cx}" cy="${PENCERE.cy}" r="${PENCERE.r}" fill="url(#isik)"/>`;
+// Tek renk siluet: ev oyuk, pencere dolu (Android bildirim ve temalı simge)
+const siluet = `<path fill="#fff" fill-rule="evenodd" d="${PIN} ${EV}"/><circle cx="${PENCERE.cx}" cy="${PENCERE.cy}" r="${PENCERE.r}" fill="#fff"/>`;
 
 // Pini merkeze alıp ölçekler. Pin dikey olarak 3-46 aralığında, merkezi ~24.5
 const ortala = (icerik, kutu, olcek) =>
   `<g transform="translate(${kutu / 2} ${kutu / 2}) scale(${olcek}) translate(-24 -24.5)">${icerik}</g>`;
 
-const svg = (kutu, govde) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${kutu} ${kutu}">${govde}</svg>`;
+const svg = (kutu, govde) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${kutu} ${kutu}">${tanimlar}${govde}</svg>`;
 
 const tasarim = {
   // iOS ve maskelenebilir web: tam kare zemin (köşeleri sistem yuvarlar)
-  kare: svg(48, `<rect width="48" height="48" fill="${RENK.turkuaz}"/>${ortala(logo, 48, 0.68)}`),
+  kare: svg(48, `<rect width="48" height="48" fill="url(#zemin)"/>${ortala(logo, 48, 0.68)}`),
   // Web maskelenebilir: içerik %80 güvenli alanda
-  maskeli: svg(48, `<rect width="48" height="48" fill="${RENK.turkuaz}"/>${ortala(logo, 48, 0.58)}`),
+  maskeli: svg(48, `<rect width="48" height="48" fill="url(#zemin)"/>${ortala(logo, 48, 0.58)}`),
   // Android 7 ve web "any": yuvarlatılmış kare
-  yuvarlak: svg(48, `<rect width="48" height="48" rx="10" fill="${RENK.turkuaz}"/>${ortala(logo, 48, 0.68)}`),
+  yuvarlak: svg(48, `<rect width="48" height="48" rx="10" fill="url(#zemin)"/>${ortala(logo, 48, 0.68)}`),
   // Android 8+ uyarlanabilir simge ön katmanı (108dp, görünen alan ortadaki 72dp)
   on: svg(108, ortala(logo, 108, 1.03)),
   tekrenk: svg(108, ortala(siluet, 108, 1.03)),
@@ -82,13 +92,13 @@ for f in sys.argv[1:]:
 })();
 
 // --- Açılış ekranı ---------------------------------------------------------
-// Turkuaz zemin üzerinde logo ve altında "Ailem Nerede?" yazısı. Aynı görsel
+// Turkuaz (Renk.turkuaz) düz zemin üzerinde logo ve altında "Ailem Nerede?" yazısı. Aynı görsel
 // Android 11 ve öncesi, iOS, Flutter'ın ilk ekranı ve web'de kullanılır; böylece
 // yerel açılış ekranından uygulamaya geçişte görüntü kaymaz.
 const fontDosyasi = path.resolve(kok, '../server/public/assets/fonts/bricolage-grotesque-latin-standard-normal.woff2');
 const fontYuz = () => `@font-face{font-family:Marka;src:url(data:font/woff2;base64,${fs.readFileSync(fontDosyasi).toString('base64')}) format("woff2");font-weight:200 800}`;
 const yazi = (px) => `<div style="font:700 ${px}px/1 Marka;letter-spacing:-0.01em;color:#fff;white-space:nowrap">Ailem Nerede?</div>`;
-const logoSvg = (px) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 44 44" width="${px}" height="${px}">${logo}</svg>`;
+const logoSvg = (px) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 44 44" width="${px}" height="${px}">${tanimlar}${logo}</svg>`;
 
 const ACILIS = { en: 240, boy: 176 }; // dp
 const acilisHtml = `<div style="width:${ACILIS.en}px;height:${ACILIS.boy}px;display:flex;flex-direction:column;align-items:center;justify-content:space-between">${logoSvg(116)}${yazi(34)}</div>`;

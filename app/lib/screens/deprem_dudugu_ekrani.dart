@@ -301,7 +301,7 @@ class _SesKutusu extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: uyari ? const Color(0x33F6C445) : const Color(0x2217A398),
+      color: uyari ? const Color(0x33F6B93B) : const Color(0x221FBFA8),
       borderRadius: BorderRadius.circular(14),
       border: Border.all(color: uyari ? Renk.simit : Renk.turkuaz),
     ),

@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Ailem Nerede?">
-  <path fill="#0B4F4A" d="M24 3C13.5 3 6 10.8 6 20.6 6 33.4 24 46 24 46s18-12.6 18-25.4C42 10.8 34.5 3 24 3z"/>
-  <path fill="#fff" d="M24 12.5 14.5 21h2.7v9.5h13.6V21h2.7z"/>
-  <circle cx="24" cy="24.6" r="2.6" fill="#F6C445"/>
+  <defs><linearGradient id="an-pin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0E5C55"/><stop offset="1" stop-color="#073B37"/></linearGradient><radialGradient id="an-isik"><stop offset="0" stop-color="#FFE08A"/><stop offset="1" stop-color="#F6B93B"/></radialGradient></defs>
+  <path fill="url(#an-pin)" d="M24 3C13.5 3 6 10.8 6 20.6 6 33.4 24 46 24 46s18-12.6 18-25.4C42 10.8 34.5 3 24 3z"/>
+  <path fill="#fff" d="M24 11.2c.55 0 1.1.18 1.55.56l7.07 5.95c.56.5.88 1.18.88 1.92V27.8a2.17 2.17 0 0 1-2.17 2.17H16.67a2.17 2.17 0 0 1-2.17-2.17v-8.17c0-.74.32-1.43.88-1.92l7.07-5.95c.45-.38 1-.56 1.55-.56z"/>
+  <circle cx="24" cy="22.1" r="3.45" fill="url(#an-isik)"/>
 </svg>

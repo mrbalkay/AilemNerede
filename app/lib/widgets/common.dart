@@ -256,8 +256,8 @@ class _BusyButtonState extends State<BusyButton> {
   }
 }
 
-/// Sitedeki logo: koyu yeşil konum işareti, içinde beyaz ev ve sarı nokta
-/// (server/public/assets/logo.svg ile aynı çizim)
+/// Logo ("Sıcak yuva"): derin geçişli konum işareti, içinde yumuşak köşeli beyaz ev ve
+/// pencerede sıcak ışık (server/public/assets/logo.svg ve tool/simgeler.js ile aynı çizim)
 class Brand extends StatelessWidget {
   const Brand({super.key, this.size = 56});
 
@@ -282,18 +282,32 @@ class _LogoPainter extends CustomPainter {
       ..cubicTo(24, 46, 42, 33.4, 42, 20.6)
       ..cubicTo(42, 10.8, 34.5, 3, 24, 3)
       ..close();
+    // Yumuşak köşeli ev (SVG yolu: M24 11.2c.55 0 1.1.18 1.55.56l7.07 5.95 ...)
     final ev = Path()
-      ..moveTo(24, 12.5)
-      ..lineTo(14.5, 21)
-      ..lineTo(17.2, 21)
-      ..lineTo(17.2, 30.5)
-      ..lineTo(30.8, 30.5)
-      ..lineTo(30.8, 21)
-      ..lineTo(33.5, 21)
+      ..moveTo(24, 11.2)
+      ..cubicTo(24.55, 11.2, 25.1, 11.38, 25.55, 11.76)
+      ..lineTo(32.62, 17.71)
+      ..cubicTo(33.18, 18.21, 33.5, 18.89, 33.5, 19.63)
+      ..lineTo(33.5, 27.8)
+      ..arcToPoint(const Offset(31.33, 29.97), radius: const Radius.circular(2.17))
+      ..lineTo(16.67, 29.97)
+      ..arcToPoint(const Offset(14.5, 27.8), radius: const Radius.circular(2.17))
+      ..lineTo(14.5, 19.63)
+      ..cubicTo(14.5, 18.89, 14.82, 18.2, 15.38, 17.71)
+      ..lineTo(22.45, 11.76)
+      ..cubicTo(22.9, 11.38, 23.45, 11.2, 24, 11.2)
       ..close();
-    canvas.drawPath(pin, Paint()..color = Renk.deniz);
+    canvas.drawPath(
+      pin,
+      Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF0E5C55), Renk.deniz]).createShader(const Rect.fromLTWH(6, 3, 36, 43)),
+    );
     canvas.drawPath(ev, Paint()..color = Colors.white);
-    canvas.drawCircle(const Offset(24, 24.6), 2.6, Paint()..color = Renk.simit);
+    const pencere = Offset(24, 22.1);
+    canvas.drawCircle(
+      pencere,
+      3.45,
+      Paint()..shader = const RadialGradient(colors: [Color(0xFFFFE08A), Renk.simit]).createShader(Rect.fromCircle(center: pencere, radius: 3.45)),
+    );
   }
 
   @override

@@ -26,8 +26,8 @@ class KisiEkleButonu extends StatelessWidget {
   Widget build(BuildContext context) => EtiketliYuvarlakDugme(
     etiket: tx('Kişi ekle', 'Add person'),
     simge: Icons.person_add_alt_1_rounded,
-    renkler: const [Renk.turkuaz, Renk.deniz],
-    golge: const Color(0x5517A398),
+    renkler: const [Renk.parlak, Renk.turkuaz],
+    golge: const Color(0x550A7A70),
     onTap: onTap,
   );
 }
